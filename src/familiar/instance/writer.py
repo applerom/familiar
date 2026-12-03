@@ -62,7 +62,9 @@ _SELECTED_ROOTS = {'captures', 'originals', 'imports', 'media', 'media_archive',
 
 def _metadata(path, info=None):
     info = path.stat() if info is None else info
-    return [info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino]
+    # No change time: a hard link the build makes changes it on POSIX, and the
+    # build would then take its own work for a changed source.
+    return [info.st_size, info.st_mtime_ns, info.st_ino]
 
 
 @dataclass(frozen=True)
@@ -126,7 +128,7 @@ class _BuildCache:
         info = path.stat() if info is None else info
         metadata = _metadata(path, info)
         # Hard-linked immutable media in a new snapshot have the same identity.
-        key = f'{info.st_dev}:{metadata[3]}' if metadata[3] else str(path)
+        key = f'{info.st_dev}:{metadata[-1]}' if metadata[-1] else str(path)
         old = self.hashes.get(key, {})
         if not isinstance(old, dict) or old.get('metadata') != metadata:
             old = {'metadata': metadata, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
@@ -695,7 +697,7 @@ class InputWatch:
                 # Permission and other unexpected errors still propagate from exists().
                 result[name] = None
                 return
-            result[name] = (info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
+            result[name] = (info.st_size, info.st_mtime_ns, info.st_ino)
             if stat.S_ISDIR(info.st_mode) and descend:
                 with os.scandir(path) as entries:
                     for entry in entries:

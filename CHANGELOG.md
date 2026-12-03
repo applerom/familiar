@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.1 — 3 December 2026
+
+- We build a desk on Linux and macOS again: the build no longer takes the hard
+  links it makes itself for a changed source.
+
 ## 0.70.0 — 3 December 2026
 
 - We draw a possible old line into the tree when the whole of the evidence
