@@ -1,12 +1,19 @@
 'use client';
+import {Upright} from './upright';
 import {readerStorage,profile,inLanguage} from './reader-profile';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type SyntheticEvent} from 'react';
+import {createPortal} from 'react-dom';
 import {isPerson,lifeLabel,relationPhrase,type Model,type Relation,type Row} from './tree/model';
 import {kinNote} from './kinship-words';
 import Feedback from './tree/feedback';
 import {plural,type Language} from './i18n';
 import LanguagePicker from './language-picker';
+import Lightbox,{markedReading,type Doc,type Sheet} from './tree/lightbox';
 import {ChestChip,GameCard,PlayFeed,SpotFrame,type Offer,type Pano} from './play';
+import {AssemblyCard,type Assembly} from './assembly';
+import {KeepsakeFigure,type Keepsake} from './keepsake';
+import {FilmPlayer,type FeedFilm} from './feed-film';
+import {clanSigns} from './tree/clan-sign';
 /** A historical feed: a chain of short chapters, each with a year, a period picture, a child-first text and optional details,
  *  a person of the tree, a document crop and links to archival films. Editorial content from `family-edition.json` (`feeds`). */
 /** `kind` tells the reader how to frame the chapter: `version` — a scene restored without a document (no label is shown: SCENE-2, 3.11.2026); `truth` — what the documents
@@ -17,8 +24,9 @@ export type ChapterKind='version'|'truth'|'visit'|'famous'|'fork'|'surname';
  *  a document or a portrait. `ours` pairs a real period picture with such a drawing: the page opens on the drawing and the reader switches
  *  «Наша версия» / «Как было». No badge on the picture (the author, 31.10.2026: it distracts from the story); the credit says it under «Подробнее». */
 type RestorationRecipe={version:number;model:string;date:string;prompt:string;invented:string[];comparison:Record<string,number>;original_asset:string;crop?:number[];original_sha256:string;sha256:string};
-type RestorationVersion={id:string;label?:Row;asset:string;caption:Row;disclosure:Row;recipe:RestorationRecipe};
-export type Picture={asset:string;caption?:Row;disclosure?:Row;credit?:string;url?:string;license?:string;kind?:'ours'|'photo-treatment'|'photo-restoration';primary?:string;versions?:RestorationVersion[];ours?:Picture;orig?:string|Picture;spots?:Spot[];pano?:Pano;small?:boolean};
+type Size={width?:number;height?:number};
+type RestorationVersion=Size&{id:string;label?:Row;asset:string;caption:Row;disclosure:Row;recipe:RestorationRecipe};
+export type Picture=Size&{asset:string;id?:string;caption?:Row;disclosure?:Row;credit?:string;url?:string;license?:string;kind?:'ours'|'ours-drawing'|'photo-treatment'|'photo-restoration'|'document-scan'|'derived-paper'|'family-photograph'|'period-picture';record?:string;subjects?:string[];primary?:string;versions?:RestorationVersion[];ours?:Picture;orig?:string|Picture;portraits?:Picture[];spots?:Spot[];pano?:Pano;small?:boolean};
 /** A thing on a picture (play layer, 2.11.2026, `scripts/feed-play.py`): a box in percent of the picture from the top left, its name and two lines
  *  on why it is here; `kids` replaces `text` in the children's mode; `find` is the task of the «Найди» game. */
 export type Spot={x:number;y:number;w:number;h:number;label:Row;text:Row;kids?:Row;find?:Row};
@@ -30,29 +38,30 @@ export type Game={title:Row;intro?:Row;kids?:Row;reward?:Row;route?:Route;steps:
 /** `read` is the transcription of the crop in the original language and spelling (never translated); `parts` are further small crops
  *  of the same document, each with its own reading, shown under the first one. `**word**` in a reading is highlighted; `where` says where
  *  to look on the full page. `source` (archive references) is listed under «Подробнее», not under the crop. */
-export type Rec={kids?:boolean;asset?:string;kind?:'index'|'home-paper'|'archive-scan';title?:Row;full?:string;source?:string;read?:string;where?:string;parts?:{asset?:string;read?:string}[]};
+export type Rec=Size&{kids?:boolean;moreOnly?:boolean;fictional?:boolean;record?:string;asset?:string;kind?:'index'|'home-paper'|'archive-scan'|'document-scan'|'derived-paper'|'family-photograph'|'period-picture';subjects?:string[];title?:Row;full?:string;source?:string;read?:string;where?:string;parts?:(Size&{asset?:string;read?:string})[]};
 /** The line of generations drawn above every chapter (`Feed.gens`, oldest first); a chapter marks its generation(s) in `gen.at`
  *  and names who and where it is about (`who`, `where` — proper names, language-neutral). `kids` labels replace `name` in the children's mode.
  *  `ids` are the tree people of the generation: kinship to the chosen reader is counted to the first one the tree can reach. */
 export type Gen={name:Row;years:string;kids?:Row;ids?:string[]};
 /** A family of today: a couple and their children (`clan`), drawn as cards under the common ancestors. */
 export type Clan={parents:string[];families:{head:string;spouse?:string;kids:string[]}[]};
-type Activity={kind:'game';key:string;game:Game}|{kind:'spots'|'pano';key:string;picture?:Picture};
-type Beat={after:number;figure?:number;record?:number;do?:Activity;placeholder?:{ratio?:[number,number];kind?:string;says?:string}};
+type Activity={kind:'game';key:string;game:Game}|{kind:'assembly';key:string;assembly:Assembly}|{kind:'spots'|'pano';key:string;picture?:Picture};
+type TimelineStop={year:string;label:Row;picture?:Picture};
+type Beat={timeline?:TimelineStop[];after:number;figure?:number;record?:number;do?:Activity;placeholder?:{ratio?:[number,number];kind?:string;says?:string}};
 /** `flow` places figures, records, activities and draft frames by zero-based paragraph of the full text.
  *  Frames and activities can also stand before the first paragraph.
  *  In the shorter children's text the beats keep their order and use the available paragraph breaks. */
 /** `facts` are short documented facts shown as chips inside the story ("кнопки фактов"); `figures` are extra period pictures inside the text;
  *  `records` are document crops shown full-width inside the text with a link to the whole page; `tree` draws a small family diagram
  *  (a couple, their children, and lines of descent from one child down to the family of today). */
-export type Chapter={id?:string;part?:Row;year:string|Row;title:Row;text:Row;more?:Row;kind?:ChapterKind;variants?:{title:Row;text:Row;more?:Row}[];places?:{name:Row;note?:Row;url?:string}[];picture?:Picture;figures?:Picture[];facts?:{text:Row;record?:string}[];tree?:{parents:TreeNode[];children:TreeNode[];highlight?:string[];descend?:TreeNode[];descendLabel?:Row;right?:TreeNode[];rightLabel?:Row};person?:string;people?:string[];record?:Rec;records?:Rec[];kids?:{title?:Row;text:Row};kidsRecords?:boolean;kidsSelection?:boolean;flow?:Beat[];extras?:Extra[];gen?:{at:number[];who?:string|Row;where?:string|Row};clan?:Clan;links?:{label:Row;url:string;kind?:'video'|'read'|'map'}[];tone?:string;ask?:Row;game?:Game};
+export type Chapter={id?:string;part?:Row;year:string|Row;title:Row;text:Row;more?:Row;kind?:ChapterKind;variants?:{title:Row;text:Row;more?:Row}[];places?:{name:Row;note?:Row;url?:string}[];picture?:Picture;figures?:Picture[];keepsakes?:Keepsake[];facts?:{text:Row;record?:string}[];tree?:{parents:TreeNode[];children:TreeNode[];highlight?:string[];descend?:TreeNode[];descendLabel?:Row;right?:TreeNode[];rightLabel?:Row};person?:string;people?:string[];record?:Rec;records?:Rec[];kids?:{title?:Row;text:Row};kidsRecords?:boolean;kidsSelection?:boolean;flow?:Beat[];extras?:Extra[];gen?:{at:number[];who?:string|Row;where?:string|Row};clan?:Clan;links?:{label:Row;url:string;kind?:'video'|'read'|'map'}[];tone?:string;ask?:Row;game?:Game};
 /** A side story attached to a chapter: folded under its own heading, so it does not take a card of its own in the line of the feed.
  *  In the children's mode only extras with a `kids` text are shown. */
 export type Extra={title:Row;text:Row;kids?:Row;more?:Row;picture?:Picture;records?:Rec[]};
 /** A node of the chapter's small family diagram: a tree person by id (its name from the tree), or a name with no card; `year` is the
  *  birth year the story goes by («≈1880» for an estimate), shown under the name, so the reader sees at once who the chapter is about. */
 export type TreeNode=string|{id?:string;name?:Row;year?:string};
-export type Feed={id:string;title:Row;lead:Row;cover:string;period:string|Row;line?:string;people?:string[];gens?:Gen[];chapters:Chapter[];names?:Record<string,Row>};
+export type Feed={id:string;title:Row;lead:Row;cover:string;poster?:Picture & {sign?:{asset:string}};sign_at?:string;film?:FeedFilm;period:string|Row;line?:string;people?:string[];gens?:Gen[];chapters:Chapter[];names?:Record<string,Row>};
 /** A person's name as the feed writes it in the reader's language (feed.names, RULES LANG-2); else the tree card's short name. */
 const feedName=(feed:Feed,pid:string,language:string,short=false):string|undefined=>{const r=feed.names?.[pid] as (Record<string,string>&{short?:Record<string,string>})|undefined;if(!r||typeof r!=='object')return undefined;return (short?r.short?.[language]:undefined)||r[language]||undefined};
 const personName=(feed:Feed,model:Model,pid:string,language:string)=>model.info[pid]?.clanSurname?model.info[pid].short:feedName(feed,pid,language)||model.info[pid]?.short||pid;
@@ -71,15 +80,84 @@ function DraftFrame({frame,language}:{frame:NonNullable<Beat['placeholder']>;lan
   <figcaption>{frame.says}{kind&&<small>{kind[language]||kind.en}</small>}</figcaption>
  </figure>;
 }
+const imageStyle=({width,height}:Size)=>({'--image-width':width && width+'px','--image-height':height && height+'px'} as CSSProperties);
+const measureImage=({currentTarget:img}:SyntheticEvent<HTMLImageElement>)=>{
+ img.style.setProperty('--image-width',img.naturalWidth+'px');
+ img.style.setProperty('--image-height',img.naturalHeight+'px');
+};
+const imageSizing=(size:Size)=>({style:imageStyle(size),onLoad:size.width&&size.height?undefined:measureImage});
+const smallHeader=(p:Picture|undefined)=>p&&(p.small??(p.width??Infinity)<640);
+const coverImage=(p:Picture|undefined)=>p?.ours||p;
+const derived=(p:{kind?:string}|undefined)=>p?.kind==='derived-paper';
+const inMore=(r:Rec|undefined)=>r?.moreOnly===true||derived(r);
+const timelineNames:Record<Language,string>={ru:'Лента времени',pl:'Oś czasu',en:'Timeline',sv:'Tidslinje'};
+
+function Timeline({stops,labels,language}:{stops:TimelineStop[];labels:Row;language:Language}){
+ const [index,setIndex]=useState(0);
+ const rail=useRef<HTMLDivElement>(null);
+ const start=useRef<{x:number;y:number}>(undefined);
+ const swiped=useRef(false);
+ const move=(step:number)=>setIndex(i=>Math.max(0,Math.min(stops.length-1,i+step)));
+ useEffect(()=>{
+  const strip=rail.current,active=strip?.children[index] as HTMLElement|undefined;
+  if(strip&&active)strip.scrollLeft=active.offsetLeft+(active.offsetWidth-strip.clientWidth)/2;
+ },[index]);
+ const stop=stops[index];
+ return <section className={'feed-timeline'+(stops.length<=5?' compact':'')} aria-label={timelineNames[language]}
+  onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();move(e.key==='ArrowLeft'?-1:1)}}}
+  onPointerDown={e=>{start.current={x:e.clientX,y:e.clientY};swiped.current=false}}
+  onPointerCancel={()=>{start.current=undefined}}
+  onPointerUp={e=>{
+   const point=start.current;
+   start.current=undefined;
+   if(!point||e.pointerType==='mouse')return;
+   const dx=e.clientX-point.x,dy=e.clientY-point.y;
+   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.5){swiped.current=true;move(dx<0?1:-1)}
+  }}
+  onClickCapture={e=>{if(swiped.current){e.preventDefault();e.stopPropagation();swiped.current=false}}}>
+  <div className="timeline-controls">
+   <button aria-label={labels.prev} disabled={index===0} onClick={()=>move(-1)}>‹</button>
+   <div className="timeline-years" ref={rail}>{stops.map((entry,i)=><button key={i} aria-current={i===index?'step':undefined} onClick={()=>setIndex(i)}>{entry.year}</button>)}</div>
+   <button aria-label={labels.next} disabled={index===stops.length-1} onClick={()=>move(1)}>›</button>
+  </div>
+  <div className="timeline-stop" aria-live="polite">
+   <strong>{stop.year}</strong>
+   <p>{tr(stop.label,language)}</p>
+  </div>
+  {stop.picture&&!derived(stop.picture)&&<FeedFigure key={stop.picture.asset} f={stop.picture} labels={labels} language={language}/>}
+ </section>;
+}
+
 /** A feed without its own cover opens with its first picture, else its first document: never a dark empty tile. */
 const coverOf=(f:Feed)=>f.cover||f.chapters.map(c=>c.picture?.asset||c.figures?.find(x=>x.asset)?.asset||c.record?.asset||c.records?.find(r=>r.asset)?.asset).find(Boolean)||'';
+export function chapterHash(feed: string, step: number) {
+ return '#feed='+encodeURIComponent(feed)+'&step='+(step+1);
+}
+export async function shareChapter(feed: string, step: number) {
+ const url=location.origin+location.pathname+chapterHash(feed,step);
+ if(navigator.share){await navigator.share({url});return false}
+ await navigator.clipboard.writeText(url);
+ return true;
+}
 /** Covers of every feed for the Stories page. */
 export function FeedCovers({feeds,labels,language,open}:{feeds:Feed[];labels:Row;language:Language;open:(id:string)=>void}){
  if(!feeds.length)return null;
- return <section className="feeds"><h2>{labels.feedsTitle}</h2><p className="lead">{labels.feedsHint}</p>
-  <div className="feed-grid">{feeds.map(f=><button key={f.id} className={'feed-cover'+(coverOf(f)?'':' plain')} onClick={()=>open(f.id)} style={coverOf(f)?{backgroundImage:`url(${coverOf(f)})`}:undefined}>
-   <span className="feed-cover-text"><small>{[tr(f.period,language),`${f.chapters.length} ${plural(f.chapters.length,labels.feedChaptersForms as any,language)}`].filter(Boolean).join(' · ')}</small><strong>{tr(f.title,language)}</strong><span>{tr(f.lead,language)}</span><em>{labels.feedOpen} →</em></span>
-  </button>)}</div>
+ const signs=new Map(clanSigns(feeds,language).map(sign=>[sign.feed,sign]));
+ return <section className="feeds"><p className="lead">{labels.feedsHint}</p>
+  <div className="feed-grid">{feeds.map(f=>{
+   const title=tr(f.title,language), poster=f.poster?.asset||coverOf(f), sign=signs.get(f.id);
+   const summary=<><small>{[tr(f.period,language),`${f.chapters.length} ${plural(f.chapters.length,labels.feedChaptersForms as any,language)}`].filter(Boolean).join(' · ')}</small>
+    <strong className={sign?'feed-title-with-sign':undefined}>{sign&&<img className="feed-clan-sign" src={sign.asset} alt="" loading="lazy"/>}{title}</strong>
+    <span>{tr(f.lead,language)}</span><em>{labels.feedOpen} →</em></>;
+   if(f.film&&poster)return <article key={f.id} id={'film-'+f.id} className="feed-cover poster feed-film-card">
+    <FilmPlayer id={f.id} film={f.film} poster={poster} title={title} language={language}/>
+    <button className="feed-cover-text" onClick={()=>open(f.id)}>{summary}</button>
+   </article>;
+   return <button key={f.id} className={'feed-cover'+(f.poster?' poster':coverOf(f)?'':' plain')} onClick={()=>open(f.id)} style={!f.poster&&coverOf(f)?{backgroundImage:`url(${coverOf(f)})`}:undefined}>
+    {f.poster&&<span className="feed-poster-frame"><img src={f.poster.asset} alt=""/></span>}
+    <span className="feed-cover-text">{summary}</span>
+   </button>;
+  })}</div>
  </section>
 }
 const MODE_KEY='reader-feed-mode';
@@ -111,9 +189,9 @@ function kinWords(r:Relation,labels:Row,language:string,kids:boolean){
 }
 /** Full-screen reader: one chapter at a time, progress on top, explicit controls to turn. A feed with children's texts (`kids`)
  *  has two modes: a short one for children (the default; no details, versions or fact chips) and the full one for parents. */
-export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,changeLanguage,me='',setMe,paper,openPaper}:{paper?:(href:string)=>string|undefined;openPaper?:(id:string,list:string[])=>void;feed:Feed;step:number;setStep:(n:number)=>void;onClose:()=>void;go:(id:string,details?:boolean)=>void;model:Model;labels:Row;language:Language;changeLanguage:(language:Language)=>void;me?:string;setMe?:(id:string)=>void}){
+export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,changeLanguage,me='',setMe,paper,openPaper,sheetFor}:{sheetFor?:(record:string,asset:string)=>Sheet|undefined;paper?:(href:string)=>string|undefined;openPaper?:(id:string,list:string[])=>void;feed:Feed;step:number;setStep:(n:number)=>void;onClose:()=>void;go:(id:string,details?:boolean)=>void;model:Model;labels:Row;language:Language;changeLanguage:(language:Language)=>void;me?:string;setMe?:(id:string)=>void}){
  const n=feed.chapters.length;const i=Math.min(Math.max(step,0),n-1);const c=feed.chapters[i];
- const [open,setOpen]=useState(false);const hasKids=feed.chapters.some(x=>x.kids);
+ const [open,setOpen]=useState(false);const [sheet,setSheet]=useState<Doc>();const hasKids=feed.chapters.some(x=>x.kids);
  const [mode,setModeState]=useState<'kids'|'adults'>('kids');
  useEffect(()=>{try{const m=readerStorage.getItem(MODE_KEY);if(m==='kids'||m==='adults')setModeState(m)}catch{}},[]);
  const setMode=(m:'kids'|'adults')=>{setModeState(m);try{readerStorage.setItem(MODE_KEY,m)}catch{}};
@@ -128,16 +206,21 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const hits=!pick?[]:needle?Object.values(model.info).filter(x=>isPerson(x)&&(x.name+' '+x.short).toLocaleLowerCase().includes(needle)).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,8)
   // without a query: the youngest descendants of the feed's line, the readers it is most likely shown to
   :Object.values(model.info).filter(x=>isPerson(x)&&(x.birth??0)>=1990&&lastIds.some(a=>model.relation(x.id,a)?.kind==='ancestor')).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,10);
- const share=async()=>{if(!reader)return;const url=location.origin+location.pathname+'#feed='+encodeURIComponent(feed.id)+'&step='+(i+1)+'&me='+encodeURIComponent(reader.id);
-  try{if(navigator.share){await navigator.share({title:tr(feed.title,language),url});return}await navigator.clipboard.writeText(url);setCopied(true)}catch{}};
+ const share=async()=>{try{if(await shareChapter(feed.id,i))setCopied(true)}catch{}};
+ const [density,setDensity]=useState(1);
+ useEffect(()=>{
+  const update=()=>setDensity(window.devicePixelRatio||1);
+  update();
+  addEventListener('resize',update);
+  return()=>removeEventListener('resize',update);
+ },[]);
  const kidsMode=hasKids&&mode==='kids';const [credit,setCredit]=useState(false);const [variant,setVariant]=useState(0);const body=useRef<HTMLDivElement>(null);
  const prev=()=>i>0&&setStep(i-1),next=()=>i<n-1&&setStep(i+1);
- useEffect(()=>{setOpen(false);setToc(false);setOptions(false);setCredit(false);setVariant(0);body.current?.scrollTo({top:0})},[i,feed.id]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.defaultPrevented||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;if(e.key==='Escape')onClose();else if(e.key==='ArrowRight'){e.preventDefault();next()}else if(e.key==='ArrowLeft'){e.preventDefault();prev()}else if(e.code==='Space'&&!(e.target instanceof HTMLElement&&e.target.closest('button,a,summary'))){e.preventDefault();body.current?.scrollBy({top:(e.shiftKey?-1:1)*(body.current.clientHeight*.85),behavior:'smooth'})}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)});
+ useEffect(()=>{setOpen(false);setToc(false);setOptions(false);setCredit(false);setVariant(0);setSheet(undefined);body.current?.scrollTo({top:0})},[i,feed.id]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(sheet||e.defaultPrevented||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;if(e.key==='Escape')onClose();else if(e.key==='ArrowRight'){e.preventDefault();next()}else if(e.key==='ArrowLeft'){e.preventDefault();prev()}else if(e.code==='Space'&&!(e.target instanceof HTMLElement&&e.target.closest('button,a,summary'))){e.preventDefault();body.current?.scrollBy({top:(e.shiftKey?-1:1)*(body.current.clientHeight*.85),behavior:'smooth'})}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)});
  useEffect(()=>{const u=feed.chapters[i+1]?.picture?.asset;if(u){const im=new Image();im.src=u}},[feed,i]);
  const people=[...(c.person?[c.person]:[]),...(c.people||[])].filter(pid=>isPerson(model.info[pid]));
  const paras=(t:string)=>t.split(/\n{2,}/).map((x,k)=>{const ls=x.split('\n');return ls.every(l=>/^[-•] /.test(l))?<ul key={k}>{ls.map((l,j)=><li key={j}>{l.slice(2)}</li>)}</ul>:<p key={k}>{x}</p>});
- const marked=(t:string)=>t.split(/\*\*(.+?)\*\*/).map((x,k)=>k%2?<mark key={k}>{x}</mark>:x);
  /** A scene title opens a paragraph as `**Title.** text` (lab feeds, 11.11.2026): shown bold, not as literal asterisks. */
  const scened=(t:string)=>t.split(/\*\*(.+?)\*\*/).map((x,k)=>k%2?<strong key={k}>{x}</strong>:x);
  const kinds=(labels.feedKind||{}) as Record<string,string>;const kind=c.kind;
@@ -150,7 +233,45 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const originalText=fallsBack(bodyText),originalIntro=!!v&&fallsBack(c.text);
  const allRecs=[...(c.record?[c.record]:[]),...(c.records||[])];
  const paperId=(r:Rec)=>[r.full,r.asset].map(h=>h&&paper?.(h)).find(Boolean) as string|undefined;
- const record=(r:Rec,k:number)=><figure key={k} className={'feed-record'+(r.kind==='index'||!r.asset?' feed-index':'')}>{[{asset:r.asset,read:r.read},...(r.parts||[])].map((p,j)=><div key={j} className="feed-snip">{/* eslint-disable-next-line @next/next/no-img-element */}{p.asset&&(paperId(r)?<button className="feed-paper" onClick={()=>openPaper?.(paperId(r)!,chapterPapers)} aria-label={labels.feedOpenDoc}><img src={p.asset} alt={tr(r.title,language)} loading="lazy"/></button>:<img src={p.asset} alt={tr(r.title,language)} loading="lazy"/>)}{p.read&&<q className="feed-read">{marked(p.read)}</q>}</div>)}<figcaption>{r.title&&tr(r.title,language)&&<b>{tr(r.title,language)}</b>}{r.kind==='index'&&<em>{labels.feedIndexOnly}</em>}{r.kind==='home-paper'&&<em>{labels.feedHomePaper}</em>}{r.kind==='archive-scan'&&<em>{labels.feedArchiveScan}</em>}{paperId(r)?<button className="link" onClick={()=>openPaper?.(paperId(r)!,chapterPapers)}>{labels.feedOpenDoc}</button>:(r.full||r.asset)&&<a href={r.full||r.asset} target="_blank" rel="noreferrer">{r.full?labels.feedFullDoc:labels.feedOpenDoc} ↗</a>}</figcaption></figure>;
+ const headerCut=c.picture?.kind==='document-scan'?c.picture.asset:undefined;
+ const cuts=(r:Rec)=>[r,...(r.parts||[])];
+ const match=(r:Rec,asset?:string)=>r.record&&asset?sheetFor?.(r.record,asset):undefined;
+ const sheetDoc=(r:Rec,p:{asset?:string;read?:string}):Doc|undefined=>{
+  const found=match(r,p.asset);
+  return found?{sid:p.asset!,title:tr(r.title,language)||tr(c.title,language),asset:found.asset,
+   mark:found.box,reading:p.read,photo:false,href:r.full,hrefLabel:r.full?labels.feedOpenDoc:undefined}:undefined;
+ };
+ const record=(r:Rec,k:number)=>{
+  const title=tr(r.title,language),id=paperId(r);
+  const openRecord=id&&openPaper?()=>openPaper(id,chapterPapers):undefined;
+  const parts=cuts(r).map(p=>({...p,sheet:sheetDoc(r,p)}));
+  const first=parts.find(p=>p.sheet)?.sheet;
+  const hasImage=parts.some(p=>p.asset);
+  const scanKind=r.kind==='archive-scan'||r.kind==='document-scan';
+  const paperLabel=r.kind==='index'?labels.feedIndexOnly
+    :r.fictional&&!hasImage?labels.feedFictionalExcerpt
+    :r.kind==='home-paper'?labels.feedHomePaper
+    :scanKind?(hasImage?labels.feedArchiveScan:labels.feedTranscribedExcerpt):'';
+  return <figure key={k} className={'feed-record'+(r.kind==='index'||!r.asset?' feed-index':'')}>
+   {parts.map((p,j)=>{
+    const faces=k>=0&&(r.kind==='family-photograph'||r.kind==='period-picture')&&p.asset
+     ?model.portraitsFor(p.asset,r.record,r.subjects,c.people):[];
+    const thumb=p.asset&&p.asset!==headerCut?<img src={p.asset} alt={title} {...imageSizing(p)} loading="lazy"/>:null;
+    const show=p.sheet?()=>setSheet(p.sheet):openRecord;
+    return <div key={j} className="feed-snip">
+     {faces.length?<FeedFigure f={{...faces[0],portraits:faces.slice(1)}} labels={labels} language={language} kids={kidsMode}/>:thumb&&show?<button className="feed-paper" onClick={show} aria-label={p.sheet?labels.fullPage:labels.feedOpenDoc}>{thumb}</button>:thumb}
+     {p.read&&<q className="feed-read">{markedReading(p.read)}</q>}
+    </div>;
+   })}
+   <figcaption>
+    {title&&<b>{title}</b>}
+    {paperLabel&&<em>{paperLabel}</em>}
+    {first?<button className="link" onClick={()=>setSheet(first)}>{labels.fullPage}</button>
+     :openRecord?<button className="link" onClick={openRecord}>{labels.feedOpenDoc}</button>
+     :(r.full||r.asset)&&<a href={r.full||r.asset} target="_blank" rel="noreferrer">{r.full?labels.feedFullDoc:labels.feedOpenDoc} ↗</a>}
+   </figcaption>
+  </figure>;
+ };
  // play layer: children get «Найди», adults «Рассмотри»; a feed with one text for all ages offers both (2.11.2026)
  const play={kids:kidsMode,offer:(kidsMode?'find':hasKids?'look':'both') as Offer};
  const fullParagraphs=text.split(/\n{2,}/);
@@ -158,7 +279,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const visibleFlow=kt?[...flow].sort((a,b)=>a.after-b.after):flow.filter(f=>f.after<fullParagraphs.length);
  const placedF=new Set(visibleFlow.filter(f=>f.after>=0).map(f=>f.figure));
  const placedR=new Set(visibleFlow.filter(f=>f.after>=0).map(f=>f.record));
- const unplaced=allRecs.map((r,k)=>({r,k})).filter(({k})=>!placedR.has(k));
+ const unplaced=allRecs.map((r,k)=>({r,k})).filter(({r,k})=>!inMore(r)&&!placedR.has(k));
  const markedRecs=unplaced.filter(({r})=>r.kids===true);
  let remaining=c.kidsRecords===false?0:4;
  const limitCrops=(r:Rec,extra=remaining-1)=>{
@@ -169,42 +290,52 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  };
  const placedRecords=visibleFlow.map(beat=>{
   const r=beat.after>=0&&beat.record!==undefined?allRecs[beat.record]:undefined;
-  return r&&kidsMode?limitCrops(r):r;
+  return inMore(r)?undefined:r&&kidsMode?limitCrops(r):r;
  });
  const selectedKids=c.kidsSelection||allRecs.some(r=>r.kids===true);
  const unplacedRecords=!kidsMode?unplaced:(selectedKids?markedRecs:unplaced.slice(0,1))
   .flatMap(({r,k})=>{const visible=limitCrops(r,selectedKids?remaining-1:1);return visible?[{r:visible,k}]:[]});
- const visibleRecords=kidsMode?[...placedRecords.filter((r):r is Rec=>!!r),...unplacedRecords.map(({r})=>r)]:allRecs;
- const chapterPapers=visibleRecords.map(paperId).filter((x):x is string=>!!x);
+ const visibleRecords=kidsMode?[...placedRecords.filter((r):r is Rec=>!!r),...unplacedRecords.map(({r})=>r)]:allRecs.filter(r=>!inMore(r));
+ const navigableRecords=kidsMode?visibleRecords:allRecs.filter(r=>!derived(r)||r.moreOnly===true);
+ const chapterPapers=navigableRecords.map(paperId).filter((x):x is string=>!!x);
+ const headerRecord=headerCut&&visibleRecords.find(r=>cuts(r).some(p=>p.asset===headerCut&&match(r,p.asset)));
+ const headerDoc=headerRecord?sheetDoc(headerRecord,cuts(headerRecord).find(p=>p.asset===headerCut)!):undefined;
+ const header=derived(c.picture)?undefined:c.picture;
+ const inlineHeader=smallHeader(coverImage(header))?header:undefined;
+ const headerImage=header&&<img key={header.asset} src={header.asset} alt={tr(header.caption,language)} {...imageSizing(header)}/>;
  const moved=(kind:Activity['kind'],key?:string)=>visibleFlow.some(f=>f.do?.kind===kind&&f.do.key===key&&
-  (f.do.kind==='game'||f.do.picture));
+  (f.do.kind==='game'||('picture' in f.do&&f.do.picture)));
  const staticPicture=(p:Picture):Picture=>({...p,spots:moved('spots',p.asset)?undefined:p.spots,
   pano:moved('pano',p.asset)?undefined:p.pano,ours:p.ours&&staticPicture(p.ours)});
- const cover=c.picture&&staticPicture(c.picture);
+ const cover=header&&!inlineHeader?staticPicture(header):undefined;
  const figure=(f:Picture,k:number)=><FeedFigure key={'f'+k+(f.ours?.asset||'')} f={staticPicture(f)} labels={labels} language={language} {...play}/>;
  const chapterGame=feed.id+'/'+(c.id||tr(c.year,''));
  const game=(g:Game,id:string,key=id)=><GameCard key={key} id={id} game={g} kids={kidsMode} labels={labels} language={language}
   doc={(a:string)=>{const r=visibleRecords.find(x=>x.asset===a);return r?record(r,-1):null}}/>;
  const activity=(item:Activity,key:number)=>{
   if(item.kind==='game')return game(item.game,item.key,`${chapterGame}/do/${item.key}/${key}`);
+  if(item.kind==='assembly')return <AssemblyCard key={`${chapterGame}/assembly/${key}`} assembly={item.assembly} language={language} labels={labels}/>;
   const picture=item.picture;
   const p=picture?.asset===item.key?picture:picture?.ours;
   if(!p||!(item.kind==='spots'?p.spots?.length:p.pano))return null;
   return <figure className="feed-figure" key={'do'+key}>
    <SpotFrame className="feed-figure-frame" asset={p.asset} spots={item.kind==='spots'?p.spots:undefined}
     pano={item.kind==='pano'?p.pano:undefined} labels={labels} language={language} {...play} offer="both">
-    <img src={p.asset} alt={tr(p.caption,language)} loading="lazy"/>
+    <img src={p.asset} alt={tr(p.caption,language)} {...imageSizing(p)} loading="lazy"/>
    </SpotFrame>
   </figure>;
  };
  // archive references of the documents and authors/licences of the pictures go under «Подробнее», so the story stays light (author, 24.10.2026)
  const srcDocs=kidsMode?[]:[...allRecs,...(c.extras||[]).flatMap(x=>x.records||[])].filter(r=>r.source||r.where).map(r=>({t:tr(r.title,language),s:[r.source,r.where].filter(Boolean).join(' · '),u:r.full}));
- const srcPics=kidsMode?[]:([c.picture,...(c.figures||[]).flatMap(f=>[f,f.ours]),...(c.extras||[]).flatMap(x=>[x.picture,x.picture?.ours])].filter(Boolean) as Picture[]).filter(p=>p.credit||p.url).map(p=>({t:tr(p.caption,language),s:p.credit||p.license||'',u:p.url}));
+ const srcPics=kidsMode?[]:([c.picture,c.picture?.ours,...(c.figures||[]).flatMap(f=>[f,f.ours]),...(c.extras||[]).flatMap(x=>[x.picture,x.picture?.ours])].filter(Boolean) as Picture[]).filter(p=>p.credit||p.license||p.url).map(p=>({t:tr(p.caption,language),s:[p.credit,p.license].filter(Boolean).join(' · '),u:p.url}));
  const srcList=(title:string,xs:{t:string;s:string;u?:string}[])=>xs.length>0&&<div className="feed-src"><b>{title}</b><ul>{xs.map((d,k)=><li key={k}>{d.t}{d.s&&<>{d.t?': ':''}{d.s}</>}{d.u&&<> · <a href={d.u} target="_blank" rel="noreferrer">↗</a></>}</li>)}</ul></div>;
+ const groundRecords=kidsMode?[]:allRecs.filter(inMore);
+ const groundPictures=kidsMode?[]:[c.picture,...(c.figures||[])].filter((p):p is Picture=>!!p&&derived(p));
  const unplacedGame=c.game&&!moved('game',chapterGame)?game(c.game,chapterGame):null;
- const unplacedFigures=(c.figures||[]).flatMap((f,k)=>placedF.has(k)?[]:[figure(f,k)]);
+ const unplacedFigures=(c.figures||[]).flatMap((f,k)=>placedF.has(k)||derived(f)?[]:[figure(f,k)]);
  const beats=visibleFlow.flatMap((beat,j)=>[
-   beat.after>=0&&beat.figure!==undefined&&c.figures?.[beat.figure]?figure(c.figures[beat.figure],beat.figure):null,
+   beat.timeline?.length?<Timeline key={i+'-timeline-'+j} stops={beat.timeline} language={language} labels={labels}/>:null,
+   !beat.timeline?.length&&beat.after>=0&&beat.figure!==undefined&&c.figures?.[beat.figure]&&!derived(c.figures[beat.figure])?figure(c.figures[beat.figure],beat.figure):null,
    placedRecords[j]?record(placedRecords[j]!,beat.record!):null,
    beat.placeholder?.ratio&&<DraftFrame key={'placeholder'+j} frame={beat.placeholder} language={language}/>,
    beat.do&&activity(beat.do,j)
@@ -214,10 +345,11 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const after=(k:number)=>kt&&k>=0
   ?childBeats.filter((_,j)=>Math.min(j,storyParagraphs.length-1)===k)
   :beats.filter(b=>b.after===k).map(b=>b.node);
- const storyBody=()=>[...after(-1),...storyParagraphs.flatMap((x,k)=>[<p key={'p'+k}>{scened(x)}</p>,...after(k)])];
+ const storyBody=()=>[...after(-1),...storyParagraphs.flatMap((x,k)=>[<p key={'p'+k}>{scened(x)}</p>,...(k===0&&inlineHeader?[figure(inlineHeader,-1)]:[]),...after(k)])];
  const showKind=kind&&kinds[kind]&&(!kidsMode||kind==='visit'||kind==='famous');
  const following=feed.chapters[i+1];
- return <div data-feedback-feed={feed.id} data-feedback-feed-label={tr(feed.title,language)} data-feedback-step={String(i+1)} data-feedback-last={following?undefined:'true'} data-feedback-text-mode={kt?'kids':'full'} className={'feed-viewer'+(kind&&!kidsMode?' kind-'+kind:'')+(kidsMode?' feed-kids-mode':'')} role="dialog" aria-modal="true" aria-label={tr(feed.title,language)}>
+ return <div data-feedback-feed={feed.id} data-feedback-feed-label={tr(feed.title,language)} data-feedback-step={String(i+1)} data-feedback-last={following?undefined:'true'} data-feedback-text-mode={kt?'kids':'full'} style={{'--feed-dpr':density} as CSSProperties} className={'feed-viewer'+(kind&&!kidsMode?' kind-'+kind:'')+(kidsMode?' feed-kids-mode':'')} role="dialog" aria-modal="true" aria-label={tr(feed.title,language)}>
+  {sheet&&<Lightbox docs={[sheet]} index={0} setIndex={()=>{}} onClose={()=>setSheet(undefined)} labels={labels}/>}
   <div className="feed-progress" aria-hidden="true">{feed.chapters.map((_,k)=><i key={k} className={k<i?'done':k===i?'now':''}/>)}</div>
   <div className="feed-head"><button className="feed-count" onClick={()=>{setToc(v=>!v);setPick(false);setOptions(false)}} aria-expanded={toc} title={labels.feedContents}><small>{tr(feed.title,language)} · {i+1} / {n} ☰</small></button>
    <button className="feed-options-toggle" onClick={()=>{setOptions(v=>!v);setPick(false);setToc(false)}} aria-expanded={options} aria-controls="feed-options" aria-label={labels.moreMenu} title={labels.moreMenu}>⋯</button>
@@ -236,17 +368,23 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
    {reader&&<div className="feed-reader-actions"><button onClick={share}>{copied?labels.feedCopied:labels.feedShare}</button><button onClick={()=>{setMe('');setPick(false)}}>{labels.meReset}</button></div>}
   </div>}
   <PlayFeed.Provider value={feed.id}><div ref={body} className="feed-body">
-   {cover?.ours||['photo-treatment','photo-restoration'].includes(cover?.kind||'')?<><FeedFigure key={feed.id+'-'+i} f={cover!} labels={labels} language={language} {...play}/><p className="feed-year">{tr(c.year,language)}</p></>:<div className={c.picture?'feed-pic-mat':undefined}><SpotFrame key={feed.id+'-'+i} className={'feed-pic'+(c.picture?'':' empty')} spots={cover?.spots} asset={cover?.asset} pano={cover?.pano} labels={labels} language={language} {...play}>{c.picture?/* eslint-disable-next-line @next/next/no-img-element */<img key={c.picture.asset} src={c.picture.asset} alt={tr(c.picture.caption,language)}/>:null}
-    <span className="feed-year" style={c.tone?{background:c.tone}:undefined}>{tr(c.year,language)}</span>
-    {c.picture&&<button className="feed-credit-btn" onClick={()=>setCredit(v=>!v)} aria-expanded={credit}>i</button>}
-    {credit&&c.picture&&<p className="feed-credit">{[tr(c.picture.caption,language),c.picture.credit].filter(Boolean).join(' · ')}{c.picture.url&&<> · <a href={c.picture.url} target="_blank" rel="noreferrer">{labels.storyPicSource} ↗</a></>}{c.picture.orig&&<> · <a href={typeof c.picture.orig==='string'?c.picture.orig:c.picture.orig.asset} target="_blank" rel="noreferrer">{labels.feedRealTab} ↗</a></>}</p>}
-   </SpotFrame></div>}
+   <div className={cover?'feed-pic-mat':undefined}>
+    <SpotFrame key={feed.id+'-'+i} className={'feed-pic'+(cover?'':' empty')} spots={cover?.ours?undefined:cover?.spots} asset={cover?.asset} pano={cover?.ours?undefined:cover?.pano} labels={labels} language={language} {...play}>
+     {cover&&(cover.ours||cover.orig||['photo-treatment','photo-restoration'].includes(cover.kind||'')
+      ?<FeedFigure f={cover} head labels={labels} language={language} {...play}/>
+      :headerDoc?<button className="feed-paper feed-cover-paper" onClick={()=>setSheet(headerDoc)} aria-label={labels.fullPage}>{headerImage}</button>:headerImage)}
+     <span className="feed-year" style={c.tone?{background:c.tone}:undefined}>{tr(c.year,language)}</span>
+     {cover&&<button className="feed-credit-btn" onClick={()=>setCredit(v=>!v)} aria-expanded={credit}>i</button>}
+    </SpotFrame>
+    {credit&&cover&&<p className="feed-credit">{[tr(coverImage(cover)?.caption,language),tr(coverImage(cover)?.disclosure,language),cover.credit].filter(Boolean).join(' · ')}{cover.url&&<> · <a href={cover.url} target="_blank" rel="noreferrer">{labels.storyPicSource} ↗</a></>}</p>}
+   </div>
    {feed.gens&&c.gen&&<GenStrip model={model} gens={feed.gens} gen={c.gen} kids={kidsMode} language={language} labels={labels}
     reader={reader?.short} kin={g=>{if(!reader)return '';for(const id of g.ids||[]){const r=model.info[id]?model.relation(reader.id,id):null;if(r)return kinWords(r,labels,language,kidsMode)+(kinNote(r,language)?' — '+kinNote(r,language):'')}return ''}}/>}
    <div className="feed-text">
     {c.part&&<span className="feed-part">{tr(c.part,language)}</span>}
     {showKind&&<span className={'feed-kind '+kind}>{kinds[kind!]}</span>}
     <h2>{tr(kt?.title||c.title,language)}</h2>
+    {c.keepsakes?.map(item=><KeepsakeFigure key={item.asset} item={item} language={language}/>)}
     {(originalText||originalIntro)&&<p><small>{labels.feedOriginalText}</small></p>}
     {v&&<div className="feed-simple" lang={originalIntro?source:undefined}>{paras(tr(c.text,language))}</div>}
     {vars&&<div className="feed-variants" role="tablist">{vars.map((x,k)=><button key={k} role="tab" aria-selected={k===variant} className={k===variant?'on':''} onClick={()=>setVariant(k)}>{tr(x.title,language)}</button>)}</div>}
@@ -258,11 +396,11 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
     {!kt&&unplacedGame}
     {!kidsMode&&c.facts&&c.facts.length>0&&<div className="feed-facts">{c.facts.map((f,k)=><span key={k} className="feed-fact">{f.record?<a href={f.record} target="_blank" rel="noreferrer">◆ {tr(f.text,language)}</a>:<>◆ {tr(f.text,language)}</>}</span>)}</div>}
     {!kt&&unplacedFigures}
-    {(more||srcDocs.length>0||srcPics.length>0)&&<details className="story-more" open={open} onToggle={e=>setOpen((e.target as HTMLDetailsElement).open)}><summary>{kind==='truth'?labels.feedMoreTruth:labels.feedMore}</summary>{more&&paras(more)}{srcList(labels.feedSrcDocs,srcDocs)}{srcList(labels.feedSrcPics,srcPics)}</details>}
+    {(more||srcDocs.length>0||srcPics.length>0||groundRecords.length>0||groundPictures.length>0)&&<details className="story-more" open={open} onToggle={e=>setOpen((e.target as HTMLDetailsElement).open)}><summary>{kind==='truth'?labels.feedMoreTruth:labels.feedMore}</summary>{more&&paras(more)}{groundRecords.map(record)}{groundPictures.map(figure)}{srcList(labels.feedSrcDocs,srcDocs)}{srcList(labels.feedSrcPics,srcPics)}</details>}
     {c.places&&c.places.length>0&&<div className="feed-places"><small>{labels.feedPlaces}</small>{c.places.map((p,k)=><div key={k} className="feed-place"><b>{tr(p.name,language)}</b>{p.note&&<span>{tr(p.note,language)}</span>}{p.url&&<a href={p.url} target="_blank" rel="noreferrer">◎ {labels.feedOnMap} ↗</a>}</div>)}</div>}
     {unplacedRecords.map(({r,k})=>record(r,k))}
     {(c.extras||[]).filter(x=>!kidsMode||x.kids).map((x,k)=><details key={i+'-'+k} className="story-more feed-extra"><summary>{labels.feedExtra}: {tr(x.title,language)}</summary>
-     {x.picture&&<FeedFigure f={staticPicture(x.picture)} labels={labels} language={language} {...play}/>}
+     {x.picture&&(!kidsMode||!derived(x.picture))&&<FeedFigure f={staticPicture(x.picture)} labels={labels} language={language} {...play}/>}
      <div className="feed-simple">{paras(tr(kidsMode?x.kids:x.text,language))}</div>
      {!kidsMode&&x.more&&<div className="feed-extra-more">{paras(tr(x.more,language))}</div>}
      {!kidsMode&&(x.records||[]).map(record)}
@@ -283,72 +421,98 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  </div>
 }
 
-const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
 /** The line of generations, oldest on the left; the chapter's generation is lit, the ones before it are passed. */
 /** A picture inside the text. A real picture with a paired drawing shows the drawing, and the real one sits in its corner as a small
  *  «Оригинал» inset: a tap opens it over the feed, so the page never jumps and the scene keeps its rhythm (author, 31.10.2026). */
-/** Reader words for a real photograph paired with its restoration or treatment. Only the caption and one quiet line are on the
- *  screen; how it was made (disclosure, invented details, model and date, comparison numbers, recipe) opens under «как сделано». */
-const PAIR_WORDS:Record<string,{restored:string;treated:string;how:string;variant:string;invented:string;version:string;recipe:string;original:string;check:(n:Record<string,string>)=>string}>={
+/** A paired photograph shows its caption and the original in the corner. How it was made opens with the original. */
+const PAIR_WORDS:Record<Language,{restored:string;treated:string;how:string;variant:string;invented:string;version:string;recipe:string;original:string;check:(n:Record<string,string>)=>string}>={
  ru:{restored:'Восстановлено по старому снимку',treated:'Обработка настоящего снимка',how:'как сделано',variant:'Вариант',invented:'Додумано',version:'номер',recipe:'Рецепт',original:'оригинал доступен',
   check:n=>`Сверка с оригиналом: попытка ${n.chosen_attempt} из ${n.attempts}; уменьшено до ${n.reduced_width_px} пикс., размытие ${n.blur_radius_px} пикс., средняя разница ${n.mean_absolute_error} из 255`},
  pl:{restored:'Odtworzone ze starego zdjęcia',treated:'Obróbka prawdziwego zdjęcia',how:'jak to zrobiono',variant:'Wariant',invented:'Dopowiedziane',version:'numer',recipe:'Przepis',original:'oryginał dostępny',
   check:n=>`Porównanie z oryginałem: próba ${n.chosen_attempt} z ${n.attempts}; zmniejszone do ${n.reduced_width_px} pks, rozmycie ${n.blur_radius_px} pks, średnia różnica ${n.mean_absolute_error} z 255`},
  en:{restored:'Restored from an old photograph',treated:'Treated real photograph',how:'how it was made',variant:'Variant',invented:'Invented',version:'version',recipe:'Recipe',original:'the original is available',
-  check:n=>`Compared with the original: attempt ${n.chosen_attempt} of ${n.attempts}; reduced to ${n.reduced_width_px} px, blur ${n.blur_radius_px} px, mean difference ${n.mean_absolute_error} of 255`}};
+  check:n=>`Compared with the original: attempt ${n.chosen_attempt} of ${n.attempts}; reduced to ${n.reduced_width_px} px, blur ${n.blur_radius_px} px, mean difference ${n.mean_absolute_error} of 255`},
+ sv:{restored:'Återskapat från ett gammalt fotografi',treated:'Bearbetat fotografi',how:'så gjordes det',variant:'Variant',invented:'Detaljer som lagts till',version:'version',recipe:'Recept',original:'originalet finns att se',
+  check:n=>`Jämförelse med originalet: försök ${n.chosen_attempt} av ${n.attempts}; förminskat till ${n.reduced_width_px} px, oskärpa ${n.blur_radius_px} px, genomsnittlig skillnad ${n.mean_absolute_error} av 255`}};
 /** The variant a reader chose stays chosen while the page is open: in the feed, on the person card and after leaving the chapter. */
 const chosenVariant=new Map<string,string>();
 /** "Model X; model and revision not recorded" → "Model X": an empty statement is skipped, not printed. */
 const recorded=(s:string)=>(s||'').split(/\s*;\s*/).filter(x=>x&&!/(не\s+записан|not\s+recorded|nie\s+zapisan|unrecorded)/i.test(x)).join('; ');
-export function FeedFigure({f,labels,language,kids=false,offer='look'}:{f:Picture;labels:Row;language:Language;kids?:boolean;offer?:Offer}){
+type FigureProps={f:Picture;labels:Row;language:Language;kids?:boolean;offer?:Offer;head?:boolean};
+export function FeedFigure({f,...props}:FigureProps){
+ if(!f.portraits?.length)return <SingleFigure f={f} {...props}/>;
+ return <div className="feed-portraits">{[f,...f.portraits].map(p=><SingleFigure key={p.ours?.asset} f={p} {...props}/>)}</div>;
+}
+function SingleFigure({f,labels,language,kids=false,offer='look',head=false}:FigureProps){
  const [real,setReal]=useState(false);
- const base=f.ours||f, original=f.ours?f:(typeof f.orig==='object'?f.orig:null);
+ const originalButton=useRef<HTMLButtonElement>(null);
+ const base=f.ours||f;
+ const original:Picture|undefined=f.ours?f:(typeof f.orig==='string'?{asset:f.orig}:f.orig);
  const pair=base.kind==='photo-restoration'||base.kind==='photo-treatment'?base.kind:null;
  const key=base.id||base.versions?.[0]?.asset||base.asset;
  const [choice,setChoiceState]=useState(chosenVariant.get(key)||base.primary);
  const setChoice=(v:string)=>{chosenVariant.set(key,v);setChoiceState(v)};
  const version=base.versions?.find(v=>v.id===choice)||base.versions?.find(v=>v.id===base.primary);
  const p=version?{...base,...version}:base;
- const w=PAIR_WORDS[language]||PAIR_WORDS.en;
+ const w=PAIR_WORDS[language];
  const number=(x:number)=>new Intl.NumberFormat(language).format(x);
  const when=(d:string)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');return m?new Intl.DateTimeFormat(language,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(+m[1],+m[2]-1,+m[3]))):d||''};
  const recipe=version?.recipe;
  const how=pair==='photo-restoration'?w.restored:w.treated;
  const caption=tr(p.caption,language);
- useEffect(()=>{if(!real)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopImmediatePropagation();setReal(false)}};
+ const disclosure=tr(p.disclosure,language)||(typeof f.orig==='string'?p.credit||'':'');
+ const closeOriginal=()=>{setReal(false);originalButton.current?.focus()};
+ useEffect(()=>{if(!real)return;const key=(e:KeyboardEvent)=>{
+   if(e.key==='Escape'){e.stopImmediatePropagation();closeOriginal()}
+   else if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.code==='Space')e.stopImmediatePropagation();
+  };
   addEventListener('keydown',key,true);return()=>removeEventListener('keydown',key,true)},[real]);
- return <figure className={'feed-figure'+(p.small?' small':'')+(pair?' photo-pair':'')+(pair==='photo-restoration'?' photo-restoration':'')}>
-  <SpotFrame className="feed-figure-frame" spots={pair==='photo-restoration'?undefined:p.spots} asset={p.asset} pano={pair==='photo-restoration'?undefined:p.pano} kids={kids} offer={pair==='photo-restoration'?'look':offer} labels={labels} language={language}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.asset} alt={pair?[caption,how+(original?', '+w.original:'')].filter(Boolean).join('. '):caption} loading="lazy"/>
-   {original&&<button className="feed-figure-orig" onClick={e=>{e.stopPropagation();setReal(true)}} aria-label={labels.feedRealTab}>
-    {/* eslint-disable-next-line @next/next/no-img-element */}<img src={original.asset} alt="" loading="lazy"/><span>{labels.feedRealTab}</span></button>}
-  </SpotFrame>
-  {pair?<>
-   {caption&&<figcaption>{caption}</figcaption>}
-   {(base.versions?.length||0)>1&&<div className="pair-variants" role="group" aria-label={w.variant}>{base.versions!.map((v,n)=><button key={v.id} aria-pressed={v.id===version?.id} onClick={()=>{setChoice(v.id);setReal(false)}}>{tr(v.label,language)||`${w.variant} ${n+1}`}</button>)}</div>}
-   <details className="pair-how"><summary><span>{how}</span> · <u>{w.how}</u></summary>
-    {tr(p.disclosure,language)&&<p>{tr(p.disclosure,language)}</p>}
+ const howBlock=pair||disclosure?<details className="pair-how" open={original?true:undefined}>
+    <summary>{pair&&<span>{how} · </span>}<u>{w.how}</u></summary>
+    {disclosure&&<p>{disclosure}</p>}
     {recipe&&<>
      {recipe.invented?.length>0&&<p>{w.invented}: {recipe.invented.map(x=>tr(x,language)).filter(Boolean).join(', ')}</p>}
      <p>{[recorded(recipe.model),when(recipe.date),recipe.version?`${w.version} ${recipe.version}`:''].filter(Boolean).join(' · ')}</p>
      {recipe.comparison&&<p>{w.check(Object.fromEntries(Object.entries(recipe.comparison).map(([k,v])=>[k,number(v)])))}</p>}
      <details className="pair-recipe"><summary>{w.recipe}</summary><pre>{JSON.stringify(recipe,null,2)}</pre></details>
     </>}
-   </details>
-  </>:<figcaption>{[tr(p.caption,language),tr(p.disclosure,language)].filter(Boolean).join(' · ')}</figcaption>}
-  {real&&original&&<div className="feed-figure-over" role="dialog" aria-label={labels.feedRealTab} onClick={e=>{e.stopPropagation();setReal(false)}}>
-   {/* eslint-disable-next-line @next/next/no-img-element */}<img src={original.asset} alt={tr(original.caption,language)}/>
-   <p>{tr(original.caption,language)}</p></div>}
+   </details>:null;
+ const variants=(base.versions?.length||0)>1&&<div className="pair-variants" role="group" aria-label={w.variant}>{base.versions!.map((v,n)=><button key={v.id} aria-pressed={v.id===version?.id} onClick={()=>{setChoice(v.id);closeOriginal()}}>{tr(v.label,language)||`${w.variant} ${n+1}`}</button>)}</div>;
+ return <figure className={'feed-figure'+(head?' feed-header-figure':'')+(p.small?' small':'')+(pair?' photo-pair':'')+(pair==='photo-restoration'?' photo-restoration':'')}>
+  <SpotFrame className="feed-figure-frame" spots={pair==='photo-restoration'?undefined:p.spots} asset={p.asset} pano={pair==='photo-restoration'?undefined:p.pano} kids={kids} offer={pair==='photo-restoration'?'look':offer} labels={labels} language={language}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={p.asset} alt={pair?[caption,how+(original?', '+w.original:'')].filter(Boolean).join('. '):caption} {...imageSizing(p)} loading={head?'eager':'lazy'}/>
+   {original&&<button ref={originalButton} className="feed-figure-orig" onClick={e=>{e.stopPropagation();setReal(true)}} aria-label={labels.feedRealTab}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}<Upright src={original.asset} alt="" loading="lazy" onLoad={measureImage}/><span>{labels.feedRealTab}</span></button>}
+  </SpotFrame>
+  {!head&&(pair?<>
+   {caption&&<figcaption>{caption}</figcaption>}
+   {variants}
+   {!original&&howBlock}
+  </>:<figcaption>{[caption,original?'':disclosure].filter(Boolean).join(' · ')}</figcaption>)}
+  {real&&original&&createPortal(<div className="feed-figure-over" style={{'--feed-dpr':window.devicePixelRatio||1} as CSSProperties} role="dialog" aria-modal="true" aria-label={labels.feedRealTab} onClick={e=>{e.stopPropagation();closeOriginal()}}>
+   <button className="feed-figure-close" autoFocus type="button" aria-label={labels.close}>×</button>
+   <div className="feed-figure-original" onClick={e=>e.stopPropagation()}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}<Upright src={original.asset} alt={tr(original.caption,language)} onLoad={measureImage}/>
+    <p>{[tr(original.caption,language),original.credit].filter(Boolean).join(' · ')}</p>
+    {howBlock}
+    {head&&variants}
+   </div>
+  </div>,document.body)}
  </figure>;
 }
 
 function GenStrip({model,gens,gen,kids,language,labels,reader,kin}:{model:Model;gens:Gen[];gen:NonNullable<Chapter['gen']>;kids:boolean;language:Language;labels:Row;reader?:string;kin:(g:Gen)=>string}){
- const generationName=(g:Gen)=>g.ids?.some(id=>model.info[id]?.clanSurname)?g.ids.map(id=>model.info[id]?.short).filter(Boolean).join(' · '):tr(kids&&g.kids?g.kids:g.name,language);
- const at=new Set(gen.at);const first=Math.min(...gen.at);const txt=(x:string|Row)=>typeof x==='string'?x:tr(x,language);
+ const generationName=(g:Gen)=>g.ids?.some(id=>model.info[id]?.clanSurname)?g.ids.map(id=>model.info[id]?.givenName||model.info[id]?.short).filter(Boolean).join(' · '):tr(kids&&g.kids?g.kids:g.name,language);
+ // A chapter outside any one generation (a surname page, the whole land: `at` empty) shows the whole line, nothing lit or passed.
+ const ats=(Array.isArray(gen.at)?gen.at:[]).filter(Number.isInteger);const at=new Set(ats);const first=ats.length?Math.min(...ats):-1;const txt=(x:string|Row)=>typeof x==='string'?x:tr(x,language);
  // Kinship of the selected generations to the reader, in child and adult forms.
- const lit=reader?[...gen.at].sort((a,b)=>a-b).map(k=>gens[k]).filter(Boolean).map(g=>[generationName(g),kin(g)]).filter(([,w])=>w):[];
+ const lit=reader?[...ats].sort((a,b)=>a-b).map(k=>gens[k]).filter(Boolean).map(g=>[generationName(g),kin(g)]).filter(([,w])=>w):[];
  return <div className="feed-gens" aria-label={labels.feedGensLabel}>
   <ol>{gens.map((g,k)=><li key={k} className={at.has(k)?'on':k<first?'past':''}><i/><b>{generationName(g)}</b><small>{g.years}</small></li>)}</ol>
-  <p><span>{labels.feedGen} {gen.at.length>1?ROMAN[first]+'–'+ROMAN[Math.max(...gen.at)]:ROMAN[first]}</span>{gen.who&&<> · {txt(gen.who)}</>}{gen.where&&<em> · ◎ {txt(gen.where)}</em>}</p>
+  {ats.length>0&&<div className="feed-gens-current">
+   {gens.map((g,k)=>at.has(k)&&<div key={k}><b>{generationName(g)}</b>{g.years&&<small>{g.years}</small>}</div>)}
+  </div>}
+  {(ats.length>0||gen.who||gen.where)&&<p>{ats.length>0&&<span>{labels.feedGen} {ats.length>1?ROMAN[first]+'–'+ROMAN[Math.max(...ats)]:ROMAN[first]}</span>}{gen.who&&<>{ats.length>0&&' · '}{txt(gen.who)}</>}{gen.where&&<em>{(ats.length>0||gen.who)&&' · '}◎ {txt(gen.where)}</em>}</p>}
   {lit.length>0&&<p className="feed-kin">{!kids&&<span>{labels.feedReader} {reader}: </span>}{lit.map(([name,w])=>`${name} — ${w}`).join('; ')}</p>}
  </div>
 }

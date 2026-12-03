@@ -9,10 +9,13 @@
 # - linked document subjects accumulate across galleries, chapters and facts before any reader filtering [review: engine lead]
 # - a narrator reference on reported kinship resolves to a canonical family person [review: engine lead]
 # - declared cut-out subjects cannot replace corpus subjects; chapter context is only a fallback [review: engine lead]
-# - generated photo restorations bind real originals and deceased subjects before any privacy omission [review: engine lead]
+# - generated photo restorations bind real originals and identified subjects before any privacy omission [review: engine lead]
+# - coloured pairs bind their original's subjects and record before chapter attribution [test: tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject]
+# - a card portrait names its canonical subject; photographs reuse only the restoration of their exact frame [review: engine lead]
+# - a portrait's depicted subjects stay frame-specific while its whole record and capture still govern disclosure [review: engine lead]
 # - attaching an archival photograph elsewhere cannot subtract its identified subjects [review: engine lead]
 # - a protected person's citation closes the whole document unless its corpus record declares complete subjects and the citation is only an inference [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
-# - a dated historical paper in a home chapter uses the paper date and its actual subjects, not the chapter cast [review: engine lead]
+# - family chapter papers with identified participants keep their own subject attribution [review: engine lead]
 # - a public census or family annex needs a complete participant list, including children [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
 # CHANGES_WITH:
 # - MOD-PUBLICATION
@@ -23,6 +26,8 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
+
+from familiar.research.coverage_evidence import RESEARCH_TRACE
 
 
 def normalized(value):
@@ -104,6 +109,7 @@ def _excerpt(data, fields):
         raise ValueError('TRUST-06: excerpt fields need recorded subjects; classify or separate the document first')
     privacy = 'living' if protected_record(data) else data.get('privacy')
     return {'id': data['id'], 'kind': data.get('kind'), 'fictional': data.get('fictional', False),
+            'record_role': data.get('record_role'),
             **({'privacy': privacy} if privacy else {}),
             'fields': {f: data['fields'][f] for f in fields}, 'excerpt': fields,
             'subjects': list(dict.fromkeys(p for f in fields for p in mapping[f]))}
@@ -146,9 +152,10 @@ def photo_pair(instance, image):
     reference = treatment.get('orig')
     if reference is not None and reference != image.get('asset') and not (isinstance(reference, dict) and reference.get('asset') == image.get('asset')):
         raise ValueError('TRUST-08: photo treatment must name the same original frame')
-    for key in ('subjects', 'record'):
-        if key in treatment and treatment[key] != image.get(key) and not image.get('_document_attributed'):
-            raise ValueError('TRUST-06: photo treatment cannot change original subjects or record')
+    if ('record' in treatment and treatment['record'] != image.get('record') or
+            'subjects' in treatment and treatment['subjects'] != image.get('subjects')
+            and not (image.get('_document_attributed') or treatment.get('_document_attributed'))):
+        raise ValueError('TRUST-06: photo treatment cannot change original subjects or record')
     try:
         from PIL import Image
     except ImportError as exc:
@@ -159,7 +166,9 @@ def photo_pair(instance, image):
     with Image.open(paths[0]) as original_frame, Image.open(paths[1]) as edited:
         if original_frame.size != edited.size:
             raise ValueError('TRUST-08: photo treatment and original dimensions differ')
-    treatment.update(orig=original, subjects=list(image.get('subjects', [])))
+    treatment['orig'] = original
+    if not treatment.get('_document_attributed'):
+        treatment['subjects'] = list(image.get('subjects', []))
     if image.get('record'):
         treatment['record'] = image['record']
 
@@ -210,7 +219,7 @@ def closure(instance, value, *, shape='chapter', documents=None, pictures=None, 
             person(pid)
 
     person_fields = {
-        'chapter': {'people'}, 'feed': {'people'}, 'image': {'subjects'},
+        'chapter': {'people'}, 'feed': {'people'}, 'image': {'subjects', 'owners'},
         'document': {'subjects'}, 'source': {'subjects'}, 'node': {'id'}, 'small-tree': {'highlight'},
         'clan': {'parents'}, 'clan-family': {'head', 'spouse', 'kids'}, 'gen': {'ids'},
         'family': {'husband', 'wife', 'children'}, 'edge': {'from', 'to', 'parent', 'child'},
@@ -243,6 +252,8 @@ def closure(instance, value, *, shape='chapter', documents=None, pictures=None, 
             person(node['id'])
         if kind == 'image':
             photo_pair(instance, node)
+            for rid in node.get('_image_records', []):
+                record(rid)
             if photo := photograph(instance, node.get('asset')):
                 for pid in photo['subjects']:
                     person(pid)
@@ -304,10 +315,8 @@ def closure(instance, value, *, shape='chapter', documents=None, pictures=None, 
     return result
 
 
-def historical_records(instance, resolved):
-    if not resolved.records:
-        return False
-
+def historical_subjects(instance, records, people):
+    """Recognize dated participants for diagnostic wording, without opening the paper."""
     from datetime import date
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
@@ -317,26 +326,35 @@ def historical_records(instance, resolved):
     horizon = shared(instance, 'paper-family-horizon', lambda: Registry(
         method_root() / 'rules', instance).resolve_setting('privacy.family_years').value)
     today = date.today()
+    cutoff = today.year - horizon, today.month, today.day
 
-    def historical(record):
-        if protected_record(record):
-            return False
-        if record.get('privacy') == 'dead':
-            return True
-        # The date of a reading, index, exhibit or later telling cannot age the paper.
-        when = str(record.get('date', ''))
-        if (record.get('kind') != 'archive-record' or not recorded(record)
-                or record.get('record_role') in {'analysis', 'catalogue'}):
-            return False
+    def older(when):
+        when = str(when)
         if re.fullmatch(r'[0-9]{4}', when):
-            return int(when) < today.year - horizon
+            return int(when) < cutoff[0]
         try:
             dated = date.fromisoformat(when)
         except ValueError:
             return False
-        return (dated.year, dated.month, dated.day) < (today.year - horizon, today.month, today.day)
+        return (dated.year, dated.month, dated.day) < cutoff
 
-    return all(map(historical, resolved.records.values()))
+    subjects = set()
+    for record in records:
+        if (record.get('kind') not in {'archive-record', 'home-paper'} or not recorded(record)
+                or record.get('record_role') in {'analysis', 'catalogue', RESEARCH_TRACE}):
+            continue
+        events = record.get('events', [])
+        when = record.get('date')
+        # Older records with a single dated event store the act's date there.
+        if not when and len(events) == 1 and recorded(events[0]):
+            when = events[0].get('date')
+        if older(when):
+            subjects.update(explicit_subjects(record))
+        else:
+            for event in events:
+                if recorded(event) and older(event.get('date')):
+                    subjects.update(explicit_subjects(event))
+    return {people.get(pid, {'id': pid})['id'] for pid in subjects}
 
 
 def fileless_memory(source):
@@ -494,6 +512,7 @@ def attribute_documents(instance, graph, *, family_display=False):
     stated = {}
     paths = record_paths(instance)
     parents, subjects, uses, protected = {}, {}, [], set()
+    portraits = {}
     mentioned = None if family_display else shared(
         instance, 'public-protected-names', lambda: protected_names(instance, include_short=True))
 
@@ -504,7 +523,7 @@ def attribute_documents(instance, graph, *, family_display=False):
     def blocked_record(rid, record):
         if protected_record(record):
             return True
-        if family_display or record.get('excerpt'):
+        if record.get('excerpt'):
             return False
         return shared(instance, ('public-paper-safety', rid),
                       lambda: unreviewed_group(record) or bool(mentioned.search(written({}, record))))
@@ -528,7 +547,8 @@ def attribute_documents(instance, graph, *, family_display=False):
         return first
 
     def document(node, shape, context=(), sid=None, *, chapter=False):
-        from .restorations import period_pair
+        from .gallery import photograph
+        from .restorations import period_pair, restorations
 
         keys = [('source', sid)] if sid else []
         if node.get('record') and 'excerpt' not in node:
@@ -544,6 +564,8 @@ def attribute_documents(instance, graph, *, family_display=False):
                 keys.append(('asset', value['asset']))
         value = dict(node, kind='archive-record') if shape == 'source' and node.get('record') in paths else node
         resolved = closure(instance, value, shape=shape, people=known)
+        if any(record.get('record_role') == RESEARCH_TRACE for record in resolved.records.values()):
+            node['_research_trace'] = True
         if 'excerpt' not in node and (record := resolved.records.get(node.get('record'))):
             from familiar.reader.scans import selected_capture
             _, capture = shared(instance, ('attribution-capture', node['record']),
@@ -559,15 +581,29 @@ def attribute_documents(instance, graph, *, family_display=False):
             stated[sid] = written(node, resolved.records[node['record']])
         # The checked period frame already identifies who is pictured independently of the story.
         use_context = not chapter or not (node.get('subjects') or shape == 'image' and period_pair(node)
-                                          or family_display and historical_records(instance, resolved))
+                                          or family_display and resolved.records and resolved.people)
         people = resolved.people | (set(context) if use_context else set())
+        family_only = False
+        if not family_display and shape == 'image':
+            for restored in restorations(node):
+                original = restored.get('orig') or node
+                keys.extend(('asset', version['asset']) for version in restored['versions'])
+                photo = photograph(instance, original.get('asset')) or {}
+                family_only |= bool(original.get('subject_living') or original.get('subject_child')
+                                    or restored.get('subject_living') or restored.get('subject_child')
+                                    or photo.get('unnamed_faces'))
         key = bind(keys, people)
-        if (node.get('kind') == 'studio-cut' and not family_display
+        if not family_display and (family_only or node.get('family_only') or node.get('kind') == 'studio-cut'
                 or any(blocked_record(rid, data) for rid, data in resolved.records.items())):
             node['_document_private'] = True
             if key is not None:
                 protected.add(key)
-        uses.append((node, key, people))
+        frame = node.get('ours') or node
+        pair = shape == 'image' and frame.get('kind') == 'photo-restoration'
+        framed = (pair or shape == 'image' and period_pair(node)
+                  or shape == 'document' and node.get('kind') in {'family-photograph', 'period-picture'})
+        depicted = set(frame.get('subjects', resolved.people)) if pair else resolved.people
+        uses.append((node, key, depicted if framed else people, framed))
 
     sources = graph.get('sources', {})
     manifest = shared(instance, 'attribution-manifest', lambda: load(instance.path('media') / 'manifest.json', {}))
@@ -599,31 +635,83 @@ def attribute_documents(instance, graph, *, family_display=False):
         for sid in row.get('sources', []):
             cite(sid, people, inference=sid not in own and infers(row))
 
+    def portraits_for(image, people):
+        candidates = [(pid, portrait) for pid, portrait in portraits.get(image.get('asset'), [])
+                      if image.get('record') in (None, portrait.get('record'))
+                      and set(image.get('subjects', [])) <= set(portrait['ours']['subjects'])]
+        named = [portrait for pid, portrait in candidates if pid in people]
+        eligible = named or [portrait for _, portrait in candidates]
+        return list({portrait['ours']['asset']: portrait for portrait in eligible}.values())
+
+    def pictured(image, people):
+        if (not image.get('ours') and image.get('photo') is not False
+                and image.get('kind') in {None, 'family-photograph', 'period-picture'}
+                and not (image.get('generated') or image.get('reconstruction'))
+                and (eligible := portraits_for(image, people))):
+            first, *others = copy.deepcopy(eligible)
+            first = first | image | {'subjects': first['ours']['subjects']}
+            if others:
+                first['portraits'] = others
+            return first
+        return image
+
+    def attributed_image(image, people, *, chapter=False):
+        photo_pair(instance, image)
+        if (image.get('record') or image.get('_image_records') or image.get('family_only')
+                or image.get('kind') in {'document-scan', 'photo-restoration'}
+                or image.get('photo') is False or (image.get('ours') or {}).get('kind') == 'photo-restoration'):
+            document(image, 'image', people, chapter=chapter)
+
+    def cited_papers(refs):
+        for ref in (refs & paths.keys()) - sources.keys():
+            document({'record': ref}, 'source')
+
     def story(node, context=()):
         people = node.get('_people', node.get('people', context))
         for row in node.get('records', []):
+            if (row.get('kind') is None and not any(row.get(k) for k in ('read', 'parts', 'full', 'excerpt'))
+                    and (eligible := portraits_for(row, people))):
+                row['kind'] = eligible[0]['kind']
             document(row, 'document', people, chapter=True)
-        for collection in ('picture', 'figures'):
-            values = node.get(collection, [])
-            for image in values if isinstance(values, list) else [values]:
-                if isinstance(image, dict):
-                    photo_pair(instance, image)
-                if isinstance(image, dict) and (image.get('record') or image.get('kind') == 'document-scan' or image.get('photo') is False):
-                    document(image, 'image', people, chapter=True)
+        if isinstance(poster := node.get('poster'), dict):
+            document(poster, 'image')
+            if sign := poster.get('sign'):
+                document(sign, 'image')
+        if isinstance(image := node.get('picture'), dict):
+            node['picture'] = image = pictured(image, people)
+            attributed_image(image, people, chapter=True)
+        if 'figures' in node:
+            node['figures'] = [pictured(image, people) for image in node['figures']]
+            for image in node['figures']:
+                attributed_image(image, people, chapter=True)
+        for image in node.get('keepsakes', []):
+            document(image, 'image', image['owners'], chapter=True)
+            if sign := image.get('sign'):
+                document(sign, 'image')
+        for beat in node.get('flow', []):
+            for stop in beat.get('timeline', []):
+                if isinstance(image := stop.get('picture'), dict):
+                    attributed_image(image, people, chapter=True)
+            if assembly := beat.get('do', {}).get('assembly'):
+                from familiar.feeds.assembly import images
+
+                for image in images(assembly):
+                    attributed_image(image, people, chapter=True)
         for row in node.get('facts', []):
             fact(row, people)
         if not family_display:
             from .narrative import text_sources
             from familiar.reader.experiences import game_sources
-            refs = {ref for blocks in node.get('_prose', {}).values() for block in blocks
-                    for passage in (block, block.get('otherwise', {})) for ref in text_sources(passage)}
+            refs = {*text_sources(node), *text_sources(node.get('kids', {}))}
+            refs.update(ref for blocks in node.get('_prose', {}).values() for block in blocks
+                        for passage in (block, block.get('otherwise', {})) for ref in text_sources(passage))
             for placement in [node, *(beat.get('do', {}) for beat in node.get('flow', []))]:
-                if game := placement.get('game'):
+                if game := placement.get('game') or placement.get('assembly'):
                     refs.update(game_sources(game))
-            for ref in (refs & paths.keys()) - sources.keys():
-                # A derivative depends on its paper even when the chapter omits the scan.
-                document({'record': ref}, 'source')
-        for child in node.get('extras', []) + node.get('chapters', []):
+            cited_papers(refs)
+        for child in node.get('extras', []):
+            story(child, people)
+        for child in node.get('chapters', []):
             story(child, people)
 
     for sid, source in sources.items():
@@ -637,11 +725,23 @@ def attribute_documents(instance, graph, *, family_display=False):
             bind([('source', sid), ('asset', '/' + row['export'].lstrip('/'))]
                  + ([('record', sid)] if sid in paths else []), ())
     for pid, person in graph.get('people', {}).items():
+        if portrait := person.get('portrait'):
+            if (portrait.get('kind') not in {'family-photograph', 'period-picture'}
+                    or (portrait.get('ours') or {}).get('kind') != 'photo-restoration'):
+                raise ValueError('TRUST-08: a card portrait needs a photograph paired with a restoration')
+            if portrait['kind'] == 'period-picture' and not str(portrait.get('credit') or '').strip():
+                raise ValueError('TRUST-08: a published portrait needs its credit')
+            photo_pair(instance, portrait)
+            if pid not in portrait['ours']['subjects']:
+                raise ValueError('TRUST-08: a card portrait must picture the person on the card')
+            portraits.setdefault(portrait['asset'], []).append((pid, portrait))
+            document(portrait, 'image', [pid])
+    for pid, person in graph.get('people', {}).items():
         for collection in ('media', 'illustrations'):
-            for image in person.get(collection, []):
-                photo_pair(instance, image)
-                if image.get('record') or image.get('kind') == 'document-scan' or image.get('photo') is False:
-                    document(image, 'image', [pid])
+            if collection in person:
+                person[collection] = [pictured(image, [pid]) for image in person[collection]]
+                for image in person[collection]:
+                    attributed_image(image, [pid])
         own = own_papers(person)
         if not dead(pid):
             for sid in own:
@@ -669,12 +769,18 @@ def attribute_documents(instance, graph, *, family_display=False):
                 cite(sid, members)
     for feed in graph.get('feeds', []):
         story(feed)
+    if not family_display and (atlas := graph.get('worldMap')):
+        from .narrative import text_sources
+
+        rows = [*atlas['people'].values(), *atlas['places'], *atlas['homes'], *atlas['paths']]
+        cited_papers({ref for row in rows for node in (row, row.get('story', {})) for ref in text_sources(node)})
     private = {root(key) for key in protected}
-    for node, key, people in uses:
-        # Facts carry context to sources, but their subjects are not reader fields.
+    for node, key, people, framed in uses:
+        # A shared sheet governs disclosure without adding faces to any of its cuts.
         if key is not None:
             group = root(key)
-            people |= subjects[group]
+            if not framed:
+                people |= subjects[group]
             if group in private:
                 node['_document_private'] = True
         node['subjects'] = sorted(people)
@@ -682,5 +788,6 @@ def attribute_documents(instance, graph, *, family_display=False):
     from .restorations import restorations
     if any(restorations(graph)):
         closure(instance, graph, shape='graph', people=known)
-    private.update(group for group, people in subjects.items() if any(not dead(p) for p in people))
+    if not family_display:
+        private.update(group for group, people in subjects.items() if any(not dead(p) for p in people))
     return {key for key in parents if root(key) in private}

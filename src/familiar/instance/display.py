@@ -2,13 +2,15 @@
 # PURPOSE: Select adopted research and archive dependencies without copying unrelated collector work.
 # PRD_REF: docs/PRD.md#INSTANCE
 # INVARIANTS:
-# - display references select corpus records recursively by exact normalized filename stem [review: engine lead]
+# - display references select corpus records recursively by exact normalized filename stem, including papers explicitly scoped to a place in the family view [review: engine lead]
+# - links from the separate association file and their adopted sources bind the display snapshot [test: tests/gate/test_data_guarantees.py::test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost]
 # - original, capture, import and media files enter a display snapshot only through declared references or its media manifest [review: engine lead]
+# - a placed image adopts a registered paper even when its asset uses a different export name for the same bytes [test: tests/gate/test_clan_sign.py::test_clan_sign_obeys_picture_and_card_disclosure]
 # - a path reference that the reader only tests for existence is a presence dependency: its name, size and time bind the snapshot, never its bytes [review: engine lead]
-# - selected captures that supply reader scan pixels bind content as well as presence [review: engine lead]
+# - selected captures and alternate marked sheets bind their contents, including crops stored in a record [review: engine lead]
 # - absolute originals resolve only within the family or its host-mapped originals root [test: tests/journeys/test_installed_engine.py::test_installed_engine]
 # - build-local reference indexes reuse unchanged JSON; each check resolves distinct local paths anew [review: engine lead]
-# - only explicitly adopted research records and search files enter output snapshots and watches [review: engine lead]
+# - working search files enter output snapshots and watches only through explicit adoption [review: engine lead]
 # - correspondence reply originals bind literal bytes, not existence placeholders [review: engine lead]
 # - the gallery binds both archive pixels and any display derivative [review: engine lead]
 # CHANGES_WITH:
@@ -19,14 +21,17 @@ import json
 import os
 import re
 import stat
+from collections import defaultdict
 from functools import cache
-from familiar.reader.scans import candidates, capture_path
+
+from familiar.reader.crop_match import bound_reference, sheet_references
+from familiar.reader.scans import CaptureReference, candidates, capture_path, paper_place
 
 from .subjects import normalized
 
 EXCLUDED = {'records', 'searches', 'originals', 'captures', 'imports', 'media', 'media_archive',
             'cases', 'versions', 'asks', 'questions', 'answers', 'correspondence', 'research_permission', 'variant_overrides',
-            'working_version', 'card_reviews', 'associations'}
+            'working_version', 'card_reviews'}
 
 
 def _within(path, root):
@@ -35,7 +40,7 @@ def _within(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
-def _references(path, record, derived, *, literal_originals=False):
+def _references(path, record, derived, *, literal_originals=False, sheets=()):
     refs, assets, local = set(), set(), set()
 
     def walk(value, key='', owner=False):
@@ -74,8 +79,17 @@ def _references(path, record, derived, *, literal_originals=False):
     if (record and isinstance(value, dict) and value.get('kind') == 'index-entry'
             and isinstance(value.get('saved_result'), str) and value['saved_result'].strip()):
         local.add((value['saved_result'], False))
-    captures = candidates(value) if record and isinstance(value, dict) else ()
-    return refs, assets, local, captures
+    captures, placed = (), []
+    if record and isinstance(value, dict):
+        captures = candidates(value)
+        if sheets:
+            placed.extend(ref for ref in sheet_references(value) if ref.locator in sheets)
+        if isinstance(crops := value.get('crops'), list):
+            for crop in crops:
+                if (isinstance(crop, dict) and isinstance(crop.get('image'), str)
+                        and (sheet := bound_reference(value, crop.get('cut_placement'), crop.get('sha256')))):
+                    placed.extend((sheet, CaptureReference(crop['image'])))
+    return refs, assets, local, (captures, tuple(placed))
 
 
 def reference_paths(instance):
@@ -100,12 +114,23 @@ def research_inputs(instance):
     return files
 
 
+def _place_record(path):
+    try:
+        record = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(record, dict) and normalized(record.get('id')) == normalized(path.stem)
+            and bool(paper_place(record)))
+
+
 def dependencies(instance, *, public=False, research_only=False):
     """Return (content files, record refs, presence files) for snapshot selection.
 
     The reader binds the bytes of selected record captures, registered media and
     originals that a registered derivative uses. Other reference checks bind presence.
     """
+    from .writer import input_projection
+
     refs, files, assets, presence = set(), set(), set(), set()
     record_root, search_root = instance.path('records'), instance.path('searches')
     manifest = instance.path('media') / 'manifest.json'
@@ -119,6 +144,14 @@ def dependencies(instance, *, public=False, research_only=False):
     rows = [row for row in rows if isinstance(row, dict)
             and isinstance(row.get('file'), str)] if isinstance(rows, list) else []
     derived = {row['source_id'] for row in rows if isinstance(row.get('source_id'), str)}
+    marked = defaultdict(set)
+    if not research_only and not public:
+        for row in rows:
+            positions = row.get('cut_placements')
+            if isinstance(positions, dict):
+                for rid, placement in positions.items():
+                    if isinstance(placement, dict) and isinstance(sheet := placement.get('sheet'), str):
+                        marked[normalized(rid)].add(sheet)
 
     originals = None if research_only else instance.path('originals')
 
@@ -160,10 +193,10 @@ def dependencies(instance, *, public=False, research_only=False):
 
     context = tuple(sorted(derived))
     def read(path, *, record=False):
-        from .writer import input_projection
         literal_originals = path.is_relative_to(instance.path('correspondence'))
-        found, media, links, captures = input_projection(path, (record, context, literal_originals),
-            lambda: _references(path, record, derived, literal_originals=literal_originals))
+        sheets = tuple(sorted(marked.get(normalized(path.stem), ()))) if record else ()
+        found, media, links, (captures, placed) = input_projection(path, (record, context, literal_originals, sheets),
+            lambda: _references(path, record, derived, literal_originals=literal_originals, sheets=sheets))
         refs.update(found)
         assets.update(media)
         if not research_only:
@@ -175,6 +208,10 @@ def dependencies(instance, *, public=False, research_only=False):
                     files.add(capture)
                     if capture.is_file():
                         break
+            if not public:
+                for reference in placed:
+                    if capture := capture_path(instance, reference, resolve=resolve):
+                        files.add(capture)
 
     paths = reference_paths(instance)
     if not research_only:
@@ -185,7 +222,18 @@ def dependencies(instance, *, public=False, research_only=False):
                 refs.add(normalized(row['original']['source']))
     for path in paths:
         read(path)
+    media_digests = {row['export']: row['sha256'] for row in rows if isinstance(row.get('export'), str)
+                     and isinstance(row.get('sha256'), str)}
+    origin_records = defaultdict(set)
+    for row in rows:
+        origin = row.get('origin')
+        if isinstance(origin, dict) and isinstance(origin.get('record'), str) and isinstance(row.get('sha256'), str):
+            origin_records[row['sha256']].add(normalized(origin['record']))
+    adopted_assets = set()
     records, candidates = set(), list(record_root.rglob('*.json'))
+    if not research_only and not public:
+        refs.update(normalized(path.stem) for path in candidates
+                    if input_projection(path, 'place-paper', lambda: _place_record(path)))
     searches = []
     for path in search_root.rglob('*'):
         if path.is_file() and path.suffix in {'.json', '.jsonl'}:
@@ -203,8 +251,15 @@ def dependencies(instance, *, public=False, research_only=False):
                 searches.append((path, ids))
             except OSError:
                 pass
-    while added := ({p for p in candidates if normalized(p.stem) in refs} |
-                    {p for p, ids in searches if ids & refs}) - records:
+    while True:
+        for name in assets - adopted_assets:
+            if digest := media_digests.get(name):
+                refs.update(origin_records.get(digest, ()))
+        adopted_assets.update(assets)
+        added = ({p for p in candidates if normalized(p.stem) in refs} |
+                 {p for p, ids in searches if ids & refs}) - records
+        if not added:
+            break
         records.update(added)
         for path in added:
             read(path, record=_within(path, record_root))

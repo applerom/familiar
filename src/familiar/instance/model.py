@@ -6,7 +6,6 @@
 # - sibling families never share default paths [review: engine lead]
 # - escaping paths require an explicit host mapping [review: engine lead]
 # - unsupported schemas and malformed metadata are rejected [review: engine lead]
-# - a declared engine pin is an exact 0.MINOR.PATCH release [review: engine lead]
 # - registered media resolve identically for feed checks and delivery [review: engine lead]
 # - family photo registrations coexist with legacy and manifest media [review: engine lead]
 # CHANGES_WITH:
@@ -31,7 +30,8 @@ DEFAULTS = {
     "tree_snapshot": "tree/snapshot", "imports": "imports",
     "evidence": "tree/evidence.json", "contributions": "tree/contributions",
     "identity_decisions": "tree/identity-decisions.json", "translations": "tree/translations", "cases": "cases",
-    "versions": "versions", "asks": "family/asks", "questions": "family/questions", "answers": "family/answers",
+    "versions": "versions", "dossiers": "research/dossiers",
+    "asks": "family/asks", "questions": "family/questions", "answers": "family/answers",
     "horizons": "family/horizons.json", "amendments": "family/amendments", "access": "research/access.json",
     "correspondence": "family/correspondence",
     "memory": "family/memory", "research_permission": "family/research-permission.json",
@@ -81,14 +81,6 @@ class Instance:
                     "family.title must be nonempty text or a table of nonempty texts by family language "
                     "including source_language")
         family = config.get("family", {})
-        engine = config.get('engine', {})
-        require(isinstance(engine, dict) and not (engine.keys() - {'version'}),
-                'engine must be a table containing only version')
-        if 'engine' in config:
-            require(isinstance(engine.get('version'), str) and
-                    re.fullmatch(r'0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', engine['version']),
-                    'engine.version must be an exact 0.MINOR.PATCH release')
-        self.engine_version = engine.get('version')
         self.id = family.get("id")
         self.languages = tuple(family.get("languages", []))
         self.source_language = family.get("source_language")
@@ -125,15 +117,6 @@ class Instance:
             for k, v in self.language_packs.items()), "language_packs must map tags to pack ids")
         from .packs import load_packs
         self.packs, self.language_pack_data = load_packs(self, host_packs)
-
-
-    def engine_warning(self):
-        from familiar import __version__
-        if self.engine_version and self.engine_version != __version__:
-            return (f'engine.version: pinned {self.engine_version}; installed {__version__}. '
-                    'Install the pinned wheel, or explicitly accept this release and update '
-                    'familiar.toml before building and reviewing the desk.')
-        return None
 
     @staticmethod
     def _strings(value):

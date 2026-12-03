@@ -1,1 +1,37 @@
-{}
+{
+  "ferrolho-name-door-bolt": {
+    "asset": "/plates/door-bolt.png",
+    "caption": {
+      "en": "A sliding door bolt"
+    },
+    "credit": "Familiar"
+  },
+  "ferrolho-name-ferrolho-name": {
+    "asset": "/plates/ferrolho-name.png",
+    "caption": {
+      "en": "The Portuguese word and the family name"
+    },
+    "credit": "Familiar"
+  },
+  "amaro-1921-vaqueira-crossing": {
+    "asset": "/plates/vaqueira-crossing.png",
+    "caption": {
+      "en": "The crossing from Vaqueira to Quarry Bend, schematic"
+    },
+    "credit": "Familiar"
+  },
+  "amaro-1921-two-households": {
+    "asset": "/plates/two-households.png",
+    "caption": {
+      "en": "Kin on both shores"
+    },
+    "credit": "Familiar"
+  },
+  "rosa-1925-quarry-parish": {
+    "asset": "/plates/quarry-parish.png",
+    "caption": {
+      "en": "Vaqueira and Quarry Bend in the next generation"
+    },
+    "credit": "Familiar"
+  }
+}

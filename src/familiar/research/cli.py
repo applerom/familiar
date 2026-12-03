@@ -43,7 +43,8 @@ def register(commands):
     replay.add_argument('--request', required=True, type=Path)
     replay.add_argument('--capture', required=True, type=Path)
     replay.add_argument('--allow-replay', action='store_true', help='Explicit host permission for this family replay')
-    command = actions.add_parser('packet')
+    command = actions.add_parser('packet', help='Assemble an internal research packet',
+                                 description='Internal research only. The packet can contain private family evidence.')
     selection = command.add_mutually_exclusive_group(required=True)
     selection.add_argument('--case')
     selection.add_argument('--people', nargs='+')
@@ -76,6 +77,19 @@ def register(commands):
     plan.add_argument('--line', help='Surname line or its starting person ID')
     plan.add_argument('--json', action='store_true', help='JSON instead of markdown')
     plan.set_defaults(run=run_plan)
+    for action, help_text, argument in (
+        ('life-dossier', 'Questions by kind of fate and source classes by land', '--kind'),
+        ('fate-plays', 'Fate by play: where it applies and whether it ran', '--feed'),
+        ('frontier', 'Missing page reasons, life dossiers and full-paper readings', '--feed'),
+        ('fact-joins', 'Lay one person’s readings side by side before editing or a merge', 'person'),
+        ('brief-check', 'Advise on the question a research brief answers', 'input'),
+    ):
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument(argument, **({'type': Path} if argument == 'input' else {}))
+        if action == 'brief-check':
+            command.add_argument('--feed')
+        command.add_argument('--json', action='store_true')
+        command.set_defaults(run=run_life)
     smap = actions.add_parser('map', help='The search map: record series year by year, name bases, and the empty cells ranked')
     smap.add_argument('--line', help='Surname line or its starting person ID')
     smap.add_argument('--json', action='store_true', help='JSON instead of markdown')
@@ -89,6 +103,9 @@ def register(commands):
     access.add_argument('--save', action='store_true', help='With --markdown: write it beside the ledger (ACCESS.md); every later verdict renews it')
     access.set_defaults(run=run_access)
     commands = access.add_subparsers(dest='verdict')
+    reconcile = commands.add_parser('reconcile', help='Carry edits from ACCESS.md into the ledger and renew the lists')
+    reconcile.add_argument('--file', type=Path, help='Proposed access.json for rows whose structured fields must be supplied')
+    reconcile.set_defaults(run=run_access_reconcile)
     words = commands.add_parser('note', help='Words around the rows: the header, a section, a place or the reading-room list')
     words.add_argument('text', nargs='?', help='The words, or a JSON row by language; empty text removes them')
     words.add_argument('--file', type=Path, help='Read the words from a UTF-8 file')
@@ -106,7 +123,8 @@ def register(commands):
                          'unknown: not settled where it is; read; none: lost, or this holder has none')
     for name, text in (('title', 'What it is, if the kind is not enough'), ('years', '"1860-1918" or "1816; 1858"'),
                        ('holder', 'Archive'), ('reference', 'Call number'), ('online', 'Where it opens from home'),
-                       ('unit', 'What --read counts: pages, years'), ('price', 'What a copy costs'),
+                       ('unit', 'What --read counts: pages, years'), ('coverage', 'Coverage in words when one count would not describe it'),
+                       ('price', 'What a copy costs'),
                        ('needs', 'What is missing to order it, e.g. the sheet numbers of the village'), ('letter', 'Correspondence ID'),
                        ('look-for', 'What to look for in the reading room'), ('report', 'File of the verdict'), ('note', 'Note')):
         verdict.add_argument('--' + name, help=text)
@@ -248,6 +266,45 @@ def run_plan(args):
         return 1
 
 
+def run_life(args):
+    from .life import brief_advice, fate_plays, frontier, frontier_text, life_method
+    from .paper_reading import fact_joins
+
+    try:
+        instance = Instance(args.root)
+        if args.action == 'brief-check':
+            advice = brief_advice(instance, args.input, args.feed)
+            if not args.json:
+                for message in advice:
+                    print(message)
+                return 0
+            result = {'advice': advice}
+        elif args.action == 'frontier':
+            result = frontier(instance, args.feed)
+            if not args.json:
+                print(frontier_text(result, instance.source_language))
+                for report in result:
+                    for row in report['paper_orders']:
+                        print(f"{report['feed']} · {row['path']} · {row['kind']} · {', '.join(row['people'])}")
+                return 0
+        elif args.action == 'fate-plays':
+            result = fate_plays(instance, args.feed)
+            if not args.json:
+                print(f"{len(result['open'])} open / {result['applicable']} applicable")
+                for row in result['open']:
+                    print(f"{row['feed']} · {row['person']} · {row['play']} · {row['path']}")
+                return 0
+        elif args.action == 'fact-joins':
+            result = fact_joins(instance, args.person)
+        else:
+            result = life_method(instance, args.kind)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'research {args.action}: {exc}', file=sys.stderr)
+        return 1
+
+
 def run_map(args):
     from .search_map import search_map
     try:
@@ -301,13 +358,26 @@ def run_access_record(args):
     from .access_ledger import record
     try:
         values = {k: worded(getattr(args, k)) for k in ('kind', 'title', 'years', 'state', 'holder', 'reference', 'online', 'read', 'of',
-                                                'unit', 'letter', 'look_for', 'price', 'needs', 'order', 'doubtful', 'by', 'report', 'note')}
+                                                'unit', 'coverage', 'letter', 'look_for', 'price', 'needs', 'order', 'doubtful', 'by', 'report', 'note')}
         row = record(Instance(args.root), args.place, values | {'at': args.at or date.today().isoformat()},
                      identity=args.id, lines=args.line)
         print(json.dumps(row, ensure_ascii=False))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(f'research access record: {exc}', file=sys.stderr)
+        return 1
+
+
+def run_access_reconcile(args):
+    from .access_ledger import reconcile_print
+    try:
+        proposed = json.loads(args.file.read_text(encoding='utf-8-sig')) if args.file else None
+        if args.file and proposed is None:
+            raise ValueError('the proposed ledger must be a JSON object')
+        print(reconcile_print(Instance(args.root), proposed))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'research access reconcile: {exc}', file=sys.stderr)
         return 1
 
 
@@ -379,7 +449,7 @@ def run(args):
     try:
         result = packet(Instance(args.root), case=args.case, people=args.people or (), mode=args.mode, stage=args.stage, max_chars=args.max_chars)
         if not args.json:
-            print('Line packet: primary evidence first; omission manifest is mandatory.')
+            print('Internal line packet. Primary evidence comes first, with an omission manifest.')
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:

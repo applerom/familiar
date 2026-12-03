@@ -3,16 +3,17 @@
 # PRD_REF: docs/PRD.md#PIPELINE
 # INVARIANTS:
 # - changed source snapshots are reported stale [review: engine lead]
+# - saving one target keeps stale marks for other targets until their wording is checked [review: engine lead]
 # CHANGES_WITH:
 # - docs/PRD.md#FORMS
+# - MOD-FAMILY-WRITER
 # :END_MODULE_CONTRACT
-import json
 from urllib.parse import quote
 
 from .builder_context import instance
 
 
-def catalog_units(folder):
+def catalog_units(pictures, play):
     """Localized rows in picture captions and interactive content, addressed by JSON pointer."""
     out = []
     def walk(value, path):
@@ -23,12 +24,10 @@ def catalog_units(folder):
                 for key, child in value.items(): walk(child, [*path, key])
         elif isinstance(value, list):
             for i, child in enumerate(value): walk(child, [*path, i])
-    pictures = json.loads((folder / 'pictures.json').read_text(encoding='utf-8')) if (folder / 'pictures.json').exists() else {}
     for key, picture in pictures.items():
         for part, item in (('', picture), ('ours', picture.get('ours') or {})):
             if isinstance(item.get('caption'), dict): walk(item['caption'], ['pictures', key, *([part] if part else []), 'caption'])
-    play = folder / 'play.json'
-    if play.exists(): walk(json.loads(play.read_text(encoding='utf-8')), ['play'])
+    walk(play, ['play'])
     return out
 
 
@@ -41,7 +40,7 @@ def apply(units, tr):
         if translated and t.get('_source') != row[instance().source_language]:
             stale.add(key)
         for lang, v in t.items():
-            if lang in (x for x in instance().languages if x != instance().source_language) and not key.startswith('catalog:'):
+            if lang in instance().languages and lang != instance().source_language:
                 row[lang] = v
     return stale
 
@@ -59,4 +58,39 @@ def status(units, stale, tr):
         out[lang] = {'units': len(units), 'current': sum(k not in stale for k in have),
                      'stale': sum(k in stale for k in have), 'missing': len(units) - len(have), 'last': meta.get(lang, '')}
     return out
+
+
+def save(instance, folder, key, language, text, *, expected=None, checked_others=False):
+    from familiar.instance.gate import fixed_inputs
+    from familiar.instance.writer import write_translation
+
+    from .builder import _Feed, context
+
+    def update(prior):
+        token = context.set(instance)
+        try:
+            with fixed_inputs():
+                feed = _Feed(folder)
+                selected = feed.meta.get('profile', {}).get('languages', instance.languages)
+                if (language == instance.source_language or language not in instance.languages
+                        or isinstance(selected, list) and language not in selected):
+                    raise ValueError('choose a configured target language for this feed')
+                feed._build()
+                unit = dict(feed.units).get(key, {})
+                source = unit.get(instance.source_language)
+        finally:
+            context.reset(token)
+        if not source:
+            raise ValueError(f'unknown translation unit {key!r}')
+        if expected is not None and source != expected:
+            raise ValueError('source wording changed; reread the translation unit')
+        other_targets = set(instance.languages) - {language, instance.source_language}
+        row = {**prior, language: text}
+        if checked_others or not any(prior.get(tag) or unit.get(tag) for tag in other_targets):
+            row['_source'] = source
+        return row
+
+    if not text.strip():
+        raise ValueError('translation text is empty')
+    return write_translation(instance, folder, key, update)
 

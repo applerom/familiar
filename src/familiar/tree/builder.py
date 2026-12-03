@@ -10,6 +10,7 @@
 # - snapshot and contribution person notes normalize to objects before checks and publication [review: engine lead]
 # - no working or reader graph is returned when a contribution was rejected [review: engine lead]
 # - one reference index includes active people and resolves every merged id to its successor [review: engine lead]
+# - evidence and the separate associations file both contribute links to the graph [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (declared reader surfaces and default-deny policy)
 # - MOD-FAMILY-WRITER (the sole filesystem and generation boundary)
@@ -35,6 +36,29 @@ def people_index(graph):
     """Working people, including immutable references to explicitly merged cards."""
     people = graph['people']
     return people | {alias: people[target] for alias, target in graph.get('identityAliases', {}).items()}
+
+
+def _associations(path, declared):
+    separate = read_json(path, [])
+    if not isinstance(separate, list) or not all(isinstance(row, dict) for row in separate):
+        raise ValueError(f'{path}: expected a list of association objects')
+    merged = list(declared)
+    if not separate:
+        return merged
+    by_id = {row['id']: row for row in declared if row.get('id')}
+    for index, row in enumerate(separate):
+        if not all(isinstance(row.get(key), str) and row[key].strip() for key in ('from', 'to', 'type')):
+            raise ValueError(f'{path}: association {index + 1} needs from, to and type')
+        key = row.get('id')
+        if key is not None and (not isinstance(key, str) or not key.strip()):
+            raise ValueError(f'{path}: association {index + 1} needs a nonempty string id')
+        if key and key in by_id and row != by_id[key]:
+            raise ValueError(f'{path}: association {key!r} has two different declarations; keep one form')
+        if row not in merged:
+            merged.append(row)
+            if key:
+                by_id[key] = row
+    return merged
 
 
 def _snapshot_graph(instance, raw, *, apply_identity=True):
@@ -64,7 +88,8 @@ def _snapshot_graph(instance, raw, *, apply_identity=True):
             edges.append(e)
         else:
             associations.append(e)
-    graph = {'people': people, 'sources': sources, 'edges': edges, 'associations': evidence.get('associations', associations), 'research': {}}
+    associations = _associations(instance.path('associations'), evidence.get('associations', associations))
+    graph = {'people': people, 'sources': sources, 'edges': edges, 'associations': associations, 'research': {}}
     for key in ('root', 'cardStatuses'):
         if key in evidence: graph[key] = copy.deepcopy(evidence[key])
     if raw.get('identityAliases'): graph['identityAliases'] = copy.deepcopy(raw['identityAliases'])
@@ -111,7 +136,8 @@ def _build_pre_identity(instance):
 
 
 def _build(instance, *, enrich=None, family_display=False):
-    data = _build_pre_identity(instance)
+    from .contributions import _clone
+    data = _clone(shared(instance, 'pre-identity-graph', lambda: _build_pre_identity(instance)))
     life = copy.deepcopy(data) if enrich is not None else data
     if enrich is not None:
         # In-place presentation enrichment is inside the publication snapshot;
@@ -125,7 +151,8 @@ def _build(instance, *, enrich=None, family_display=False):
     from .life import _assess
     decisions = read_json(instance.path("identity_decisions"), {})
     labels = metadata.get("labels", {})
-    _assess(instance, life, family_display=family_display)
+    if decisions.get('merges'):
+        _assess(instance, life, family_display=family_display)
     assessed = _assess(instance, _apply_identities(life, decisions, labels=labels), family_display=family_display)
     result = assessed if enrich is None else _apply_identities(data, decisions, labels=labels)
     if enrich is not None:

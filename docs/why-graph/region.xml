@@ -9,7 +9,7 @@
 
   <!-- Table intake wording, sex vocabulary and conservative patronymic mappings are pack-owned. -->
   <FEATURE_REGION ID="FEAT-REGION" STATE="STARTED">
-    <INTENT>A detachable pack of what is true of a place for any family from there: sources, custody and closure of records, calendars, borders and languages of records, answers to the skills' numbered questions; nothing of any one family.</INTENT>
+    <INTENT>A detachable pack of what is true of a place for any family from there: sources, custody and closure of records, calendars, borders and languages of records, sourced everyday life, and answers to the skills' numbered questions.</INTENT>
     <PRD_REF>docs/PRD.md#LAYERS</PRD_REF>
     <PRD_REF>docs/PRD.md#ARCH</PRD_REF>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-REGION-BP-PACK"/>

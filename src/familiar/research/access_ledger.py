@@ -3,9 +3,11 @@
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
 # - read, unread, unreachable from home and unknown stay different states in every output [review: engine lead]
+# - index totals describe the index, and the plan and home coverage share one test for an accessible remainder [review: engine lead]
 # - a verdict names its date and author; recording one changes only the named row [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
 # - the claims check advises and never refuses [review: engine lead]
-# - the Markdown beside the ledger is its print, renewed with every verdict and never a second ledger [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
+# - a verdict renews a matching print and refuses to overwrite an edited print [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
+# - reconciliation carries the edited rows into the ledger before renewing the generated lists [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
 # CHANGES_WITH:
 # - MOD-RESEARCH-PLAN (the three states and the next step)
 # - MOD-DESK-SEARCH-MAP (the family's page)
@@ -14,6 +16,7 @@
 """The access ledger: place, kind of paper, years -> home, copy, room, letter, unknown, read or none."""
 import json
 import re
+from copy import deepcopy
 from datetime import date
 
 from familiar.instance.gate import boundary
@@ -27,8 +30,9 @@ UNREAD = {'home', 'copy', 'room', 'letter', 'unknown'}
 MARKS_ORDER = ('read', 'home', 'copy', 'room', 'letter', 'unknown')  # as the family reads it: what we know first
 # Somebody's later compilation: useful, never the books of the place.
 SECONDARY = {'memorial-book', 'name-base', 'researcher', 'web'}
-WORDED = ('title', 'holder', 'reference', 'online', 'unit', 'look_for', 'note', 'price', 'needs')
+WORDED = ('title', 'holder', 'reference', 'online', 'unit', 'coverage', 'look_for', 'note', 'price', 'needs')
 PRINT = '<!-- familiar: printed from access.json -->'
+RECONCILE_HINT = 'Run the same launcher with research access reconcile to carry the edits into the ledger, then retry.'
 FIELDS = {'id', 'kind', 'years', 'state', 'read', 'of', 'letter', 'order', 'doubtful', 'at', 'by', 'report', *WORDED}
 # Approaches that stand on the books themselves, and passes over name bases and other people's pages.
 BOOK_PLAYS = {'place-nest', 'household-fingerprint', 'neighbors-godparents'}
@@ -132,15 +136,32 @@ def primary(row):
     return row['kind'] not in SECONDARY
 
 
+PARTIAL_NOTE = re.compile(
+    r'(?:(?:по кадрам|большей частью) прочитан\w*|частично (?:прочитан\w*|по прежнему уч[её]ту)|'
+    r'выборочно\s*:|partially read\b|partly read\b|częściowo przeczytan\w*)', re.I)
+INDEX_UNIT = re.compile(r'\b(?:index(?:es)?|indices|указател\w*|индекс\w*|indeks\w*|skorowidz\w*)\b', re.I)
+
+
 def fully_read(row):
+    if row['state'] == 'none':
+        return False
+    unit = row.get('unit')
+    units = unit.values() if isinstance(unit, dict) else (unit or '',)
+    if primary(row) and any(isinstance(text, str) and INDEX_UNIT.search(text) for text in units):
+        return False
     read, total = row.get('read'), row.get('of')
     if type(read) is int and type(total) is int and total > 0:
         return read == total
-    return row['state'] == 'read'
+    return row['state'] == 'read' and not PARTIAL_NOTE.match(say(row.get('note')))
 
 
 def unread(place):
-    return [row for row in place['books'] if row['state'] in UNREAD and primary(row) and not fully_read(row)]
+    return [row for row in place['books'] if row['state'] != 'none' and primary(row) and not fully_read(row)]
+
+
+def open_from_home(row):
+    return (primary(row) and not row.get('doubtful') and not fully_read(row)
+            and (row['state'] == 'home' or row['state'] == 'read' and bool(row.get('online'))))
 
 
 def first_year(row):
@@ -215,13 +236,14 @@ def reading_room(places):
     """What a visitor orders: rows waiting in a reading room, and unread rows the ledger gives an `order` there. A copy
     with an `order` joins: a visitor reads it for nothing, or finds the sheet numbers to order it by."""
     rows = [(place, row) for place in places for row in place['books']
-            if row['state'] == 'room' or row['state'] in UNREAD and 'order' in row]
+            if not fully_read(row) and (row['state'] == 'room' or row['state'] in UNREAD and 'order' in row)]
     return sorted(rows, key=lambda pair: pair[1].get('order', 10**6))  # equal places keep the ledger's own order
 
 
 def copies(places):
     """What can be ordered from a chair: ready to order first, then rows that wait for a detail (sheet numbers)."""
-    rows = [(place, row) for place in places for row in place['books'] if row['state'] == 'copy']
+    rows = [(place, row) for place in places for row in place['books']
+            if row['state'] == 'copy' and not fully_read(row)]
     return sorted(rows, key=lambda pair: ('needs' in pair[1], pair[1].get('doubtful', False), pair[1].get('order', 10**6)))
 
 
@@ -235,7 +257,7 @@ def title(row, words, language, texts=None, *, strict=False):
 
 def progress(row, words, language, texts=None):
     if 'read' not in row:
-        return ''
+        return say(row.get('coverage'), language, texts)
     if 'of' not in row:
         return words['read_some'].format(read=row['read'], unit=say(row.get('unit'), language, texts)).strip()
     return words['read_of'].format(read=row['read'], of=row['of'], unit=say(row.get('unit'), language, texts)).strip()
@@ -248,9 +270,7 @@ def reading_words(row, words, language, texts=None):
         return count
     # Older ledger verdicts sometimes give partial ranges in the note instead of counts.
     note = say(row.get('note'), language)
-    if type(read) is int and read > 0 or re.match(
-            r'(?:(?:по кадрам|большей частью) прочитан\w*|частично (?:прочитан\w*|по прежнему уч[её]ту)|'
-            r'partially read\b|partly read\b|częściowo przeczytan\w*)', note, re.I):
+    if type(read) is int and read > 0 or PARTIAL_NOTE.match(note):
         plan = words['plan']
         if count and 'of' in row and (label := plan.get('partly_of')):
             return label.format(read=read, of=row['of'], unit=say(row.get('unit'), language, texts)).strip()
@@ -266,8 +286,10 @@ def state_words(row, words, language):
         parts = [w[state].format(holder=holder or w['some'])]
     else:
         parts = [w[state], holder]
-    if state == 'home':
+    if state == 'home' or state == 'read' and not fully_read(row) and row.get('online'):
         parts += [say(row.get('online'), language), reading_words(row, words, language) or (w['unread'] if primary(row) else '')]
+        if state == 'read':
+            parts.pop(0)
     elif state == 'read' and (count := reading_words(row, words, language)):
         parts[0] = count
     parts.append(say(row.get('reference'), language))
@@ -296,7 +318,8 @@ def plan_lines(places, words, language):
         tally = words['plan']['tally'].format(read=sum(map(fully_read, known)), total=len(known))
         out += [f"**{words['heading']} · {place['place']}** · {tally}", '']
         out += [f"- {title(r, words, language)} — {state_words(r, words, language)} "
-                f"({', '.join(v for v in (r.get('by'), r.get('at')) if v)})" for r in in_order(place['books'])]
+                f"({', '.join(v for v in (r.get('by'), r.get('at')) if v)})"
+                + (f". {say(r['note'], language)}" if r.get('note') else '') for r in in_order(place['books'])]
         out.append('')
     return out
 
@@ -347,10 +370,13 @@ def steer(line, places, record_map, words, language):
     rows = [row for place in places for row in unread(place)]
     if not rows:
         return
-    home = in_order(row for row in rows if row['state'] == 'home' and not row.get('doubtful'))
+    home = [row for row in rows if open_from_home(row)]
+    home.sort(key=lambda row: (not row.get('look_for'), 'order' not in row, row.get('order', 0),
+                               not bool(reading_words(row, words, language)), first_year(row)))
     orderable = [row for _, row in copies(places) if primary(row) and not row.get('doubtful')]
     copying = copy_step(orderable, words, language)
-    road = closed_road([row for row in rows if row['state'] not in {'home', 'copy'}], words, language)
+    road = closed_road([dict(row, state='unknown') if row['state'] == 'read' else row
+                        for row in rows if row not in home], words, language)
     if not home and orderable and not (record_map and record_map['open_online_in_window']):
         current = next((p for p in line['plays'] if 'next' in p), None)
         for play in line['plays']:
@@ -360,7 +386,7 @@ def steer(line, places, record_map, words, language):
         line['next'] = copying
         if road:
             line['closed_road'] = road
-    elif not home and not (record_map and record_map['open_online_in_window']):
+    elif road and not home and not (record_map and record_map['open_online_in_window']):
         for play in line['plays']:
             if play['id'] in BOOK_PLAYS and play['state'] in {'untried', 'in-progress', 'exhausted'}:
                 play['state_before_access'], play['state'] = play['state'], 'no-access'
@@ -375,13 +401,17 @@ def steer(line, places, record_map, words, language):
         if road:
             line['closed_road'] = road
         current = next((p for p in line['plays'] if 'next' in p), None)
-        if home and not line.get('next') and (current is None or current['id'] in BASE_PLAYS | {'ask-family', 'archive-letters'}):
+        book_steps = BASE_PLAYS | BOOK_PLAYS | {'place-administration', 'ask-family', 'archive-letters'}
+        if home and not line.get('next') and (current is None or current['id'] in book_steps):
             if current and current['id'] == 'ask-family':
                 line['meanwhile'] = current['step']
             if current:
                 current.pop('next')
-            line['next'] = words['plan']['read_home'].format(rows=title(home[0], words, language),
-                                                             where=state_words(home[0], words, language))
+            row = home[0]
+            line['next'] = words['plan']['read_home'].format(rows=title(row, words, language),
+                                                            where=state_words(row, words, language))
+            if wanted := say(row.get('look_for'), language):
+                line['next'] += ' ' + wanted
         if copying:
             line['meanwhile'] = ' '.join(filter(None, [copying, line.get('meanwhile')]))
 
@@ -441,11 +471,8 @@ def check(instance, versions_rows, searches, chosen, fail):
     page = print_path(instance)
     if places and not problems and chosen(page) and page.is_file():
         kept = page.read_text(encoding='utf-8-sig')
-        if PRINT not in kept:
-            fail(page, 'kept by hand beside access.json: two ledgers drift apart. Bring its words into the ledger (research access note), '
-                 'move the file away and print it (research access --markdown --save)')
-        elif kept.replace('\r\n', '\n') != printed(instance, json.loads(path.read_text(encoding='utf-8-sig'))):
-            fail(page, 'the print is behind access.json, or was edited by hand: research access --markdown --save')
+        if kept != printed(instance, json.loads(path.read_text(encoding='utf-8-sig'))):
+            fail(page, f'The print differs from access.json. {RECONCILE_HINT}')
     waiting = [p for p in places if unread(p)]
     names = {p['place']: {stem(v) for v in (p['place'], *(p.get('lines') or []))} for p in places}
     everyone = set().union(*names.values()) if names else set()
@@ -583,24 +610,34 @@ def print_path(instance):
 
 def printed(instance, data):
     """The whole ledger as one Markdown page for the research, in the family's main language."""
+    body, lists = _print_parts(instance, data)
+    return body + ('\n' + lists if lists else '')
+
+
+def _print_cell(parts, sep=' · '):
+    return sep.join(v for v in parts if v).replace('|', '/').replace('\n', ' ')
+
+
+def _print_state(row, words, labels, language, listed):
+    count, done = progress(row, words, language), row['state'] == 'read'
+    prefix = [f"**{count or labels['read']}**" if done else labels[row['state']], '' if done else count,
+              say(row.get('price'), language), labels['needs'].format(needs=say(row['needs'], language)) if row.get('needs') else '',
+              words['plan']['draft'].format(id=row['letter']) if row.get('letter') else '',
+              words['plan']['doubtful'] if row.get('doubtful') else '']
+    sought = labels['sought'].format(what=say(row['look_for'], language)) if row.get('look_for') and not listed else ''
+    return _print_cell(prefix), say(row.get('note'), language), sought
+
+
+def _print_parts(instance, data):
     language, words = instance.source_language, words_for(instance)
     p, places = words.get('print') or words_for(instance, 'en')['print'], data['places']
-    listed = {row['id']: row for _, row in reading_room(places)}
-    cell = lambda parts, sep=' · ': sep.join(v for v in parts if v).replace('|', '/').replace('\n', ' ')
+    listed = {row['id'] for _, row in reading_room(places)}
+    cell = _print_cell
 
     def verdict(row):
         report = row.get('report', '')
         shown = report.removeprefix('research/') if report.startswith('research/') else '../' + report
         return cell([row.get('by'), row.get('at')], ', ') + (f" · [{p['report']}]({shown})" if report else '')
-
-    def state(row):
-        count, done = progress(row, words, language), row['state'] == 'read'
-        words_of = [f"**{count or p['read']}**" if done else p[row['state']], '' if done else count,
-                    say(row.get('price'), language), p['needs'].format(needs=say(row['needs'], language)) if row.get('needs') else '',
-                    words['plan']['draft'].format(id=row['letter']) if row.get('letter') else '',
-                    words['plan']['doubtful'] if row.get('doubtful') else '', say(row.get('note'), language),
-                    p['sought'].format(what=say(row['look_for'], language)) if row.get('look_for') and row['id'] not in listed else '']
-        return cell(words_of)
 
     out = [f"# {say(data.get('title'), language) or words['heading']}", '', f"{PRINT} {p['made']}", '']
     if data.get('about'):
@@ -620,9 +657,12 @@ def printed(instance, data):
                 out += [say(place['about'], language), '']
             out += ['| ' + ' | '.join(p[k] for k in ('row', 'paper', 'where', 'state', 'verdict')) + ' |', '|---|---|---|---|---|']
             out += [f"| {row['id']} | {cell([title(row, words, language)])} | "
-                    f"{cell([say(row.get(k), language) for k in ('holder', 'reference', 'online')])} | {state(row)} | {verdict(row)} |"
+                    f"{cell([say(row.get(k), language) for k in ('holder', 'reference', 'online')])} | "
+                    f"{cell(_print_state(row, words, p, language, row['id'] in listed))} | {verdict(row)} |"
                     for row in place['books']]
             out.append('')
+    body = '\n'.join(out).rstrip() + '\n'
+    out = []
     if rows := copies(places):
         out += [f"## {words['copy_title']}", '']
         out += [f"- [{r['id']}] {cell([say(q.get('title'), language) or q['place'], title(r, words, language)])} — "
@@ -640,20 +680,126 @@ def printed(instance, data):
                 + (f": {say(r['look_for'], language)}" if r.get('look_for') else '') + f" [{r['id']}]")
         for holder, lines in archives.items():
             out += [f'**{holder}**', '', *(f'{n}. {line}' for n, line in enumerate(lines, 1)), '']
-    return '\n'.join(out).rstrip() + '\n'
+    return body, '\n'.join(out).rstrip() + '\n' if out else ''
+
+
+def _print_rows(text):
+    rows = {}
+    for line in text.splitlines():
+        if line.startswith('| ') and line.endswith(' |'):
+            fields = line[2:-2].split(' | ')
+            if len(fields) == 5:
+                rows[fields[0]] = fields[1:]
+    return rows
+
+
+def _replace_words(row, key, language, text):
+    value = row.get(key)
+    if isinstance(value, dict):
+        translations = {lang: words for lang, words in value.items() if lang != language}
+        if text:
+            translations[language] = text
+        text = translations
+    if text:
+        row[key] = text
+    else:
+        row.pop(key, None)
+
+
+def _reconcile_verdict(row, shown, labels):
+    author, mark, report = shown.partition(f" · [{labels['report']}](")
+    match = re.fullmatch(r'(.+), (\d{4}-\d{2}-\d{2})', author)
+    if not match or mark and (not report.endswith(')') or report == ')'):
+        return False
+    row['by'], row['at'] = match.groups()
+    if mark:
+        link = report[:-1]
+        row['report'] = link[3:] if link.startswith('../') else 'research/' + link
+    else:
+        row.pop('report', None)
+    return True
+
+
+def _reconcile_state(row, shown, words, labels, language, listed):
+    for state in STATES:
+        candidate = dict(row, state=state)
+        prefix, note, sought = _print_state(candidate, words, labels, language, candidate['id'] in listed)
+        if shown == _print_cell([prefix, note, sought]):
+            row['state'] = state
+            return True
+    prefix, note, sought = _print_state(row, words, labels, language, row['id'] in listed)
+    prefix += ' · '
+    suffix = f' · {_print_cell([sought])}' if sought else ''
+    if note and shown.startswith(prefix) and shown.endswith(suffix):
+        new_note = shown[len(prefix):len(shown) - len(suffix)]
+        if new_note and ' · ' not in new_note:
+            _replace_words(row, 'note', language, new_note)
+            return True
+    return False
+
+
+@boundary('transaction')
+def reconcile_print(instance, proposed=None):
+    """Adopt a hand-edited print only when rendering can reproduce the edits."""
+    from familiar.instance.writer import access_verdict
+
+    def books(data):
+        return {row['id']: row for place in data['places'] for row in place['books']}
+
+    help_file = ('Pass research access reconcile --file PATH with a copy of access.json containing the changes. '
+                 'Both files are kept if the result cannot reproduce the edited table.')
+
+    def change(data, pending):
+        if problems := validate(data):
+            raise ValueError(f'{problems[0][0]}: {problems[0][1]}')
+        before, old_lists = _print_parts(instance, data)
+        language, words = instance.source_language, words_for(instance)
+        labels = words.get('print') or words_for(instance, 'en')['print']
+        # A plain read label is often typed by hand. The renderer sets it in bold.
+        label = labels['read']
+        pending = re.sub(rf'(?m)^(\| [^|]+ \| [^|]* \| [^|]* \| ){re.escape(label)}(?= · | \| )',
+                         rf'\g<1>**{label}**', pending)
+        old_print, edited = _print_rows(before), _print_rows(pending)
+        old_books = books(data)
+        if proposed is None:
+            value = deepcopy(data)
+            rows = books(value)
+            listed = {row['id'] for _, row in reading_room(data['places'])}
+            for identity, cells in edited.items():
+                previous = old_print.get(identity)
+                if cells == previous:
+                    continue
+                if identity not in rows or previous is None or cells[:2] != previous[:2]:
+                    raise ValueError(f'{identity}: the paper or its location needs structured fields. {help_file}')
+                row = rows[identity]
+                if cells[2] != previous[2] and not _reconcile_state(row, cells[2], words, labels, language, listed):
+                    raise ValueError(f'{identity}: the state needs structured fields. {help_file}')
+                if cells[3] != previous[3] and not _reconcile_verdict(row, cells[3], labels):
+                    raise ValueError(f'{identity}: the verdict needs structured fields. {help_file}')
+        else:
+            value = proposed
+        if problems := validate(value):
+            raise ValueError(f'{problems[0][0]}: {problems[0][1]}')
+        rows = books(value)
+        for identity, old in old_books.items():
+            if identity not in rows or old_print.get(identity) == edited.get(identity) and old != rows[identity]:
+                raise ValueError(f'{identity}: reconciliation must keep every row and leave unedited rows intact')
+        body, lists = _print_parts(instance, value)
+        if not any(pending == body + ('\n' + tail if tail else '') for tail in (lists, old_lists)):
+            raise ValueError(f'the candidate does not reproduce the hand-edited print. {help_file}')
+        return value
+
+    access_verdict(instance, None, lambda data: printed(instance, data), reconcile=change)
+    return print_path(instance)
 
 
 @boundary('transaction')
 def save_print(instance):
     """Write the print beside the ledger; a page somebody keeps by hand is never overwritten."""
     from familiar.instance.writer import access_verdict
-    path = print_path(instance)
-    if path.is_file() and PRINT not in path.read_text(encoding='utf-8-sig'):
-        raise ValueError(f'{path.name} is kept by hand: bring its words into the ledger (research access record, research access note), '
-                         'move the file away, then print')
     access_verdict(instance, lambda data: data if data else {'schema_version': 1, 'places': []},
                    lambda data: printed(instance, data), first=True)
-    return path
+    return print_path(instance)
 
 
 @boundary('diagnostic')

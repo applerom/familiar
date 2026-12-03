@@ -30,6 +30,35 @@ OUTPUT_STATES = frozenset(VOCABULARY['enums']['output_states'])
 CLEAN, PREVIEW, STALE = VOCABULARY['enums']['output_states'][:3]
 
 
+RECORD_KINDS = ('home-paper', 'archive-record', 'index-entry')
+RECORD_KIND_RULE = 'instance.kind-expected-home-paper-archive-record-or'
+RECORD_LANGUAGE_RULE = 'instance.record-language-array'
+
+
+def record_form_issues(row):
+    kind = row.get('kind')
+    if kind not in RECORD_KINDS:
+        yield RECORD_KIND_RULE, (f'kind {kind!r}: write home-paper for an item held by the family, '
+                                 'archive-record for a read original, or index-entry for an index locator')
+    tags = row.get('language')
+    if not isinstance(tags, list) or not all(isinstance(tag, str) and tag.strip() for tag in tags):
+        yield RECORD_LANGUAGE_RULE, 'language: enter the recorded language tags as an array, or [] if unknown'
+
+
+def saved_result_path(instance, locator):
+    """Resolve a saved index result under the family or its declared archive."""
+    if not isinstance(locator, str) or not locator.strip():
+        return None
+    if locator.startswith('archive:'):
+        from familiar.reader.scans import CaptureReference, capture_path
+        return capture_path(instance, CaptureReference(locator))
+    from .model import InstanceError
+    try:
+        return instance.local(locator)
+    except InstanceError:
+        return None
+
+
 def require_container(path, value, *, form=None):
     # Corpus record ids may themselves be "documents" or "evidence". Apply a
     # feed schema only beside feed.json; evidence callers select it explicitly.
@@ -48,7 +77,7 @@ def require_container(path, value, *, form=None):
     if form == 'chapters' and any(not isinstance(v, dict) for v in value):
         raise ValueError(f'{path}: каждый элемент массива должен быть объектом главы; пример: familiar research form chapters.')
     if form == 'evidence':
-        for key in ('sources', 'edges'):
+        for key in ('sources', 'edges', 'associations'):
             if key in value and (not isinstance(value[key], list) or any(not isinstance(v, dict) for v in value[key])):
                 raise ValueError(f'{path}: {key} должен быть массивом объектов; пример: familiar research form evidence.')
     return value

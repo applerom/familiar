@@ -10,6 +10,19 @@ Tree contributions are adopted family inputs: a rejected package is a blocking
 data finding in whole-instance and selected-file checks, naming its file, claim
 and cause. Source ids resolve across contributions in the same family, including
 mutual references. Packages remain atomic.
+When `research contribute` saves new cards, its private result includes likely
+repeats and their disagreements. `tree duplicates` runs the same comparison
+over the working tree. These observations leave identity decisions to the editor.
+A verified card fact may carry `card_details.birth_age` with `date` of the act
+and that person's recorded `age`. Use `age` on an attributed event or its
+typed subject when the source provides it there.
+An attributed candidate birth or age in an admitted paper can date a card
+approximately before a guess from relatives. It remains a candidate for
+identity and life assessment. A withheld or rejected reading stays out of
+the card's birth even when it is present in working evidence.
+When a child has one parent link and that parent has one known union,
+`instance check` asks the researcher to add the other parent with its
+evidential weight or give `other_parent_reason` on the existing link.
 A package or version that only cites a person, source, record or search another
 writer has not committed yet is **quarantined**, not rejected: it is not applied,
 `instance check` prints `QUARANTINE: file (author): waits for ...`, `desk build`
@@ -25,6 +38,9 @@ Person references use the working tree (snapshot plus applied contributions), in
 In host text an id leaks only when non-alphabetic, explicitly delimited as a reference, part of a path, or immediately qualified by an id/person/version/question/case/record/source type; we hide the reference with a notice and preserve the remaining prose.
 Numeric calendar and folio notation (including Roman months, year ranges and slash years) is prose, never a working path.
 An explicitly attributed cut-out uses its declared subjects, which must agree with its corpus record; only a cut-out without subjects inherits chapter people, while shared scans still accumulate protected gallery and source uses.
+A clan sign uses the same image and paper closure, including a registered
+paper origin under another export name for the same bytes. An outside
+reader omits a sign anchored to a protected card.
 Privacy configuration stays strict. Invalid presentation preferences use engine
 defaults without changing the stored family file; unknown nonprivacy preferences
 and stale text-lexicon paths cannot stop display. Setting weights use the same
@@ -55,7 +71,7 @@ living relative's fact only infers from it; a paper without them, one that recor
 the living person's own name or event, and one whose words name that person stay
 excluded.
 
-`instance check` and `instance upgrade --dry-run` name existing life decisions
+`instance check` names existing life decisions
 whose author must confirm the scope. Only the family projection uses an
 unscoped death decision. Public census or annex papers require a complete
 list of named people. Public reader ids for protected people and closed source
@@ -84,19 +100,28 @@ living or unknown subjects remain in the family display and are excluded
 from public reader exports. Protected
 documents remain excluded in both views. Existing stored forms are unchanged.
 
-A `photo-restoration` generates a sharp photograph from an existing real frame,
-only when every identified subject is known dead everywhere. For a
-corpus-backed `period-picture`, inspect the original and explicitly list its
-identified `subjects`. Use `subjects: []` if there are none. If any people in
-the frame are unidentified, also set `unidentified_people: true` on the
-original. The corpus record's `date` must then be the recorded date of the
-frame itself (ISO day or four-digit year) and at least a century old, or older
-if the family's privacy horizon is longer. A year alone ends on 31 December.
-Protected records and living or unknown identified subjects are refused even
-in the local host display. Family photos and scans still require known
-deceased subjects. A restoration never supplies
-a document, source, cut-out or game evidence. The original retains its own rights
-and privacy rules, and is one tap away in both the chapter and person card.
+At the family's request, we may improve a photograph it holds into a portrait
+or restoration (`photo-restoration`). Only family-held photographs go to a
+generator, and each face comes from its own frame. Keep the original among the
+family's documents and one tap away from its improvement in a chapter or card.
+For living or unknown subjects the original must be a `family-photograph`
+registered by `intake photo` in `edition/gallery.json` (the `family_photographs`
+entry binds the archived `original`, its SHA-256 and the pictured people).
+The effective `family/archive-rights.json` enables `family_app` and
+`processing`. Mark a colourised version with `recipe.colourisation: true`
+and enable `colourisation` in the declaration. A later explicit refusal from
+any subject or identified provider hides the improved versions in the family
+view and leaves the original available. With no choice, the archive declaration
+governs. Public output omits a living or unknown person's original and every
+improved version. Protected corpus records cannot supply an original.
+
+Saved corpus-backed restorations of historical `period-picture` frames keep
+their provenance and require deceased subjects. List identified `subjects`
+explicitly, using `[]` for none. If people are unidentified, set
+`unidentified_people: true`; the corpus record's capture `date` must be at
+least a century old or beyond a longer family privacy horizon. A bare year
+ends on 31 December. The restoration stays separate from document, source,
+cut-out and game evidence.
 See `forms/photo-restoration.json`: put the restoration under the original's
 `ours`, assign its stable `id`, list `versions`, and choose a `primary` version id.
 All saved variants are available to readers; the selected primary opens first.
@@ -108,15 +133,17 @@ pixels, blur radius in pixels and mean absolute error (0–255 intensity scale).
 These numbers describe the comparison; they do not certify facial identity.
 Optional `crop` is `[left, top, width, height]` in original pixels, excluding a
 printed caption. Output size may differ; aspect ratio must stay within 2% of that
-crop. Install the `images` extra. Replace example hashes with actual file hashes.
+crop. A studio portrait can declare `framing: "portrait"` to use a different
+output ratio while retaining the actual rectangular crop. Install the `images`
+extra. Replace example hashes with actual file hashes.
 Family writer transactions preserve every saved version; append a new version
 and asset instead of editing or deleting the old one. Bound hashes also reject
 changed original/output bytes during display. Direct manual edits to family JSON
 have no independent historical baseline: retain old files and recipes yourself.
 `familiar --root FAMILY feed restorations` lists all authored versions and recipes,
 including model, date and age in days, for future regeneration in the host's
-environment. The engine does not invoke an image model. Existing forms need no
-carry-over; `photo-treatment` still forbids generation and requires equal sizes.
+environment. The engine does not invoke an image model. A `photo-treatment` uses
+non-generative processing and requires equal sizes.
 
 Collector captures and unreferenced original, import and media archive bytes are
 research working material, outside the snapshot and input watch; only declared
@@ -181,7 +208,7 @@ an honest mistake gets past it is a defect of the gate.
 |---|---|---|
 | F1 | Every shown document, record, picture, cover and person resolves to a local item by its exact canonical id. Ids are compared after NFC; case, spacing and mixed-script variants are unknown ids that fail, never fuzzy matches. | 01, 10 |
 | F2 | **Subject closure.** The people an output shows are computed by the engine from structured links: chapter people, document and picture subjects, the explicit subjects of every record a document or a picture points to (including `document-scan` pictures), tree and clan members, covers, nested image variants, records behind tree sources. An author's list can add people, never remove them. | 06 |
-| F3 | **Living projection.** Family display tells stories about everyone. Public output limits living and unknown people to name and kinship, without a consent widening path. In both modes, addresses and protected full documents are excluded; literal excerpts resolve their selected fields and recorded subjects independently. Real living/child photos never go to a generator; face restoration requires deceased subjects. | 06, 08 |
+| F3 | **Living projection.** Family display tells stories about everyone and shows the papers the family adds. Public output limits living and unknown people to name and kinship, without a consent widening path, and excludes protected full documents. Structured addresses are excluded; literal excerpts resolve their selected fields and recorded subjects independently. A family-held photograph may be improved with its original in the family's documents. The person's recorded choice governs family display. Original and improved images of living or unknown people stay in the family view. | 06, 08 |
 | F4 | **Acceptance.** An assertion shown as accepted has a strong status, a finite weight in its declared range, sources, a basis and a decision. Contradictory flags fail. A weak version is shown only as a version. | 04 |
 | F5 | **Declared projection.** Every reader surface is declared and treated as literal Unicode text in NFC; rendering escapes text. A field without a declaration does not exist in output. Text-form lint does not refuse markup-like spellings, character references or typographic controls. | 02, 07 |
 | F6 | **Disclosure form.** A generated reconstruction never occupies a portrait or document role; a `document-scan` names its record. | 08 |

@@ -1,0 +1,12 @@
+{
+  "registered": {"id": "closed-sign", "export": "plates/reviewed-paper.png", "origin": {"record": "closed-note"}},
+  "poster": {"asset": "/plates/two-households.png", "kind": "ours-drawing", "reconstruction": true,
+    "disclosure": "Fictional diagram", "subjects": []},
+  "signs": [
+    [{"asset": "/plates/reviewed-paper.png", "at": "AMARO"}, [false, false]],
+    [{"asset": "/plates/quarry-parish.png", "at": "AMARO"}, [false, false]],
+    [{"asset": "/plates/vaqueira-crossing.png", "at": "AMARO", "family_only": true}, [false, false]],
+    [{"asset": "/plates/door-bolt.png", "at": "p-daniel"}, [true, false]],
+    [{"asset": "/plates/door-bolt.png", "at": "AMARO"}, [true, true]]
+  ]
+}

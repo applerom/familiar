@@ -5,6 +5,7 @@
 # INVARIANTS:
 # - required packaged files match the archived delivery manifest [review: engine lead]
 # - denied roots fail explicit Python read probes during the build [review: engine lead]
+# - the demo keeps declared visibility counts and admits only checked content and bundled labels to the public desk [test: scripts/check_demo_visibility.py::check_public_desk]
 # CHANGES_WITH:
 # - MOD-READER-SHELL-BUILD
 # - docs/reader-export.md (release verification command)
@@ -96,6 +97,8 @@ def main():
                 "except PermissionError: pass\nelse: raise RuntimeError('deny hook inactive')",
                 str(denied.resolve() / 'AGENTS.md'), cwd=source, check='release.denied-roots')
         run(uv, 'build', '--wheel', '--out-dir', str(work / 'dist'), str(source), cwd=source)
+        env['PYTHONPATH'] = os.pathsep.join((str(guard), str(source / 'src')))
+        run(sys.executable, str(source / 'scripts/check_demo_visibility.py'), cwd=source)
         wheel = next((work / 'dist').glob('*.whl'))
         with ZipFile(wheel) as package:
             includes = tomllib.loads((source / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['hatch']['build']['targets']['wheel']['force-include']

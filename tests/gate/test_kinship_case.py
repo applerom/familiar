@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from familiar.cli import main
 
 
+@pytest.mark.full
 def test_kinship_case_keeps_research_and_its_evidence(tmp_path, capsys):
     case = Path(__file__).with_name('fixtures') / 'kinship-case'
     family = tmp_path / 'family'

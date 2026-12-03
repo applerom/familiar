@@ -1,0 +1,14 @@
+{
+  "_about": "Keep one investigation in paths.dossiers. Name either its lead or the scenarist's order ID in opened_by. Start with tells and their sources, then list the open questions and tables. Use empty arrays for gaps. Record a play here only when its work and result have a report. See research life-dossier --kind.",
+  "id": "bea-overseas",
+  "feed": "example",
+  "person": "bea-example",
+  "kind": "overseas-emigrant",
+  "opened_by": {"order": "A1"},
+  "tells": [
+    {"tell": "What a grandchild might retell", "source": "A record ID or precise family locator"}
+  ],
+  "open": ["A question and the next paper that would answer it"],
+  "tables": {"circle": [], "money": [], "home": [], "work": [], "papers": [], "place": [], "stakes": [], "differences": []},
+  "plays": {}
+}

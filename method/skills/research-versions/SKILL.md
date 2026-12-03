@@ -47,22 +47,54 @@ only beside the story; verify it appears in the person card.
 
 Only then split the links the story turns on, one axis each: identity,
 parents, birthplace or death year. Split combined questions within a layout. Versions on that axis exclude each other; put namesakes compatible
-with several versions in a separate candidate table. Assign weights summing
-to one, including an explicit unknown remainder. These are reasoned estimates,
-not measured frequencies. Explain the allocation and its sensitivity.
+with several versions in a separate candidate table. Weights are estimates
+that sum to one with the unknown share. Explain the allocation.
 
 ## Compare
 
-Make a compact table: observation and locator, which version it favours or
-hurts, and dependency group. An original, its index and two readings are one
-information lineage. A historical migration pattern suggests a prior; it is
-not a personal match. Compare the family-specific evidence before that prior.
-Test whether the conclusion survives removing its weakest reading. Explain
-strong contradictions rather than outvoting them with generic similarities.
+Table each observation, locator, effect and dependency group. An original,
+its index and its readings are one lineage. Several details that fit as a
+set can weigh more than their sum. A rare surname, a set of given names and
+the ties among them make a chance match much less likely. Compare this
+family evidence before the background migration pattern. Remove the weakest
+reading to test the conclusion. Explain any strong contradiction.
+
+Lower a weight when a finding weakens its grounds. Give a rival a share only when
+a find points to a specific person, paper or household. A possible unseen
+namesake belongs in the unknown share, small beside a source that tells a
+whole fitting story. Keep the open test in "More" and the search orders.
+Draw the line at the weight the evidence carries.
 
 Anomalies follow CRAFT-FIX-IMPOSSIBLE-LINKS: literal dates and the link stay;
 a very young father or a birth after the father's death is not itself a
 refutation. Keep the earlier decision and the reason for changing it.
+
+## Build a bridge by the whole, then fill it
+
+Some links can never be read off one paper (VERSION-BRIDGE). A family's line
+stops at its first parish book, and far above it stands a house that carries
+the same rare name in another spelling and the same sign: arms, a seal, a
+house mark. Treat the likeness as evidence and count it. Compare the two
+signs part by part — field, charges, their number and order, helm, crest —
+and list what repeats, what changed and what such a change usually means.
+Then ask what a person of that time and place could have known or copied:
+a rare name and a sign that nobody there could have looked up, found
+together, weigh more than either alone. Write the reasoning down; it is part
+of the grounds. Weigh the kinship by the whole and keep it as one version
+beside its named rivals (a late attribution, a borrowed pattern).
+
+Then draw it and fill it. Enter the far house as its sources give it, every
+link at its own strength. Join it to the family's oldest known person as an
+origin with missing generations counted from the years (`possible_ancestor`);
+when the family takes it as its working version, mark the main line. The gap
+is now a list of joints. For each joint name the paper that would fill it and
+where it probably lies: a printed genealogy of the house or of its heirs, the
+deed of the one who sold and left, a tax or muster roll of the place where
+the family first appears, an estate's hiring papers, a nobility file with its
+proofs. Try the cheap ones first and write each as a test of the version. A
+found paper turns haze into a person; a zero with its coverage closes a
+route, never the kinship. The story tells the bridge as the family's version
+with its grounds in "More" and does not wait for the last joint.
 
 ## Choose a test
 

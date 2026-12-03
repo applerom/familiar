@@ -380,7 +380,7 @@ def plan_line(data, line, entries, asks_on_disk, letters_on_disk, lang, horizon=
     name_forms = {form for entry in entries for form in entry['names']}
     nest_place, nest_weight = nest_target(data, line, members, entries)
     from . import access_ledger
-    ledger = access_ledger.line_places(data, data.get('ledger', []), line, members, [nest_place])
+    ledger = access_ledger.line_places(data, data['access'], line, members, [nest_place])
     if nest_place is None and ledger:
         nest_place = max(ledger, key=lambda p: len(access_ledger.unread(p)))['place']
     # The line has a place when the ledger, a version from 0.3 up or a told fact gives one, whatever the cards record.
@@ -506,7 +506,7 @@ def plan(instance, *, line=None):
         iter((value or {}).values()), '')
     chosen = selected_lines(data, line)
     from . import access_ledger
-    _, data['ledger'], _ = access_ledger.read(instance)
+    _, data['access'], _ = access_ledger.read(instance)
     lines = [plan_line(data, row, entries, local_asks, letters, lang,
                        next(((name, entry) for name, entry in closed.items() if surname_keys(name, data['language'])
                              & row.forms), None))
@@ -519,16 +519,23 @@ def plan(instance, *, line=None):
     feedback = blanks.inbox(instance)
     words = access_ledger.words_for(instance, instance.source_language if lang == 'ru' else 'en')
     for view_line, row in zip(lines, chosen):
-        record_map = map_line(data, row, series_rows) if series_rows else None
+        ledger = view_line.pop('ledger')
+        record_map = map_line(data, row, series_rows, ledger=ledger) if series_rows else None
         open_record(view_line, record_map, lang)
-        access_ledger.steer(view_line, view_line.pop('ledger'), record_map, words, lang)
+        access_ledger.steer(view_line, ledger, record_map, words, lang)
         thin_first(view_line, family, list(data['versions'].values()), feedback, local_asks, lang)
         for play in view_line['plays']:
             play.pop('step')
-    view = {'schema': 1, 'lines': lines}
     from familiar.instance.subjects import protected_names
     from familiar.tree.builder import people_index
-    return view, protected_names(instance, people=people_index(data['tree'].graph)).sub('…', markdown_plan(view, lang, words))
+    from .life import frontier, frontier_text
+    known = people_index(data['tree'].graph)
+    feeds = frontier(instance, known=known) if line is None else []
+    view = {'schema': 1, 'lines': lines, 'feed_frontier': feeds}
+    text = markdown_plan(view, lang, words)
+    if feeds:
+        text += '\n' + frontier_text(feeds, lang)
+    return view, protected_names(instance, people=known).sub('…', text)
 
 
 SKELETON_PLAYS = ('place-nest', 'role-lists', 'place-administration', 'keeper-forms')
@@ -617,7 +624,7 @@ def thin_lines(thin, lang):
     return [*out, '']
 
 
-RECORD_PLAYS = {'ask-family', 'archive-letters'}
+RECORD_PLAYS = {'ask-family', 'archive-letters', 'place-administration', 'household-fingerprint', 'place-nest'}
 
 
 def open_record(line, record_map, lang):
@@ -626,7 +633,7 @@ def open_record(line, record_map, lang):
         if any(p['state'] == 'exhausted' for p in line['plays']):
             line['record_map'] = 'unknown'  # no series list: whether the open record is read is not known
         return
-    runs = [r for r in record_map['next'] if r['in_window'] and r['cost'] <= 1]
+    runs = record_map['next_online']
     if not record_map['open_online_in_window']:
         return
     titles = {s['id']: s.get('title') or f"{s['kind']} · {s['place']}" for s in record_map['series']}

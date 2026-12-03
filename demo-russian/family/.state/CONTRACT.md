@@ -23,3 +23,32 @@ Other state files and caches are disposable; this reading registry is not.
 The tree was read again after making update order independent of checkout
 modification times. Its recorded dates and source ids now determine the order;
 the same reviewed tree is built from a clean archive on Linux.
+
+## Living history, 0.69.0
+
+The saved marks refer to earlier bytes. Prepare the new reading from the
+fictional family root:
+
+```sh
+familiar feed review volga-1941 --kind reader --out REVIEW_DIR
+```
+
+Read the eight Russian text units in the ticket: the introduction, five
+chapters and both age layers, the tree and the profile. Inspect the seven
+registered images. Check the surname and arrival
+pages, the light and dark sequence, the diagrams, both attributed literal
+excerpts and their grounds in More. Check both death decisions against their
+original imports and the separate witness accounts. Verify that the closed
+relatives and full papers contribute only what the public projection permits.
+
+The independent reader records the inspected ticket with the implementation
+agent as author:
+
+```sh
+familiar feed accept volga-1941 --kind reader --stage reading --ticket REVIEW_DIR/review-ticket.json --author gpt-6.2-sol-m7 --reviewer REVIEWER_ID
+```
+
+For a reimport, write the draft with `feed chapters volga-1941 --out DIR`.
+Keep the two reviewed literal entries in `documents.json` and map the draft's
+record references back to their IDs before preparing the new reading. The
+public delivery needs each excerpt's explicit field and subject bindings.

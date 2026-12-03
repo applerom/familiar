@@ -1065,7 +1065,7 @@ def home_coverage(instance, data, name):
             if name:
                 known.update(access.line_place_names(data, members, leading_places(data, one, members)))
         books = [dict(row, place=p['place']) for p in places.values() for row in access.in_order(p['books'])
-                 if row['state'] == 'home' and not access.fully_read(row)]
+                 if access.open_from_home(row)]
         label = line.surname or line.chain[0]
         entry = {'line': label, 'start': line.chain[0], 'open_cells': len(books)}
         if name:

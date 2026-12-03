@@ -1,5 +1,38 @@
 # Research coverage: who was looked for where
 
+## What remains to learn for the feed
+
+`research plan` puts feed gaps beside the line's open questions.
+`research frontier [--feed ID] [--json]` lists missing page reasons, pages
+whose only medium in the strip is a typed sheet, fates with no sourced turn
+in a dossier, and papers without a recorded whole reading for those people.
+For unannotated pages the existing chapter people are the starting scope.
+Pages with names in their generation line and no tree IDs need attribution
+before the paper list can cover them.
+Set `fates:` on a studio chapter to name its leading people.
+
+Use `research form life-dossier` and save the investigation under
+`paths.dossiers` (by default `research/dossiers`). Give it its own ID,
+feed, person, kind and opener. `research life-dossier --kind KIND` prints
+the questions and the land pack's source classes. `research fate-plays`
+lists applicable fate–play pairs from dossiers and shows which still need a
+pass. A completed entry needs a report and a result. It can leave identity
+and kinship open.
+
+`research form card-document` shows how to enter the subject's whole row,
+its neighbouring lines and literal comparable observations.
+`research fact-joins PERSON` gives one row per associated corpus paper
+including papers with no structured comparable values yet. It preserves
+the record wording and flags differences. An integer age gives two
+possible birth years. Read explicit birth dates and stated years alongside
+that estimate. Age, residence and spouse can change, so the comparison keeps
+them dated.
+
+`research brief-check FILE [--feed ID]` gives advice for a brief with no
+junction, scenario order or dossier ID. Write, for example, `feed: example`
+and `answers: order A1` on their own lines. The command returns success when
+it gives advice.
+
 The ledger answers "was this person looked for in this source, when, by whom
 and how hard" from existing journals and read records. Nothing is added to a
 researcher's work except naming three things on each row.
@@ -58,7 +91,7 @@ one state with its date, author and report:
 
 | State | Means |
 |---|---|
-| `home` | opens from home, not finished (`read` of `of`) |
+| `home` | opens from home, not finished (`read` of `of`, or `coverage` in words for several scopes) |
 | `copy` | the archive sells a copy remotely: `price`, and in `needs` what is still missing to order it (sheet numbers) |
 | `room` | no access from home: only in the archive's reading room |
 | `letter` | no access from home: the archive answers letters |
@@ -78,6 +111,7 @@ familiar research access [--line Calhau] [--place "Ponta do Moinho"]
 familiar research access record --id a7 --state copy --price "3 dollars a page" --needs "page numbers" --by collector-b
 familiar research access --order        # copies to order, then the reading-room list
 familiar research access --markdown --save   # the whole ledger as ACCESS.md beside it; every later verdict renews it
+familiar research access reconcile     # carry edits from ACCESS.md into the ledger, then retry the verdict
 familiar research access note "What we have read so far." --section "The narrator's lines"
 familiar research access note --place "Ponta do Moinho" --section "The narrator's lines"
 ```
@@ -88,6 +122,11 @@ list in `order`. Words around the rows (the header, a section, a place, `--room`
 list) are kept in the ledger by `access note`. `--save` never overwrites a page kept by hand,
 and `instance check` says when the page is not the print of the ledger. Words may be given as
 a JSON row by language: `--look-for '{"en": "...", "pl": "..."}'`.
+
+If the print was edited by hand, `access reconcile` checks that the recovered ledger
+prints those edits before writing. For a new row or merged fields such as archive,
+call number and link, give `access reconcile --file PATH` a copy of the ledger with
+those fields filled in. It carries the table edits and renews the generated lists.
 
 A verdict "does not open from home" is a finding: it goes into the ledger the same
 day with its call numbers, and nobody walks that road again until access changes.

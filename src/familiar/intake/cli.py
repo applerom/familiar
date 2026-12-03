@@ -68,11 +68,12 @@ existing = "bea-telling-bea-person"
     case.add_argument('--apply', action='store_true', help='Preserve and import the case (default: preview)')
     photo = actions.add_parser('photo', help='Attach one family photo or a CSV/TSV of photos')
     photo.add_argument('input', type=Path)
-    photo.add_argument('--table', action='store_true', help='Columns: file, people, caption, received_from; optional when, sent_for, show, sheet, unnamed_faces (yes/no), faces (PERSON=x,y,w,h;...), crop')
+    photo.add_argument('--table', action='store_true', help='Columns: file, people, caption, received_from; optional when, sent_for, show, sheet, unnamed_faces (yes/no), faces (PERSON=x,y,w,h;...), crop, received_from_person')
     photo.add_argument('--person', action='append', default=[], help='Working-tree person ID; repeat for a group photo')
     photo.add_argument('--caption', default='')
     photo.add_argument('--when', default='', help='Date or era as written in the archive')
     photo.add_argument('--received-from', default='')
+    photo.add_argument('--received-from-person', default='', help="The provider's working-tree person ID")
     photo.add_argument('--for', dest='sent_for', default='', help='Why the sender gave this photograph (archive note)')
     photo.add_argument('--show', choices=('gallery', 'card', 'private'),
                        help='Show in the gallery and cards, cards only, or keep in the archive. Sheets, unnamed faces and purpose notes default to private.')
@@ -110,12 +111,13 @@ def run(args):
             return 0
         if kind == 'photo':
             from .photo import ingest as ingest_photo
-            if args.table and (args.person or args.caption or args.when or args.received_from or args.sheet or args.unnamed_faces):
+            if args.table and (args.person or args.caption or args.when or args.received_from or
+                               args.received_from_person or args.sheet or args.unnamed_faces):
                 raise ValueError('put people, caption, date or era, attribution, sheet and unnamed faces in the table')
             report = ingest_photo(instance, args.input, table=args.table, people=args.person,
                                   caption=args.caption, when=args.when, received_from=args.received_from,
                                   sent_for=args.sent_for, show=args.show, sheet=args.sheet, unnamed_faces=args.unnamed_faces,
-                                  faces=args.face, crop=args.crop)
+                                  faces=args.face, crop=args.crop, received_from_person=args.received_from_person)
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
         if kind == 'attachment':

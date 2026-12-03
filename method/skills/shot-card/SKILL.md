@@ -45,7 +45,8 @@ it, and say which in your report.
 | `familiar rules for` | the resolved rules and settings of this feed, for the role `shot-director` with `--feed <id>` | present |
 | `familiar feed pages` | the chapter as a page: text, "More", children's layer, pictures with captions | present |
 | `familiar tree person` | one person: dated facts with provenance, versions with weights | present |
-| `familiar pack ask` | a numbered region question answered for a country and year, or the declared gap | present |
+| `familiar pack everyday` | sourced everyday-life cards for a country, year and shot question | present |
+| `familiar pack ask` | a numbered region answer or declared gap | present |
 | `familiar research sky` | sun and moon for a date, hour and place: side of dawn, height, phase | planned |
 | `familiar feed card` | a card checked against its form: meaning present, people alive on the scene's year, face sources declared, objects closed | planned |
 | `familiar feed accept` | the stage `cards` marked passed for current chapters | present |
@@ -74,13 +75,15 @@ it, and say which in your report.
    - `turned` — back, profile at a distance, silhouette: the default for
      people within living memory.
 
-   A photograph of a living person or of a child is never a face source.
+   For a living person's portrait or restoration, use the drawing skill's
+   separate procedure for improving the family's original frame.
 5. **Passport.** Write ten to twenty lines of what will be visible, each with a
    mark (below). Ask the pack only for what is still missing, by question:
    dwelling RP-31, dress RP-32, harness RP-33, objects and light RP-34,
    settlement RP-35, authority RP-36, customs RP-37, what drawings get wrong
-   RP-38. Compute the sky for the date with `familiar research sky`, never by
-   eye. Page and notes disagree: a question to the lead; stage by the
+   RP-38. Run `familiar pack everyday --country CC --from YYYY --question RP-32`
+   with the appropriate question. Compute the sky for the date with
+   `familiar research sky`. Page and notes disagree: a question to the lead; stage by the
    stronger support.
 6. **Leave out.** A visible unusual thing enters only at `certain` or `likely`
    and the caption explains it. At `version` or `no data`: the simplest common
@@ -93,9 +96,15 @@ it, and say which in your report.
    in what state, why at this hour; then "nothing else". One line of local
    custom. Counts: people, hands, animal legs, wheels. One living detail a
    child finds, with a job in the scene.
-8. **Caption and original.** The caption promises only what is visible. The
-   original is the chapter's real picture or record the drawing pairs with;
-   none, say so.
+8. **Caption and original.** A drawing inside a chapter keeps its caption:
+   one short sentence in the present tense that says who does what — comes
+   back, arrives, leaves, holds the baby — so a relative sees that this is an
+   illustration of their people, who is who in it (not everyone will count
+   three children or know which one is theirs), and can say what to correct.
+   The same plain, slightly formal form through all feeds of a family; the
+   explanation of a custom or a thing belongs to the text, the date to the
+   chapter. The caption promises only what is visible. The original is the
+   chapter's real picture or record the drawing pairs with; none, say so.
 9. **Prompt.** Assemble it from the card in the generator's language: the
    feed's style first, then hour and light, camera, people by their features,
    the closed list, what must not appear. Ask affirmatively: a ban on
@@ -142,6 +151,74 @@ detail:    Manuel's cap folded in his pocket
 caption:   The godfather holds the baby over the font.
 original:  the baptism record of the chapter
 ```
+
+## The feed's cover
+
+A feed's face is not a scene from a chapter and not its oldest paper: a
+relative sees it at the size of a thumbnail and must know at once which house
+this is and what the centuries did to it. Write the cover as key art — an
+emblem of the whole clan — and leave realism to the chapters.
+
+- **One idea, read at 270 px.** One dominant shape, a few strong colours;
+  detail only inside the big shapes. Wagons on a horizon or a well on a steppe
+  are not read at that size.
+- **The clan, not one household and not one fate.** Where a person stands at
+  the centre, it is the one who carries the clan's fates, and allegory is
+  allowed: a daughter of a noble house who lived as a kolkhoz worker may stand
+  in the full dress of her estate. The centre belongs to that person, not to a
+  shield. A road most of the house took — the ocean, a war — is one of its
+  fates on the cover, never the whole cover.
+- **Start from what lasted longest**: a speaking name of the surname or of the
+  home village (a door bolt, the land between rivers), the land, the faith.
+  That is the ground; the fates stand on it. Where one object is the name (a
+  door bolt for Ferrolho), it can carry the cover alone: polish it before
+  adding a second focal point.
+- **What is distinctive and warm about the house** — a name, a sign, a road, a
+  faith — **never its worst tragedy**; the terrible chapter stays a chapter.
+- **The marks of a people and an era, boldly and correctly:** dress, ornament,
+  colours true to the clan's faith, language and estate; a faith that marks
+  the clan reads at a glance (an Orthodox church by its domes and crosses); one or two symbols of
+  the era everyone knows (a liner, a freight wagon of exile, barbed wire) as
+  background notes, small enough not to take the stage. Arms the family's own
+  history gives the clan are a sign of estate, drawn correctly and small.
+- **An idea that needs a sentence to explain** (a border post on the road to a
+  church) is not read at 270 px; drop it.
+- **A thin feed** (a few chapters, origins still open): the oldest known thing
+  carries the cover — the river, the land, the meaning of the name — never the
+  latest era, because research grows the feed backward and the cover must stay
+  true. Era marks only where the feed itself has them; uncertain origins,
+  journeys and fates stay out of the frame. A symbol added to fill a gap reads
+  as a claim.
+- When a current photograph guides the shot, name the period evidence for
+  the building's material, size and surroundings in the card. A later
+  rebuild can keep the same name and change all three.
+- Show a craft by its workshop, the thing made or the worker's posture
+  from a distance. In close view generators reverse tools or invent grips.
+  Leave lettering to the site.
+- Each clan may have its own manner; one family's covers share format and
+  finish. Landscape 3:2, drawn from 1500 × 1000 px, the idea inside the central
+  80 % (the shelf crops to 16:10 and 16:9).
+- Three roughs that differ in kind, judged side by side at 270 px; finish one;
+  show the roughs to the host before the finish when the clan is new. A
+  drawing of ours, installed as the feed's `poster` (`docs/feed-studio.md`).
+  Nothing is printed on or under a cover: a poster is not a document, and a
+  warning that it is "not a photograph" or "imagined" only puts a relative
+  off. The disclosure stays in the data.
+
+## The clan's sign in the tree
+
+Order a small sign with the poster. Choose arms only where a keepsake ties
+them to the clan or to the branch carrying the sign. Use the shield from the
+keepsake, and keep its source and the grounds for the attribution visible
+when the reader opens it. A version can carry arms with those grounds.
+
+Otherwise use one motif from the poster: a speaking name, an object, the
+land or the faith. Draw it as a round or plain mark. Judge both kinds at 32
+pixels, with equal space in the tree. Place the sign beside the clan name
+and on the oldest named card of the line to which it refers. A younger
+namesake or an empty place in the tree carries no seal.
+Keep the sign's pictured people, paper and any family-only rights with its
+image record. Outside, a closed sign and a sign on a protected card stay out.
 
 ## Forks
 

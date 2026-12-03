@@ -6,6 +6,7 @@
 # - a missing destination projects no send link or address line [review: engine lead]
 # - outgoing prose uses the same host-text scan as family letters; living details need human review [review: engine lead]
 # - ranked owner letters follow current version weights; manual relevance takes precedence [review: engine lead]
+# - the owner's active pack follows its declared order and step before the ranked letters [review: engine lead]
 # CHANGES_WITH:
 # - MOD-CORRESPONDENCE
 # - MOD-PUBLICATION
@@ -15,7 +16,7 @@ from collections import defaultdict
 
 from familiar.desk.model import words
 
-from .correspondence import address, aim_versions, no_knowledge, reply_context, rows, validate, version_options
+from .correspondence import PACK_TEXT, address, aim_versions, no_knowledge, reply_context, rows, validate, version_options
 from .host_language import HostData
 from .publication import plain_text, scan
 
@@ -26,15 +27,21 @@ COST = {'free': 1, 'unknown': .8, 'paid': .6}
 OPEN_LETTERS = {'draft', 'ready', 'sent'}
 
 
+def pack_position(item):
+    if item['state'] in {'draft', 'ready'} and (pack := item.get('pack')):
+        return pack['order'], pack['step']
+    return ()
+
+
 def rank(instance, data, entries, versions, w, *, stale_asks=None):
     from familiar.research.coverage import family_lines, settings, surname_keys
-    from familiar.tree.builder import _build, read_json
+    from familiar.tree.builder import read_graph, read_json
 
     if not any(row.get('aim') for row, _ in entries):
         return
     _, _, mode, configured = settings(instance)
     main_lines = set().union(*(surname_keys(line, instance.source_language) for line in configured))
-    graph = _build(instance)
+    graph = read_graph(instance)
     metadata = read_json(instance.path('tree_metadata'), {})
     root = metadata.get('root') or graph.get('root') or next(iter(graph['people']), None)
     root = graph.get('identityAliases', {}).get(root, root)
@@ -138,6 +145,9 @@ def project(instance):
                 ('title', 'recipient', 'text', 'subject', 'how', 'relevance', 'cost_note', 'destination')}
         item.update({k: prose(aim[k]).strip() if isinstance(aim.get(k), str) else ''
                      for k in ('line', 'settles', 'why_now')})
+        if pack := row.get('pack'):
+            item['pack'] = {'order': pack['order'], 'step': pack.get('step', 1),
+                            **{k: prose(pack[k]).strip() for k in PACK_TEXT}}
         item.update(has_aim=bool(aim), score=0, free_first=False,
                     shelved=bool(item['relevance']) or row['state'] in {'closed', 'not_needed'},
                     people=[{'id': pid, 'name': data.name(pid)} for pid in
@@ -156,11 +166,19 @@ def project(instance):
                      for reply in row.get('replies', [])])
         # Same declared text boundary used by family requests; no inference or
         # auto-redaction can certify the meaning of an agent's prose.
-        scan(instance, {'text': item['text'], 'people': list(dict.fromkeys(row['people'] + people))}, 'host-text')
+        outgoing = [item['text']]
+        if 'pack' in item:
+            outgoing.extend(item['pack'][k] for k in PACK_TEXT)
+        scan(instance, {'text': '\n'.join(outgoing), 'people': list(dict.fromkeys(row['people'] + people))}, 'host-text')
         projected.append((row, item))
     rank(instance, data, projected, versions, w)
-    projected.sort(key=lambda pair: (not pair[1]['has_aim'], pair[1]['shelved'], -pair[1]['score'],
-                                     pair[1]['title'].casefold(), pair[1]['id']))
+    def order(pair):
+        _, item = pair
+        position = pack_position(item)
+        return (not position, position, not item['has_aim'], item['shelved'], -item['score'],
+                item['title'].casefold(), item['id'])
+
+    projected.sort(key=order)
     for row, item in projected:
         sent = row.get('sent', {})
         if row['state'] not in {'closed', 'not_needed'}:
@@ -173,6 +191,9 @@ def project(instance):
                 item['context'] and w['about'] + ': ' + item['context'], item['text']]
             if sent:
                 sections.append(w['sent_info'].format(by=item['sent_by'], at=item['sent_at']))
+            if position := pack_position(item):
+                pack = item['pack']
+                sections.insert(0, f"{position[0]}. " + ' · '.join(pack[k] for k in PACK_TEXT))
             for reply in item['replies']:
                 sections.extend([reply['by'] + ' · ' + reply['at'], reply['text'], reply['meaning']])
             letters.append('\n\n'.join(filter(None, sections)))

@@ -7,7 +7,7 @@ START_MODULE_CONTRACT: MOD-SKILL-DRAWING
 PURPOSE: Let an artist of any family turn a shot card into a picture with a host's image model, so that nothing private reaches the model and nothing drawn passes for a portrait or a record.
 PRD_REF: docs/PRD.md#PIPELINE
 INVARIANTS:
-- every image bound for the generator is cleared against the tree before the first generation, and a photograph of a living person or a child is removed [review: cold reviewer]
+- only family-held photographs go to the generator; a living or unknown person's frame may be improved for the family with the original retained and their choice respected [review: cold reviewer]
 - attempts are bounded, and a gross error that repeats sends the card back instead of another attempt [review: cold reviewer]
 - the stored picture carries the fields the engine's reconstruction and living checks read, and never a portrait or document role [review: cold reviewer]
 - the drawing reaches a mark only after a blind check by another hand [review: cold reviewer]
@@ -23,19 +23,63 @@ CHANGES_WITH:
 -->
 # Drawing
 
+Compare a present-day reference with the shot card's period material,
+scale and surroundings before drawing. Send a card back if the old
+building's form is open. Check the finished silhouette against the same
+evidence. For a craft, keep the worker at a distance or show the workshop
+and its work. A tool close to the hands invites invented or reversed action.
+
 A drawing invents or reconstructs a scene; a `photo-treatment` processes the same real frame, with its original and explicit disclosure (`forms/photo-treatment.json`).
-For treatments, preserve subjects and dimensions; a living subject stays in the family display, never public output. This does not authorize sending a living photograph to a generator.
+Treatments use non-generative tools and preserve subjects and dimensions. The treatment and original for a living or unknown person stay in family display.
 Never transplant or blend faces; the author and reader verify unchanged features, which pixel dimensions alone cannot prove.
+
+## A keepsake
+
+A keepsake lets a family take home a coat of arms, seal, signature, mark or
+line in an ancestor's hand. Begin with the best credited local source. For
+arms and seals, write the blazon first, part by part, then paint the whole
+achievement from it as an armorial plate of its time would give it, with
+the source as the model for composition. Compare every part of the result
+with the blazon and the named source, and explain each unclear detail. A
+flat line version for a stamp or an engraving may stand beside the
+painting; it is never the keepsake's face. If only a coat's name survives,
+name the armorial used to draw it. For handwriting, crop and
+correct the scan's tone at its native resolution, leaving every stroke as
+it was. Give the reading and the writer, paper and year. Keep the source
+leaf one tap away. A substitute seal or the clippings of an unidentified
+hand can illustrate a story and do not become that person's keepsake.
+
+Order it in the feed's `keepsakes.json` under the chapter ID. Each entry
+has an `asset`, `caption`, `description`, `disclosure`, and `orig` with its
+own `asset`, `credit`, `license` and corpus `record` when available. Put
+the tree IDs of the people it belongs to in `owners`; where the people
+have no tree cards, use an empty list. With `family_only: true`, the family
+can still save the full-size file at home or behind its login, and the outside
+view omits both the keepsake and its file. The chapter and each linked card show the
+same image, reading, source and full-size file.
 
 ## Восстановление снимка
 
-Генератор может восстановить настоящий снимок как резкую цветную
-фотографию (`photo-restoration`). Сначала подтвердить права на оригинал и статус названных
-людей. Для кадра эпохи (`period-picture`) укажи запись корпуса и список
-`subjects`, пустой, если названных людей нет. Если видны безымянные люди,
-добавь `unidentified_people: true`. Дата кадра в записи корпуса должна
-отстоять минимум на век. Живой или неизвестный статус названного человека
-запрещает генерацию и показ восстановленного кадра даже в кабинете хозяина.
+По поручению семьи можно улучшить её собственный снимок
+(`photo-restoration`). Сначала зарегистрируй оригинал через `intake photo`,
+укажи всех изображённых и, если известно, кто прислал снимок.
+Проверь `permissions.family_app` и `permissions.processing`. Для добавления
+цвета нужны `permissions.colourisation` и `recipe.colourisation: true`.
+Посмотри последнее `photo_choice` в `family/feedback/inbox/` для изображённых
+и отправителя. При отказе оставь показ оригинала. Без личного выбора
+действует декларация семейного архива. Оба снимка живого человека или
+человека с неизвестным статусом остаются в семейном кабинете.
+
+Прежде чем делать портрет, поставь кадр ровно. Оттиск, переснятый под
+углом, овал надгробного медальона, перекошенная рамка или горизонт
+показывают, насколько повёрнут сам снимок; поворот снимка — не наклон
+головы. Выровняй рабочую копию по оси овала или рамки и запиши угол в
+`recipe.straighten_deg` (градусы против часовой стрелки); сам оригинал не
+менять. Иначе генератор примет перекос бумаги за позу, и человек на
+портрете склонит голову, как не склонял в жизни. Этот же угол читатель
+сайта берёт из рецепта и показывает оригинал повёрнутым — в углу портрета,
+открытым, в ленте и на карточке, целиком, с пустыми углами; файл и его
+контрольная сумма остаются прежними. Нет угла — снимок показан как есть.
 
 Сделать до трёх попыток. Каждую уменьшить до размера оригинала и размыть
 для сопоставимой резкости; сравнить позу, контур лица, расстояния между
@@ -61,6 +105,36 @@ Never transplant or blend faces; the author and reader verify unchanged features
 читатель видит "Вариант 1". Старые файлы и версии не перезаписывать. Все варианты доступны
 читателю; основной открывается первым. Список для будущей пересборки:
 `familiar --root FAMILY feed restorations`. Генерирует среда хозяина, не движок.
+
+## A face for the tree
+
+Family prints are small, grey and each in its own manner; on
+the tree they read as smudges. A person's **portrait** is made from the print
+for the tree and the card: the same form (`forms/photo-restoration.json`, under
+`people.<id>.portrait` in `edition/cards.json`), but a different aim from the
+restoration above — not the attempt nearest the print, but the one a relative
+knows at once, carried to a good studio photograph of that decade.
+
+- One manner across the whole tree, set on the first three and then kept:
+  head and shoulders, the sitter's own pose and gaze, natural colour, soft
+  daylight, a plain quiet background of one family of tones, square, sharp at
+  1024 px and still a face at 96 px. Keep the actual source rectangle in
+  `recipe.crop` and set `recipe.framing` to `"portrait"` if its aspect ratio
+  differs from the portrait's.
+- The likeness is the point: the build of the face, eyes, hair, the age on the
+  print, the clothes of that year as on the print. Nothing the print does not
+  show is added to the person; where a feature cannot be seen, the plain
+  probable one, named as supplied. A face a little different from the print is
+  acceptable because the original is one tap away; the poor print is never the
+  main picture once a portrait exists.
+- The family can commission a portrait from its own held print. A living or
+  unknown person's original and portrait stay in the family's own view.
+  Respect the person's recorded choice and keep the original one tap away.
+- Where the eyes on the print span a few pixels, the generator supplies them,
+  and the person or a close relative sees it at once. Say so in `inferred`.
+  For the living, the person is the better source than any print: their word
+  on a feature, or a close phone shot of the same print, makes the next version.
+  The old one stays as a version.
 
 The card is the authority on what the picture shows; you are the authority on
 whether the picture shows it. You do not invent the scene again and you do not
@@ -107,10 +181,10 @@ it, and say which in your report.
 2. **Clear the references.** List every image you mean to give the model: the
    style sample, the card's samples, sheets of characters, an old version.
    For each image that shows a person, run `familiar tree person` and write
-   their current life status and age shown in the photograph. A living person, a child, or a
-   person of unknown status: the image does not go. A photograph of a dead
-   person goes only when the card names it as the face source. Write the
-   cleared list into the log first.
+   their life status and age at the time of the photograph. Only a family
+   photograph that the card names as a face source can inform a drawn scene.
+   Use the restoration procedure above to improve a living or unknown
+   person's own frame. Write the cleared list into the log first.
 3. **Choose the way.** New shot or new staging: draw anew from the prompt; an
    old file serves only as a sample of style and place. A local error (a cap,
    teeth, an envelope): edit the old file, saying what changes and what stays.
@@ -156,15 +230,21 @@ it, and say which in your report.
 - **Twins in a crowd.** All differ in face, age, height, clothes; no more than
   two in one pose.
 - **The caption promises more** than the picture shows: fix one of them.
+- **A picture assembled by a program.** Asked for arms or for a castle as it
+  stood, a builder wrote code that stacks shapes: a shield of four
+  rectangles, boxes with roofs on a hill of stamped trees, a title across
+  the sky. That is a diagram, and a family will not keep it. Paint the thing
+  with the period source as the model, check it part by part against that
+  source, and put no lettering in the frame.
 - **Conservative photo-treatment:** a generator repaints faces and letters;
   use a separate non-generative tool. For a generated photo-restoration, follow
-  the deceased-only procedure above and disclose every inferred detail.
+  the family-photo procedure above and disclose every inferred detail.
 
 ## Forks
 
 - **No original exists.** The drawing stands alone; its sources say so.
-- **The card asks for a face the references cannot give** without a living
-  person's photo: draw the person turned away, and tell the director.
+- **The card asks for a face without an eligible reference.** Draw the
+  person turned away and tell the director.
 
 ## In the report
 

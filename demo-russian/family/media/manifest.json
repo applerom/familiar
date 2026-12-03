@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "schmidt-forge",
+      "kind": "diagram",
+      "file": "plates/schmidt-forge.png",
+      "export": "plates/schmidt-forge.png",
+      "sha256": "941ad3fe28644e86473249d70859e3efc1c9521d9600a0414619728f17a8d49b",
+      "origin": {
+        "description": "Ремесло кузнеца, иллюстрация значения Schmied в DWDS",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "schmidt-name",
+      "kind": "diagram",
+      "file": "plates/schmidt-name.png",
+      "export": "plates/schmidt-name.png",
+      "sha256": "b083696fdb1e39b456b79e4153f37baebc0f2b943be2a888226d69c9acfa6c4d",
+      "origin": {
+        "description": "DWDS и вымышленная справка с переводом",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "volga-settlement",
+      "kind": "diagram",
+      "file": "plates/volga-settlement.png",
+      "export": "plates/volga-settlement.png",
+      "sha256": "8f048b8359edccf06dbf1d92d9def6ad7144fb8f42e86f4a350a2107c16a170d",
+      "origin": {
+        "description": "Манифест 1763 года и история волжского заселения",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "deportation",
+      "kind": "diagram",
+      "file": "plates/deportation.png",
+      "export": "plates/deportation.png",
+      "sha256": "5a9e987f8763ed133583c3d39096dd4fcd4eb04314581eff870587d41ac361af",
+      "origin": {
+        "description": "Лист 1 вымышленной справки 1994 года",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "two-roads",
+      "kind": "diagram",
+      "file": "plates/two-roads.png",
+      "export": "plates/two-roads.png",
+      "sha256": "4fdb52b21ee710a34c85bcd7e03e3fefce40e35328bd8aab9d817964f0ff4935",
+      "origin": {
+        "description": "Семейная память о выселении и встрече в Казахстане",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "virgin-lands",
+      "kind": "diagram",
+      "file": "plates/virgin-lands.png",
+      "export": "plates/virgin-lands.png",
+      "sha256": "df9b36379f87a73b29e95ffaf9be66566a8b0de98ddb5b63fa99182e6a2d8492",
+      "origin": {
+        "description": "Постановление от 21 июля 1954 года",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    },
+    {
+      "id": "emma-timeline",
+      "kind": "diagram",
+      "file": "plates/emma-timeline.png",
+      "export": "plates/emma-timeline.png",
+      "sha256": "2a994900e7dfcd6d3b62d5ccd8c9806e4baf67e9aa723d1475d0bbe6d61ab73f",
+      "origin": {
+        "description": "Лист 1 вымышленной справки 1994 года",
+        "holder": "Familiar",
+        "source": "Russian demonstration, original diagram"
+      }
+    }
+  ]
+}

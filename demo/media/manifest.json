@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "door-bolt",
+      "kind": "diagram",
+      "file": "plates/door-bolt.png",
+      "export": "plates/door-bolt.png",
+      "sha256": "ea6446fd8cbbde880b233ebddf8b978d5f7ef4c4f85d5ac140ac754e6ccd6dfe",
+      "origin": {
+        "description": "Sliding door bolt described in Priberam, ferrolho",
+        "holder": "Familiar",
+        "source": "English demonstration, original diagram"
+      }
+    },
+    {
+      "id": "ferrolho-name",
+      "kind": "diagram",
+      "file": "plates/ferrolho-name.png",
+      "export": "plates/ferrolho-name.png",
+      "sha256": "61bae8761b25648497ecedbd3ad9dad590e103f2c8374e2a81e37875301df108",
+      "origin": {
+        "description": "Lexical sense and recorded surname",
+        "holder": "Familiar",
+        "source": "English demonstration, original diagram"
+      }
+    },
+    {
+      "id": "vaqueira-crossing",
+      "kind": "diagram",
+      "file": "plates/vaqueira-crossing.png",
+      "export": "plates/vaqueira-crossing.png",
+      "sha256": "a134d4dd8e60c4cb59180ff7368b281d7b320a5fa9f0e6dc47bd2dd933359972",
+      "origin": {
+        "description": "Invented passenger list, line 14",
+        "holder": "Familiar",
+        "source": "English demonstration, original diagram"
+      }
+    },
+    {
+      "id": "two-households",
+      "kind": "diagram",
+      "file": "plates/two-households.png",
+      "export": "plates/two-households.png",
+      "sha256": "5d68c12494cbd3a40ae2f3ab7e9b727fc3f4798d5d7ad6c04914062e38c171d3",
+      "origin": {
+        "description": "Invented passenger list, contacts",
+        "holder": "Familiar",
+        "source": "English demonstration, original diagram"
+      }
+    },
+    {
+      "id": "quarry-parish",
+      "kind": "diagram",
+      "file": "plates/quarry-parish.png",
+      "export": "plates/quarry-parish.png",
+      "sha256": "5091acc2fdc9435e38ecb055a081ead9f2f2f35d9e3fa71b62e770d4a8b5b465",
+      "origin": {
+        "description": "Invented baptism certificate",
+        "holder": "Familiar",
+        "source": "English demonstration, original diagram"
+      }
+    },
+    {
+      "id": "daniel-pike-portrait",
+      "kind": "image",
+      "file": "plates/daniel-pike-portrait.jpg",
+      "export": "plates/daniel-pike-portrait.jpg",
+      "sha256": "099226fffbe262c9f42da29aa03c57863ea69a55d5446f93a46023ccdf137a3f",
+      "origin": {
+        "description": "Synthetic demo restoration",
+        "holder": "Familiar",
+        "source": "OpenAI ImageGen contact sheet for the fictional demo"
+      }
+    }
+  ]
+}

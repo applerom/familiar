@@ -19,6 +19,8 @@
     <INTENT>Fail when names, ids, places or paths of a real family appear in the engine; the list comes from the instance, never from this repository.</INTENT>
   </MODULE_GOVERN_BOUNDARY>
   <MODULE_GOVERN_IMPACT ID="MOD-GOVERN-IMPACT" FILE="scripts/why_impact.py" STATE="IMPLEMENTED"/>
-  <MODULE_ENGINE_RELEASE_CHECK ID="MOD-ENGINE-RELEASE-CHECK" FILE="scripts/check_release.py" STATE="IMPLEMENTED"/>
+  <MODULE_ENGINE_RELEASE_CHECK ID="MOD-ENGINE-RELEASE-CHECK" FILE="scripts/check_release.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The committed demo must match declared deceased-card and open-paper counts outside and at home.</INVARIANT>
+  </MODULE_ENGINE_RELEASE_CHECK>
   <MODULE_CHECK_POLICY ID="MOD-CHECK-POLICY" FILE="src/familiar/check_policy.py" STATE="IMPLEMENTED"/>
 </Why_Graph_Shard>

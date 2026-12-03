@@ -1,6 +1,6 @@
 ---
 name: story-reading
-description: Read a built feed page by page through three readers, write each finding with its place, weight and a ready sentence, and send each finding where it belongs.
+description: Read the whole feed as a family's living history, locate what breaks it, and leave findings and a reading mark.
 ---
 <!--
 START_MODULE_CONTRACT: MOD-SKILL-STORY-READING
@@ -23,32 +23,28 @@ CHANGES_WITH:
 -->
 # Story reading
 
-A linter passes a dead page with no findings: a retold register, a list of
-years, a hero who wants nothing. Only a reader notices. You read each page as
-the people who will read it, one page at a time, and write what breaks the
-story where it breaks. You do not rewrite the page; you hand the author a
-ready sentence.
+Read the clan's history as the family reads it, then locate each finding.
+Start at the feed title. Stay through the last chapter. Say where the
+reader's attention went and where the story brought it back. Give the
+writer the passage to keep and the change the reader needs.
 
 **Inputs:** the built feed page by page with its "More", the cut-outs and
 captions, the research notes and versions for facts and weights, the host's
 earlier remarks on this family's feeds, the resolved rules.
 
-**Output:** findings per page on disk, a hardship map, marks for the pages
-read, and a short list of what repeats.
+**Output:** findings on the whole and on individual pages, the chapter order
+marked light or dark, and acceptance for the bytes actually read.
 
 ## Engine commands
 
-Commands marked *planned* are not in the engine yet. Until they are, do the
-same by hand from the files named in the brief, or with the host's tool for
-it, and say which in your report.
-
-| Command | Gives | State |
-|---|---|---|
-| `familiar rules for` | the resolved rules and settings of this feed, for the role `reviewer` with `--feed <id>` | present |
-| `familiar feed check` | mechanical findings with their mode; exit status says whether trust blocks | present |
-| `familiar feed pages` | the feed as pages: text, "More", children's layer, cut-outs with captions and readings, the title plate, and which people die on which page | present |
-| `familiar research vocabulary` | canonical readers, weights, classes and doubt marks from the validator schema | present |
-| `familiar feed accept` | the stage marked passed for current chapters; --pages CHAPTER_ID selects reading pages; a later change makes a chapter stale again | present |
+| Command | Gives |
+|---|---|
+| `familiar rules for reviewer --feed <id>` | this feed's rules and settings |
+| `familiar feed check` | data findings and the trust verdict |
+| `familiar feed pages` | both layers, "More", cuts, readings and hardships |
+| `familiar research vocabulary` | readers, weights, classes and doubt marks |
+| `familiar feed review` | exact delivery bytes and review ticket |
+| `familiar feed accept` | review mark, limited by `--pages CHAPTER_ID` if supplied |
 
 ## Readers
 
@@ -63,7 +59,7 @@ reader means the first below.
   to retell is a `breaks-story` finding: the page shrinks to a line or merges,
   however well documented and sad it is (CRAFT-INTEREST).
 - **Teenager on a phone.** Reads alone, fast, on a narrow screen. Asks: does
-  this page hold on its own, who is the hero, what do they want, what turns,
+  this page hold on its own, whose life is this, what changed,
   why open the next page? Does a paragraph run past the screen, does a title or
   a sentence give the ending away?
 - **Picky editor.** Reads with the host's earlier remarks open as samples.
@@ -78,30 +74,33 @@ reader means the first below.
 ## Order
 
 1. **Checks first.** Run `familiar feed check <feed>`. Mechanical findings go
-   back to the author before anyone reads (PROC-CHECKS-FIRST); read the rest.
-2. **Pages.** Export the feed with `familiar feed pages <feed>`. From it write
-   the hardship map: which page carries which death, war or epidemic. A run
-   longer than `story.max_hardship_run` is a finding on the later page.
-3. **Read each page whole**, with its "More", its cut-outs and its children's
-   layer, once per reader of the pass. Read the last paragraph of a page
-   together with the first of the next.
-4. **Write each finding to disk the moment it is made** (form below), with a
-   ready sentence the author can paste.
+   back to the author for action (PROC-CHECKS-FIRST). Read the counts in `feed rhythm` as advice.
+2. **Read the whole.** Use `feed storyboard` for a rough feed, or prepare
+   the delivery with `feed review`. Read both layers of the whole before
+   seeing the plan. Follow the [reader's pass](../../../docs/feed-studio.md#the-readers-pass).
+   Use [story text](../story-text/SKILL.md) when locating a passage that
+   needs work. Name both chapters if two dark ones adjoin.
+3. **Read each page whole** with its "More", its cuts and its children's
+   layer. Check the next opening against this ending. Check each echo
+   and the evidence for the link a juxtaposition suggests.
+4. **Write each finding where it occurs** (form below), with the passage
+   to keep and what the rewrite must achieve. For a whole-feed issue,
+   add a note to the report.
 5. **Then the intentions.** Only after a page was read as a reader, open its
    scenario row and the research notes, to tell a wrong fact from a choice and
    to check a weight.
 6. **Weigh and route** each finding (below). Collect what repeats across
    pages.
-7. **Mark.** `familiar feed accept <feed> --stage reading` only when every page
-   was read whole with "More"; otherwise list the pages read in the report and
-   leave the stage open. A mark says "read", not "no findings".
+7. **Mark.** After reviewing the exact delivery, use the reviewer role's
+   `feed accept` command with its ticket. For a partial read, list the inspected
+   chapters and leave the whole reading open.
 
-A story page is stored as one element of `chapters.json`; this is the storage adapter, not a demand to write a longer feed.
+A story page is one element of `chapters.json`.
 
 `feed pages` returns gate-validated content with `output.state=clean` and input
 fingerprints. To diagnose a blocked page use `feed pages <feed> --preview`:
 it returns `output.state=preview` and the current trust verdict; it cannot be
-used as a checked export. Refresh `feed status` before consuming a saved build;
+used as a checked export. Use `feed read` to verify a saved build before consuming it;
 a changed permission or restriction makes the catalogue stale and removes it.
 
 ## A finding
@@ -114,11 +113,11 @@ Example from the fictional family:
 ```json
 {
   "page": "rosa-1925",
-  "where": "paragraph 3, sentence 2",
+  "where": "second paragraph, on the parish",
   "reader": "parent-and-child",
   "weight": "stumble",
-  "finding": "'Ponta d...' read aloud is a sound, not a word; the child loses the thread at the tear.",
-  "fix": "For Rosa the clerk began 'Ponta d', and there the paper is folded and torn.",
+  "finding": "The word sponsor may stop an eight-year-old.",
+  "fix": "Explain that a sponsor helps welcome the child into the church.",
   "class": "craft"
 }
 ```

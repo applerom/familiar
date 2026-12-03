@@ -14,7 +14,16 @@
     "fields": {
       "Year": "1901"
     },
-    "reading": "Bea Example and Ben Example married in 1901."
+    "reading": "Bea Example and Ben Example married in 1901.",
+    "sheet_readings": [
+      {
+        "person": "bea-telling-bea-person",
+        "locator": "Book one, entry two",
+        "columns": {"Name": "Bea Example", "Spouse": "Ben Example", "Year": "1901", "Witness": ""},
+        "neighbours": [{"locator": "Book one, entry three", "reading": "No. 3. Sam Example and Alex Example."}]
+      }
+    ],
+    "observations": [{"person": "bea-telling-bea-person", "facts": {"name": "Bea Example", "spouse": "Ben Example", "marriage_date": "1901"}}]
   },
   "subjects": [
     "bea-telling-bea-person",

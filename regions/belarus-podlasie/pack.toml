@@ -16,26 +16,22 @@ schema_version = 1
 id = "belarus-podlasie"
 kind = "region"
 title = "Belarus and the Podlaskie borderland"
-version = "0.3.0"
-updated = 2026-11-16
+version = "0.7.0"
+updated = 2026-12-01
 countries = ["BY", "PL", "LT"]
 territory = "Today's Belarus and the Podlaskie borderland of Poland: the old north-west governorates of the Russian Empire, the eastern provinces of interwar Poland, and Minsk as a Soviet city; with the Lithuanian archives that hold their older records."
 years = [1600, 2026]
 record_languages = ["la", "pl", "ru", "be"]
-files = { sources = "sources.toml", custody = "custody.toml", chronology = "chronology.toml", answers = "answers.md", variants = "variants.toml", name_key = "name_key.toml", evidence = "evidence.toml", recipes = "recipes/index.toml" }
+files = { life_dossiers = "life-dossiers.toml", sources = "sources.toml", custody = "custody.toml", chronology = "chronology.toml", answers = "answers.md", variants = "variants.toml", name_key = "name_key.toml", evidence = "evidence.toml", recipes = "recipes/index.toml", reference = "reference/index.toml" }
 answers = ["RP-61", "RP-63", "RP-67", "RP-1", "RP-2", "RP-3", "RP-4", "RP-5", "RP-65"]
-
-[[gap]]
-what = "Daily-life reference by place and decade for drawings and text."
-next = "First entries when a feed of a second family asks for them."
 
 [[gap]]
 what = "Sources that serve every region: other researchers' trees, general web search, world cemetery and emigration sites."
 next = "A pack of kind region with a world scope, or engine defaults; decided when a second region arrives."
 
 [[gap]]
-what = "Unanswered registered questions: RP-21, RP-22, RP-23, RP-31, RP-32, RP-33, RP-34, RP-35, RP-36, RP-37, RP-38, RP-60, RP-61, RP-62, RP-63, RP-64."
-next = "Supply calendar seasons and daily-life context when supported by sources."
+what = "Unanswered in answers.md: RP-21, RP-22, RP-23, RP-31, RP-32, RP-33, RP-34, RP-35, RP-36, RP-37, RP-38, RP-60, RP-62, RP-64. Everyday-life cards for RP-22 and RP-31 through RP-38 are indexed separately in Q8."
+next = "Use pack everyday for local everyday-life cards and add further context when supported by sources."
 
 [[gap]]
 what = "Interwar civil registration in the region: unverified. (The Polish civil records law of 2014 is verified in custody.toml.)"

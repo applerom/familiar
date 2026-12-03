@@ -57,10 +57,11 @@ def person_blocks(instance):
     return blocks
 
 
-def attach(instance, graph):
+def attach(instance, graph, *, inputs=None):
     """Add `coverage` to the reader people; a failure leaves the graph unchanged."""
+    from familiar.instance.writer import desk_checked
     try:
-        blocks = person_blocks(instance)
+        blocks = desk_checked(instance, 'person_coverage', lambda: person_blocks(instance), inputs=inputs)
     except Exception:  # noqa: BLE001 - the display is optional; a broken journal is reported by `instance check`
         return graph
     sources = graph.get('sources', {})

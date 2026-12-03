@@ -3,12 +3,33 @@ import copy
 
 from familiar.reader.experiences import chapter_game
 
-
-FRAME_KINDS = {'period-picture', 'drawing', 'map', 'family-photograph'}
-PLAY_CATALOGS = {'game': 'games', 'spots': 'spots', 'pano': 'panos'}
+from .assembly import resolve as resolve_assembly
 
 
-def placed_play(spec, chapter, play):
+FRAME_KINDS = {'period-picture', 'drawing', 'family-photograph'}
+PLAY_CATALOGS = {'game': 'games', 'spots': 'spots', 'pano': 'panos', 'assembly': 'assemblies'}
+
+
+def timeline(stops, get_picture, text):
+    if not isinstance(stops, list) or len(stops) < 2:
+        return None
+    result = []
+    for stop in stops:
+        if (not isinstance(stop, dict) or type(stop.get('year')) not in (str, int)
+                or not str(stop['year']).strip()):
+            return None
+        label = stop.get('label')
+        labels = list(label.values()) if isinstance(label, dict) else [label]
+        if not labels or any(not isinstance(value, str) or not value.strip() for value in labels):
+            return None
+        row = {'year': str(stop['year']).strip(), 'label': text(label)}
+        if isinstance(stop.get('picture'), str) and (picture := get_picture(stop['picture'])):
+            row['picture'] = picture
+        result.append(row)
+    return result
+
+
+def placed_play(spec, chapter, play, picture):
     if not isinstance(spec, dict):
         return None
     kind, key = spec.get('kind'), spec.get('key')
@@ -19,6 +40,10 @@ def placed_play(spec, chapter, play):
         return None
     if kind == 'game':
         return {'kind': kind, 'key': key, 'game': chapter_game(chapter, item)}
+    if kind == 'assembly':
+        if assembly := resolve_assembly(item, picture):
+            return {'kind': kind, 'key': key, 'assembly': assembly}
+        return None
     # Follow the chapter's attributed image, never a bare path from play.json.
     for original in [chapter.get('picture'), *chapter.get('figures', [])]:
         if not original:

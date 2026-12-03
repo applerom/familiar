@@ -50,7 +50,7 @@ from familiar.instance.gate import boundary
 
 
 @boundary('writer')
-def add(instance, feed_id, tree_id, symbol=None, source_name=None, year=None, chapter=None, role=None, highlight=False, dry_run=False):
+def add(instance, feed_id, tree_id, symbol=None, source_name=None, year=None, dry_run=False):
     """Returns the report lines; writes the feed files unless dry_run."""
     folder = instance.path('feeds') / feed_id
     if not folder.resolve().is_relative_to(instance.path('feeds')):
@@ -113,32 +113,10 @@ def add(instance, feed_id, tree_id, symbol=None, source_name=None, year=None, ch
         names[sym] = row
         report.append(f'names: {sym} = {full} / {name}')
 
-    chapters = None
-    if chapter:
-        if role not in ('parent', 'child'):
-            raise SystemExit('--chapter needs --as parent|child')
-        chapters = load(folder / 'chapters.json', [])
-        c = next((x for x in chapters if x.get('id') == chapter), None)
-        if c is None:
-            raise SystemExit(f'chapter {chapter}: not in chapters.json')
-        t = c.setdefault('tree', {'parents': [], 'children': []})
-        side = t.setdefault('parents' if role == 'parent' else 'children', [])
-        if any(n.get('id') == sym for n in side):
-            report.append(f'tree: {sym} is already in {chapter}')
-        else:
-            node = {'id': sym, 'name': tokens[0]}
-            if year:
-                node['year'] = year
-            side.append(node)
-            report.append(f'tree: {chapter} {role}s += {node}')
-        if highlight and sym not in t.setdefault('highlight', []):
-            t['highlight'].append(sym)
-            report.append(f'tree: {chapter} highlight += {sym}')
+    # The small tree of a page is said in its strip: `parent:` or `child: id=<symbol> | name=... | year=...`.
+    report.append(f'strip: parent: or child: id={sym} | name={tokens[0]}' + (f' | year={year}' if year else ''))
     if not dry_run:
         from familiar.instance.writer import mutate
-        changes = {folder / 'feed.json': meta, folder / 'names.json': names}
-        if chapters is not None:
-            changes[folder / 'chapters.json'] = chapters
-        mutate(instance, changes)
+        mutate(instance, {folder / 'feed.json': meta, folder / 'names.json': names})
     return report
 

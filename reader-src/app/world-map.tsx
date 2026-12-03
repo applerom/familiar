@@ -7,8 +7,8 @@ import './world-map.css';
 
 type Text=Record<Language,string>;
 type Person={id:string;name:string;kin:Text;person_id?:string};
-type Place={story?:{title:Text;paragraphs:Record<Language,string[]>;evidence:Text};id:string;place:Text;lat:number;lon:number;people:string[];years:string;interest:Text;evidence:Text;group:string;km_from_home:number;uncertain:boolean;regional?:boolean;chapter?:{feed:string;id:string}};
-type Home={id:string;place:Text;lat:number;lon:number;group:string};
+type Place={story?:{title:Text;paragraphs:Record<Language,string[]>;evidence:Text};id:string;place:Text|string;lat:number;lon:number;people:string[];years:string;interest:Text;evidence:Text;group:string;km_from_home:number;uncertain:boolean;regional?:boolean;chapter?:{feed:string;id:string}};
+type Home={id:string;place:Text|string;lat:number;lon:number;group:string};
 type Route={id:string;person:string;years:string;stops:string[];group:string;uncertain:boolean};
 export type WorldAtlas={homes:Home[];people:Record<string,Person>;places:Place[];paths:Route[];unlocated:Person[]};
 export const worldText={
@@ -27,12 +27,15 @@ function segment(a:number[],b:number[]){
  if(Math.abs(endX-x)>540){const shift=endX>x?-1080:1080;endX+=shift;const edge=endX<0?0:1080;const edgeY=y+(endY-y)*(edge-x)/(endX-x);return `M${x},${y}L${edge},${edgeY}M${edge===0?1080:0},${edgeY}L${b[0]},${endY}`}
  return `M${x},${y}Q${(x+endX)/2},${Math.min(y,endY)-Math.min(Math.abs(endX-x)*.15,58)} ${endX},${endY}`;
 }
-export default function WorldMap({atlas,language,go,openFeed,feeds}:{atlas?:WorldAtlas;language:Language;go:(id:string,details?:boolean)=>void;openFeed:(id:string,step:number)=>void;feeds:{id:string;chapters:{id:string}[]}[]}){
+export default function WorldMap({atlas,language,go,openFeed,feeds,paperPlaces,papersLabel}:{atlas?:WorldAtlas;language:Language;go:(id:string,details?:boolean)=>void;openFeed:(id:string,step:number)=>void;feeds:{id:string;chapters:{id:string}[]}[];paperPlaces:Set<string>;papersLabel:string}){
  const t=worldText[language];const [extent,setExtent]=useState(WORLD);const [selected,setSelected]=useState('');const [route,setRoute]=useState('');const [namesakes,setNamesakes]=useState(false);const drag=useRef<{x:number;y:number;extent:Extent;moved:boolean}|null>(null);const mapBox=useRef<HTMLDivElement>(null);const svg=useRef<SVGSVGElement>(null);const [size,setSize]=useState({width:1000,height:460});
  useEffect(()=>{const el=svg.current;if(!el)return;const update=()=>{const {width,height}=el.getBoundingClientRect();setSize({width,height})};const observer=new ResizeObserver(update);observer.observe(el);update();return()=>observer.disconnect()},[atlas]);
  const places=useMemo(()=>[...(atlas?.places||[])].sort((a,b)=>b.km_from_home-a.km_from_home),[atlas]);
  if(!atlas)return null;
- const tr=(value:Text)=>translated(value,language);
+ const tr=(value:Text|string)=>translated(value,language);
+ const paperLink=(name:Text|string)=>{const names=typeof name==='string'?[name]:Object.values(name||{});
+  const place=names.find(value=>paperPlaces.has(value));
+  return place?<a href={'#view=papers&place='+encodeURIComponent(place)}>{papersLabel} →</a>:null};
  const shown=places.filter(p=>(namesakes||p.group!=='namesake')&&(!route||atlas.paths.find(r=>r.id===route)?.stops.includes(p.id)));
  const paths=atlas.paths.filter(r=>(namesakes||r.group!=='namesake')&&(!route||route===r.id));
  const homePoints=atlas.homes.filter(h=>(namesakes||h.group!=='namesake')&&(!route||paths.some(r=>r.stops.includes(h.id))));
@@ -53,6 +56,7 @@ export default function WorldMap({atlas,language,go,openFeed,feeds}:{atlas?:Worl
   <ul className="atlas-people">{p.people.map(id=>{const person=atlas.people[id];return person?<li key={id}>{personLink(person)}<span>{tr(person.kin)}</span></li>:null})}</ul>
   <p className="atlas-interest">{tr(p.interest)}</p>
   <div className="atlas-place-foot"><span>{p.years}</span>{p.regional&&<span>{t.regional}</span>}{p.group==='namesake'&&<span className="atlas-namesake-tag">{t.namesake}</span>}</div>
+  {paperLink(p.place)}
   {p.story&&<details className="atlas-story"><summary>{t.story} · {tr(p.story.title)}</summary>{p.story.paragraphs[language].map((text,i)=><p key={i}>{text}</p>)}</details>}
   <details className="atlas-evidence"><summary>{t.details}</summary><p>{tr(p.evidence)}</p>{p.story&&<p className="atlas-story-basis">{tr(p.story.evidence)}</p>}{p.uncertain&&<p>{t.version}</p>}{chapter(p)&&<a href={'#feed='+chapter(p)!.id+'&step='+(chapter(p)!.step+1)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openFeed(chapter(p)!.id,chapter(p)!.step)}}}>{t.chapter} →</a>}{!p.people.some(id=>atlas.people[id]?.person_id)&&!chapter(p)&&<p>{t.noCard}</p>}</details>
  </article>;
@@ -83,7 +87,7 @@ export default function WorldMap({atlas,language,go,openFeed,feeds}:{atlas?:Worl
    <p className="atlas-map-hint">{t.pan}</p>
    {chosen&&<div className="atlas-selected" aria-live="polite"><button className="atlas-clear" onClick={()=>setSelected('')}>{t.clear} ×</button>{card(chosen,true)}</div>}
   </section>
-  <details className="atlas-homes"><summary>{t.home}</summary><p>{atlas.homes.filter(h=>h.group!=='namesake').map(h=>tr(h.place)).join(' · ')}</p></details>
+  <details className="atlas-homes"><summary>{t.home}</summary><p>{atlas.homes.filter(h=>h.group!=='namesake').map((h,i)=><span key={h.id}>{i>0?' · ':''}{tr(h.place)} {paperLink(h.place)}</span>)}</p></details>
   <section className="atlas-destinations" aria-labelledby="atlas-family-heading"><div className="atlas-section-head"><h2 id="atlas-family-heading">{t.family}</h2><p>{t.order}. <span className="atlas-relation-note">{t.relation}</span></p></div><div className="atlas-list">{places.filter(p=>p.group!=='namesake').map(p=>card(p))}</div></section>
   {strangers.length>0&&<section className="atlas-namesakes" aria-labelledby="atlas-namesakes-heading"><div className="atlas-section-head"><h2 id="atlas-namesakes-heading">{t.namesakes}</h2><p>{t.namesakeNote}</p></div><div className="atlas-list">{strangers.map(p=>card(p))}</div></section>}
   {atlas.unlocated.length>0&&<aside className="atlas-privacy"><h2>{t.privacy}</h2><p>{t.privacyHint}</p><ul>{atlas.unlocated.map(p=><li key={p.id}><strong>{p.name}</strong> — {tr(p.kin)}</li>)}</ul></aside>}

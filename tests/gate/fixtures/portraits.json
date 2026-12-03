@@ -1,0 +1,14 @@
+{
+  "registration": {"kind": "family-photograph", "origin": {"description": "Test photo"}},
+  "treatment": {
+    "kind": "family-photograph", "asset": "/original.png", "caption": "Original photograph",
+    "holder": "Fictional family", "subjects": ["p-daniel"],
+    "ours": {"kind": "photo-treatment", "asset": "/treated.png", "caption": "Same frame", "disclosure": "Colour added"}
+  },
+  "placed": {
+    "people": {"p-amaro": {"id": "p-amaro"}},
+    "feeds": [{"id": "story", "chapters": [{"id": "face", "figures": [{"asset": "/original.png", "caption": "Placement caption"}]}]}]
+  },
+  "period_source": {"kind": "index-entry", "title": "Fictional harbour", "date": "1915",
+    "source": {"holder": "Invented archive", "locator": "Print 12"}}
+}

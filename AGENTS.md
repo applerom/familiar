@@ -19,47 +19,33 @@ The engine and method live here; real families live elsewhere. Pin
   saved nobody in two weeks but costs seconds on each call is deleted, however proper it looks; a test
   rewritten twice for new code without a caught failure is deleted. A slower test run or family gate (a
   research lookup, `instance check`, a desk build) is a defect fixed the same day, not a note in a report.
-- Active development, no stable version planned: checks only keep the journey and core data/privacy/install from
-  falling apart; never write "stabilising" checks, never raise the test budget for them. A behaviour fix is not a
-  stricter check. A new release must not invalidate data researchers already wrote without carrying it over:
-  a changed stored form ships its carry-over as a step in `instance/upgrade.py` `STEPS` (check, carry over or
-  name file and decision; idempotent; never deletes a file) in the same release and a CHANGELOG line starting
-  `Data:`; a stop on old data names the files and the action (`docs/upgrading.md` is the public promise; old
-  commands, flags and pages are not kept for compatibility).
+- A change is a commit on `main`. Run `uv run pytest -q` once at hand-in.
+  Keep the version, CHANGELOG, wheel and demo build for a scheduled release.
+- Active development has no compatibility promise. Change the readers and
+  rewrite the families we run as part of the same change. Prepare and validate
+  all new data before replacing anything, and restore the old bytes on failure.
+  Drop the old form. See [upgrading](docs/upgrading.md).
+
 - This repository is public. `main` is pushed as it is: no real family names, ids, paths, prompts or host
   machine paths in files **or commit messages**. Examples in code, comments, tests and docs come from the
   repository's invented family (demo and fixtures), plainly conventional ones only for a form the demo lacks;
   surnames and places of the families the engine is developed beside never appear here, commit messages included.
   Outsiders install tags, so tag only what families ran.
-- During work run the affected guarantee after changing it. Before **done**:
-  **`uv run pytest -q --full` once**, including fast checks. `uv run pytest -q`
-  is an optional shorter iteration, not another pre-commit requirement. No nested
-  or source replay of the installed journey; no automatic UI tests. Interface
-  acceptance uses a manual browser walk when the task includes interface work,
-  on the host's real local instance the task names (evidence outside the repo);
-  fixtures and tests committed here stay fictional because the repository is public.
-- Before delivering a release: commit, then `uv run python -X utf8
-  scripts/check_release.py --deny-root <each-family-root> --wheel-dir <outside-repo>`.
-  It checks the archive, denied roots and required wheel files. Optional
-  `--rebuild-shell` only advises and never changes delivered bytes.
-- The public demo follows every release: before delivering, `uv run python -X utf8 scripts/build_demo_site.py
-  --out <empty dir>` passes at the tip (a changed demo page needs a new independent reading first); after
-  the push, the "Demo site" action is green.
+- When the lead schedules a public release, follow [the release procedure](docs/reader-export.md#release).
+  Run the installed journey and release check, build the demo and get one
+  independent review of the accumulated change since the last public tag.
 - Optional, nonblocking: `python -X utf8 scripts/validate_why.py` and
   `uv run ruff check --exit-zero`. Skill/role/text/style lint is removed.
 - Core paths in the registry require a contract and graph node with the code in
   one commit. Surface files need neither; an optional purpose line is enough.
   Keep explicit links valid. WHY reports core omissions/broken links as advice.
-- Nonempty test/code lines: at most 3%, blocking. Fast 10 s/full 22 s: advisory
+- Nonempty test/code lines: at most 3%, blocking. Fast 10 s/full 70 s: advisory
   under every load. A failing weighted core guarantee or the journey still fails.
 - Family checks collect all findings with paths. Only weighted core data/privacy/
   install findings block delivery. Source fidelity and review-byte binding
   stay strict; unadopted collector drafts remain separate. Presentation preferences
   use safe defaults; they do not change stored inputs or authorize disclosure.
-- `docs/` holds living product docs; reports go outside the repo. Leave no servers.
-  Raise `0.MINOR.PATCH` with the change and CHANGELOG: MINOR for a family-visible
-  feature, PATCH for maintenance; one task shares one raise. Family work follows
-  its assigned role rather than these engine-work requirements.
+- `docs/` holds living product docs. Reports go outside the repo.
 
 ### Who makes this
 

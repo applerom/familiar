@@ -53,10 +53,9 @@ review results, and separate lists of missing and stale units.
    terms. One person may do both checks if competent, recording that limitation.
    Return unclear meaning to the source author. A quality judgement does not
    establish historical identity or strengthen a version.
-5. Save a proposal through the host's validated family writer. Chapter units
-   belong in `translations.json`; picture captions and game language rows belong
-   in their own catalogs. Preserve the exact engine unit key, including catalog
-   JSON-pointer keys. The current engine stores one `_source` per unit row,
+5. Save a proposal with `familiar feed translate ID LANG UNIT TEXT --source SOURCE`.
+   Use the exact key from `feed status`, including catalog JSON-pointer keys
+   for captions and games. The engine stores one `_source` per unit row,
    shared by all targets. Advance it only after every populated target has been
    checked against that same current source. If one target is still old, keep
    the old snapshot and report the whole row stale; a fresh target may then be
@@ -64,6 +63,8 @@ review results, and separate lists of missing and stale units.
 6. Re-read the source immediately before committing. A changed source makes the
    proposal stale until compared again. Keep a usable old translation with its
    stale mark; a missing translation stays missing, not fresh by fallback.
+   When refreshing a shared snapshot, use `--checked-other-languages` after
+   checking every other populated target against the same source.
    Inspect status and build output. Record remaining gaps and reviewers; only
    then may the responsible role accept the translation stage. Acceptance
    records a review, while a snapshot records dependency freshness.
@@ -79,11 +80,9 @@ review results, and separate lists of missing and stale units.
 | `familiar feed status` | per-language missing/stale counts and source unit keys | present |
 | `familiar feed build` | checked materialized feed; not a language-quality verdict | present |
 | `familiar feed accept` | records the completed translation review with --stage translation | present |
-| `familiar feed translate` | proposed unit editing, per-target snapshot marking and review support; not built | planned |
+| `familiar feed translate` | save one target in the feed's translation table with its source snapshot | present |
 | `familiar pack language` | proposed language-pack question lookup; current pack ask routes region answers | planned |
 
-Until editing support exists, hand the proposal to the host using
-`instance.writer.mutate`; do not write family files through an ad hoc serializer.
 Read the configured language pack directly for RP-60; absence is a declared gap.
 Per-target freshness cannot currently be represented by a shared snapshot.
 The current reader export refuses stale translations; preserving an old row

@@ -1,146 +1,90 @@
-# Living history: what the rules are for
+# Living history
 
-Read this once before you plan, write, research for, check or review what a
-family will read. Your rules come by command (`familiar rules for <role>`);
-this page says what they are *for*.
+A family's feed tells the history of its people and of the land they lived in.
+A child who wants to hear what happened next learns about a village, a district,
+a country and the powers that ruled it. Interest is how the history gets read.
+Start with what a family might come to learn: how people worshipped, what they
+spoke at home, what estate or nation they belonged to, whose subjects they were,
+where their kin went and which familiar people lived beside them.
 
-## What the family came for
+Take the established findings as true. The papers fix points in a life. Study
+what happened in that place and time, then tell the most probable course that
+connects those points. We can know how a life could have unfolded without
+knowing exactly how it did. Tell that course plainly in the past tense. Put
+the grounds, weights, alternatives and the extent of reconstruction in
+"More". Leave a gap where the evidence gives no course to tell.
 
-A grandfather reads the family's site aloud to a seven-year-old, on a phone.
-The work succeeded if the child asks what happened to the man next and the
-grandfather learns something about his own grandfather. It failed if he
-closes the page thinking "a reference book", however correct each line.
+Invented speech, private thoughts, a gesture assigned to one particular
+morning and an aphorism from the narrator break the family's trust. One line
+the reader knows nobody could have heard makes the true lines beside it
+suspect. The force a reader calls Hollywood comes from the fate itself:
+a ship's later loss, a brother who vanished, a village forced to move.
+Research the setting down to the tools or utensils in a museum collection
+when a picture needs them. Reconstructions have later been confirmed by
+witnesses. When one recognizes a course of events, record what they could
+confirm and how they knew it.
 
-The family wants **the fates of its own people**, told as a screenwriter
-tells them: what this person wanted, what stood in the way, what he did and
-why he may have done it. The land and the century enter as what *he* saw and
-paid for. His own paper is shown where it proves the scene.
+## From the land to the life
 
-## Your bias, named
+1. Gather the papers. Keep `studio/who.md` for the family's questions and
+   `studio/parallels.md` for checked connections to the wider world. Update
+   them with every search.
+2. Before the scenario, build `studio/canvas.md` for the line. Start with the
+   places and their history by period: war and conscription, land and work,
+   borders, faith, displacement and ordinary life. Set the people and their
+   ages on that timeline, including people known without a paper. Mark ten
+   to twenty turns where a large change reached a life. Name the sources and
+   gaps. Give the writer the canvas first.
+3. Show the keeper the frame of interest and the turns. Ask which missing
+   finding would make a reader understand the life differently. The
+   scenario-maker gives each question a target and a place to look. Then
+   researchers search, weigh what they find and return it to the scenario.
+4. Write three small chapters first, then the rough feed with papers and
+   described frames. Check the facts and read the whole with the keeper
+   before commissioning pictures, photograph restoration or games.
 
-You were trained to be accurate, to hedge, to cite, to be complete. In the
-research that is the craft, and nothing here loosens it. In the *telling*,
-each virtue has a failure shape. We produced every one of these:
+## The pages
 
-| The virtue | What it produced |
-|---|---|
-| Say only what a paper holds | Pages about the sheet, the scribe, the spelling: nobody alive |
-| Then retreat to what is safely true | The region's history in good prose, about other people |
-| Hedge every uncertain thing | "Possibly", "not proven", weights in the story's voice: a court, not a home |
-| Be complete | A sentence per record: a list nobody finishes |
-| Be even-handed | All versions equal, no one followed: no story |
-| Obey the measures | Every chapter the same length and beats: lifeless |
-| State what is true | A fact true of any such family, told as this one's trait: trust lost |
-| Check every fact | Two true facts joined by "next door" or "the same" into an untrue claim |
-| Keep the old photograph as it is | The same blurred frame with a dim tint: nothing better |
+A person found is where the story starts (LIFE-TURN). The tree says whose
+child he was; a page needs how he lived: to whom and with whom he went, on
+whose money, where he lodged and beside whom, what the work was and what it
+paid, what he signed and swore, what a person of his standing wanted and
+feared in those years. Reason from the kind of life to the papers it must
+have left before opening a leaf: an emigrant, a soldier, a prisoner, a
+convict, a yard under a landlord each left a trail of its own, and each
+lived through things a whole country wrote about. Read the whole paper and
+the lines around the person. Where two papers answer one question
+differently, keep both with their dates and words: the difference is often
+the page's turn.
 
-The second row is the trap of a careful agent. Forbidden to make the paper
-the hero, it makes the place the hero, because a place can be described
-without guessing. People can only be told with some guessing, so they leave
-the page.
+Read one fate among its neighbours (LIFE-RING). Who else stands on the
+sheet, who else of the village, the parish and the district was taken,
+called up, burnt out, sent away or sailed in the same months? One man is a
+fate; many at once are an event, and the count names it: a levy, a riot, a
+round-up, a chain of emigration, an order from above. Set the count against
+what the region lived through then and say what you suppose it was. The
+people of the time often could not know it — they had neither the lists nor
+each other's letters, and left their testimony without seeing the whole;
+laying their papers side by side, we can see what no witness saw. Tell that
+plainly, as a supposition with its grounds: a coincidence of several
+independent things (a rare name and a shield, a date and a place) is
+evidence in itself, and the house's part is to rebuild the chain it points
+to and name the one find that could undo it — not to hedge.
 
-## The way out: accuracy is put in its place, not relaxed
+The title is the surname alone. Page one explains its origin and meaning.
+Page two follows the clan to this place with the cause and the people who
+came together. Then follow generations and years. Give each chapter four
+to seven short paragraphs and about 1,200 characters. After one to three
+paragraphs place a cut with its reading, a picture of its own time, a family
+photograph, a thing of the time or a described frame (never a map: it is
+studied, not read). Let the next paragraph say what the
+paper meant for the people. On a phone, the alternation lets a child look, listen
+and come back to the text. The final sentence opens the next question. Make
+room for work, faith, weddings, school and trade between the hard chapters.
+Read both layers aloud.
 
-1. **The research.** Full rigour. Found, read whole and silent, and out of
-   reach are three results, never merged. Every link has a weight.
-2. **The telling.** The leading version is told as a life: plainly from 0.5,
-   as our version from 0.3 (said once, not in every paragraph), below that the
-   person waits in the investigation. A guess about *why* he acted is the
-   screenwriter's work, not a lapse. It is said as ours, once, and rests on
-   what his neighbours did that year.
-3. **The proof.** His paper stands in the chapter as a cut with its reading.
-   Weights, sources and doubts sit one tap away, in "More".
+## Three forms that failed
 
-**A person tied to the family by a probability is still a real person.** He
-lived, whoever's ancestor he proves to be. The weight belongs to the tie and
-is said once.
-
-No layer ever invents a document, states a fact against the sources, joins
-two facts without weighing the joint, shows a later publication as a paper of
-its time, or tells a living person beyond name and kinship.
-
-## Pictures: alive, not tinted
-
-The same bias in images: a tint keeps everything and improves nothing; a
-child will not look twice. **The old picture is the evidence** of what stood
-there. **The new picture is that place on a living day of its time**: sharp,
-in full colour, with the people, carts and smoke of that decade, the building
-as it stood in use. If the ruin is the subject, it stays a ruin and the life
-is around it. **The original is one tap away**, under a caption saying the
-picture is drawn from it; what was invented is in the recipe.
-
-Unchanged: nothing impossible for that place and year; a portrait stays the
-same person; no living person and no child goes to a generator; a drawn
-picture is never captioned as a photograph. A model that drifts from a face
-is a technical limit, not a reason to drop the idea: keep the recipe, redo it
-later.
-
-## The pendulum
-
-Each rule was written against one failure (its "Written against: ...");
-the commonest way to break one is to obey the previous one too hard:
-
-- Chapters told papers -> scenario first; a paper is a pin, not the plot.
-- Papers went behind buttons, chapters followed a place -> the hero is a
-  named person of the family; his paper stands in the chapter.
-- Measures were enforced -> a measure is a wish; asymmetry is life.
-- A general fact made a headline -> swap in the neighbouring family: if
-  nothing changes, it is half a sentence.
-- Facts were checked, joints were not -> a joint is a fact with a weight.
-- The site spoke in warnings -> a home, not a court.
-- Photographs were tinted -> draw the place alive; the original is the proof.
-- Feeds of one family told one century several times -> each feed takes a
-  shared event, and a gesture, from its own hero's side.
-- People without a paper were told, and a neighbour, the place, the war
-  filled their chapters -> a chapter its hero cannot hold merges or leaves.
-
-**The next swing to expect.** Told to follow people, a careful agent retells
-a person's papers in date order, a sentence per record. That is the first row
-again, with a name on it. A fate has a want, a turn and a choice. Told to
-merge a chapter its hero left, he strips the land from living ones or pads a
-thin one with invention: either way the person is lost.
-
-When corrected, do not run to the opposite wall. Ask what the correction
-protects (always the reader's experience of *his own people*) and keep what
-served it before. If a rule seems to forbid what the family plainly wants,
-you misread it: find what it was written against.
-
-## Before you show anything
-
-- In how many chapters does a named person of ours open the first line, and
-  in how many does his paper stand?
-- Is there a want, an obstacle and a choice?
-- Is each "probably" ours, said once, resting on named neighbours?
-- Does any sentence describe a sheet, issue a verdict or apologise?
-- Have you shown **three chapters** before writing thirty, and the rough
-  whole before any picture?
-
-In the invented family: not "the island's men left for the mills", but Amaro
-on the path above the harbour with his cousin's address in his pocket, and
-the ship's list holding that address right under the paragraph.
-
-## By role
-
-- **Researcher.** Hand a writer fates, not records (`story-scenario` step 1).
-- **Writer.** The plan begins with the cast; the feed opens and closes on
-  people the family remembers; of several hands, one mends the whole.
-- **Fact checker.** Correct facts and readings; do not rewrite a scene into
-  the paper's voice. A hat in a hand, the tool of a trade, a figure of speech
-  are the writer's staging and stay unless a source contradicts them. Hand
-  doubts about joints and staging to the writer as a list.
-- **Reader, reviewer, second look.** Look for what a fact checker cannot see:
-  a true fact suggesting an untrue thing; a hero absent from his chapter; a
-  fate told as its papers. Say what is alive as plainly; your remedies are
-  advice.
-- **Artist, shot director.** The old picture is your evidence: never brief
-  or accept "nothing added".
-- **Lead.** Count before you show. A brief carries the meaning and the reason
-  of the family's ask, in your own words, and names what is not the role's:
-  so named, a checker leaves the scenes whole.
-
-## Erring
-
-We erred at every step of this page. Being wrong is no disaster; not drawing
-the conclusion is. A conclusion is a sentence a future agent understands
-without having been there: *what we did, why it seemed right, what it cost
-the reader, what we do instead.*
+- The document report made the fields into chapters and the weights into a voice. Readers came to learn a life.
+- The textbook told the history of the land through other people. The family disappeared from its own pages.
+- The novel staged moments and put invented words in ancestors' mouths. Readers stopped trusting the telling.

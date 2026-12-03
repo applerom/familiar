@@ -8,12 +8,9 @@ import tempfile
 from pathlib import Path
 
 
-def language_link(out, href, label, *, investigation_only=False):
+def language_link(out, href, label):
     """Keep language navigation outside the accepted reader's data and shell."""
     for path in out.rglob('*.html'):
-        if investigation_only and path.relative_to(out).as_posix() not in {
-                'desk/progress.html', 'desk/questions.html'}:
-            continue
         text = path.read_text(encoding='utf-8')
         link = ('<a class="demo-language" href="' + html.escape(href, quote=True)
                 + '" style="display:inline-flex;align-items:center;min-height:44px;'
@@ -27,12 +24,11 @@ def language_link(out, href, label, *, investigation_only=False):
         path.write_text(text, encoding='utf-8', newline='')
 
 
-def build_family(root, family, out, environment, *, public_reader=False):
+def build_family(root, family, out, environment, *, teaching_copy=False):
     command = [shutil.which('familiar') or 'familiar', '--root', str(family)]
-    # The public-reader demo needs its committed independent reading. The
-    # fictional writing demo uses the desk to show frames still in progress.
+    # The English authoring example is labelled even before independent reading.
     subprocess.run(command + ['desk', 'export-demo', '--output', str(out)]
-                   + (['--public-reader'] if public_reader else []), cwd=root,
+                   + (['--teaching-copy'] if teaching_copy else []), cwd=root,
                    check=True, timeout=600, env=environment)
 
 
@@ -52,10 +48,8 @@ def main():
             family = temporary / name
             shutil.copytree(source, family, ignore=shutil.ignore_patterns(
                 '.secrets', '.build', 'build-cache', 'snapshots', 'export', '__pycache__'))
-            build_family(root, family, destination, environment, public_reader=name == 'ru')
-    # The English demo's reciprocal link belongs in the investigation.
-    language_link(out, 'ru/', 'По-русски', investigation_only=True)
-    language_link(out / 'ru', '../', 'English')
+            build_family(root, family, destination, environment, teaching_copy=name == 'en')
+            language_link(destination, 'ru/' if name == 'en' else '../', 'По-русски' if name == 'en' else 'English')
 
 
 if __name__ == '__main__':

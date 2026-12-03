@@ -1,4 +1,5 @@
 {
+  "_about": "Omit birth if this decision adopts no date. The resulting card can use evidence from either participant.",
   "merges": [
     {
       "canonical": "bea-telling-bea-person",

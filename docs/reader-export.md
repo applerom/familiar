@@ -25,11 +25,18 @@ A full-screen feed always has a visible exit.
 open one) show every paper of the delivered graph once: a person's attached scans,
 the documents of the card, and scanned records for everybody they name. The page
 asks for nothing the graph does not carry. By person the nearest to the reader
-come first; by time they stand in decades; photographs are the third tab. An open
+come first, and by time they stand in decades. The family can also browse
+papers by their declared place (`&place=<name>`). Matching named stops on
+the family atlas link to the corresponding papers. Photographs have their own
+tab. An open
 paper lies over the page with its reading, taken from the document's own page in
 the reader's language. A step through the reader is a history entry that keeps its
 scroll position, so Back returns to the place. Cards and chapters open the same
-view.
+view. In the family reader, a matched cut opens the whole held sheet centred
+on its outlined lines, with the cut's reading below. Readers pinch, drag or use
+the viewer controls to see the rest of the sheet. The media catalogue binds the
+crop and sheet checksums to the rectangle, and the private display watches the
+matched sheet even if it is another page of the record.
 
 `reader-src/plain-words.json` lists words that never reach a family's page; the
 shell build fails on one in its strings or in a bundled pack's desk words.
@@ -60,15 +67,16 @@ decisions); without one the family's main name stands. Documentary spellings of
 the whole name sit in the card's "More" with their documents
 (`docs/language-checks.md`).
 
-Optional `paths.world_map` declares an atlas (people, homes, places, paths; schema 1). Feed `play.json` attaches spots and panoramas by image asset and games by feed/chapter ID. Panorama assets and game truth.record crops must be registered media. Public map prose is withheld for mixed protected places; hidden stops are removed from paths. The private host atlas retains all places; address fields and protected document rewards remain excluded.
+Optional `paths.world_map` declares an atlas (people, homes, places, paths; schema 1). Feed `play.json` attaches spots and panoramas by image asset and games by feed/chapter ID. Panorama assets and game truth.record crops must be registered media. Public map prose is withheld for mixed protected places. A route with a protected stop is withheld in full. The private host atlas retains all places. Structured address fields are excluded.
 
 Local host view: `familiar --root FAMILY reader export --host-private --output PRIVATE-DIR`,
 then `familiar --root FAMILY reader serve --host-private --output PRIVATE-DIR`.
 Serve also creates a missing private bundle. An explicit separate output is mandatory.
 The family display tells stories about living, unknown and deceased people alike,
-including dates, places, facts, captions, games and authored cards. No permissions are requested.
-Living documents (and documents without resolved subjects), structured address
-events/fields and their repeated literal values are excluded. Unclassified addresses
+including dates, places, facts, captions, games and authored cards. At home and on
+the signed-in desk, held papers and their readings are available for every life
+status. Structured address events, fields and their repeated literal values are
+excluded. Unclassified addresses
 in prose still require human review. State is `host-private`, never a clean release;
 ordinary publication refuses its seal. Local consumption checks current display
 input fingerprints and payload hashes. Every served HTML screen carries a language-pack
@@ -77,7 +85,7 @@ private notice. This is local delivery, not authorization to upload its files.
 The local family reader and signed-in desk use `privacy.family_years` (75 by default)
 for a person whose life status is uncertain. A recorded birth or dated participation can establish that age,
 including for an unknown merged card or a precautionary import. An explicit
-living declaration or refusal still protects the person. The public reader uses
+living declaration or refusal still determines the assessment. The public reader uses
 `privacy.living_years` (100 by default).
 
 Private display snapshots include only explicitly referenced corpus records and
@@ -102,10 +110,10 @@ independent reading. `reader preview --output NEW-DIR` saves exact review materi
 and its ticket. Neither route creates a generation or authorizes publication.
 
 Both reader modes derive document subjects from gallery owners, chapter people
-and facts citing sources, as well as explicit record participants. Subjects add
-across shared records, source IDs and scan assets before filtering: attaching a
-living person's document to a deceased person's card cannot release it. A scan,
-its reading and local source link share the same exclusion. Literal text excerpts
+and facts citing sources, as well as explicit record participants. Public delivery
+combines subjects across shared records, source IDs and scan assets. The same
+outside exclusion applies to the scan, its reading and its local source link.
+Literal text excerpts
 remain scoped to their declared fields and have no full-document link.
 
 Public output inherits a paper's exclusion in attributed prose and games. Use
@@ -215,13 +223,16 @@ Commit sources, lockfile, compiled assets and manifest together. Hatch includes
 `reader-shell/` as `familiar/_reader_shell` in the wheel. Runtime needs no Node.
 `host.feedback` is disabled when absent (legacy profiles may retain their API).
 
-When raising the release version, update all three install tags in
-[`first-family.md`](first-family.md#1-install-the-engine-and-choose-a-new-family)
-to the same version. Before releasing, commit the engine and run (replace the denied root with the
-local family checkout that must be unavailable):
+### Release
+
+When the lead schedules a release, take the subjects from `git log <last-tag>..HEAD --format=%s`
+and write one CHANGELOG section for the accumulated work. Bump the release version,
+update the install tags in [First family](first-family.md#1-install-the-engine-and-choose-a-new-family),
+and commit. Run the installed journey with `uv run pytest -q --full`, then check the release
+with each family root denied and the wheel output outside the checkout.
 
 ```powershell
-uv run python scripts/check_release.py --deny-root <family-checkout> --wheel-dir "$env:LOCALAPPDATA\Familiar\dist"
+uv run python -X utf8 scripts/check_release.py --deny-root <family-root> --wheel-dir <outside-checkout>
 ```
 
 This builds from `git archive HEAD` in a temporary directory and denies every
@@ -233,17 +244,22 @@ Node permissions and only prints reproducibility advice; it never changes the
 wheel's committed source. This is an accidental-dependency check, not a sandbox
 for hostile build code. Pass each local family root with its own `--deny-root`.
 
-The public demo site is built from `main` on every push and must follow the release.
-Check it at the tip before delivering (a few seconds):
+Build the demo in an empty directory at the release tip:
 
 ```powershell
-Remove-Item -Recurse -Force "$env:TEMP\familiar-demo-site" -ErrorAction SilentlyContinue
 uv run python -X utf8 scripts/build_demo_site.py --out "$env:TEMP\familiar-demo-site"
 ```
 
+`desk export-demo` uses the independently read public reader by default.
+`--teaching-copy` permits a fictional example before independent reading.
+Both modes use the same public privacy projection. The teaching copy says so
+on the page and in its reader manifest.
+
 `Unreviewed reader pages: ...` means a demo page changed since its last independent
 reading: in that demo family prepare it with `feed review FEED --kind reader --out NEW-DIR`,
-read the pages in a browser, and confirm the ticket with `feed accept` before the release.
+read the pages in a browser, and confirm the ticket with `feed accept`. One independent review covers the
+changes since the last public tag, including any changed demo pages. When approved, push
+`main` and the new release tag and check the tag-triggered Demo site action.
 
 ## Files
 

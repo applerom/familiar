@@ -33,15 +33,20 @@ def _is(event, tag, kind):
 
 
 def birth_date(person):
+    from .birth_evidence import BIRTH, BIRTH_ROLES, from_birth
+    from .life import recorded
+
     card = person.get('cardPresentation') or {}
-    if 'birth' in card:  # as the reader: a card decision wins over the event
+    if from_birth(card.get('birth')):
         return card['birth']
     return next((e['date'] for e in person.get('events', [])
-                 if _is(e, 'BIRT', 'birth') and _year(e.get('date'))), '')
+                 if (e.get('type') or e.get('tag')) in BIRTH and (e.get('role') or 'child') in BIRTH_ROLES
+                 and recorded(e) and from_birth(e.get('date'))), '')
 
 
 def _birth(person):
-    return _year(birth_date(person))
+    card = person.get('cardPresentation') or {}
+    return _year(card['birth'] if 'birth' in card else birth_date(person))
 
 
 def _death(person):
@@ -301,14 +306,27 @@ def check(instance, graph, fail):
              'keeps to the relatives. One of the two belongs to somebody else: correct the link, the year or the version')
 
 
-def apply(instance, graph, *, host_private=False):
-    """Attach `birthGuess` to reader people. In a public projection only to people already shown as deceased:
-    a protected person gets no guessed age, and their hidden dates are no longer in the graph to anchor others."""
+def apply(instance, graph, *, host_private=False, projected=False):
+    """Choose one birth date for the card and the tile, then mark the remaining estimates from kin."""
+    from .birth_evidence import choose, from_birth, readings
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
     ages = Registry(method_root() / 'rules', instance).resolve_setting('tree.first_child_age').value
     people = graph['people']
     eligible = None if host_private else {pid for pid, p in people.items() if p.get('living') is False}
+    own = readings(instance, graph, host_private=host_private, projected=projected, candidates=True)
+    for pid, person in people.items():
+        person.pop('birthGuess', None)
+        if eligible is not None and pid not in eligible:
+            continue
+        card = person.setdefault('cardPresentation', {})
+        if from_birth(card.get('birth')) and card.get('birthKind') != 'candidate':
+            continue  # the editor has adopted a date
+        if reading := choose(own.get(pid, ())):
+            kind = 'candidate' if reading.candidate else 'age' if reading.age else 'source'
+            card.update(birth=reading.date, birthKind=kind)
+        elif card.get('birth') or any((e.get('type') or e.get('tag')) in {'birth', 'BIRT'} for e in person.get('events', [])):
+            card.update(birth='', birthKind='withheld')
     limits, _ = bounds(graph)
     plain = guesses(graph, ages, eligible)
     agreed = guesses(graph, ages, eligible, limits={pid: row[0] for pid, row in limits.items()}) if limits else plain
@@ -316,5 +334,5 @@ def apply(instance, graph, *, host_private=False):
         if pid in limits and guess['exact'] < plain[pid]['exact']:
             latest, kind, year = limits[pid]
             guess['told'] = {'year': year, 'kind': kind, 'latest': latest, 'before': plain[pid]['year']}
-        people[pid]['birthGuess'] = guess
+        people[pid]['birthGuess'] = {'kind': 'kin', **guess}
     return graph

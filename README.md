@@ -89,9 +89,8 @@ Already have a family archive? [Move it into Familiar](docs/moving-in.md).
    engine does, what belongs to the host's environment (your web access,
    logins, subscriptions), where every setting and secret lives, who issues
    logins to relatives.
-4. **Upgrade deliberately:** [docs/upgrading.md](docs/upgrading.md) — install
-   tags, not `main`; the family pins its engine; `Data:` lines in the changelog
-   name every carry-over.
+4. **Install a tagged release:** [docs/upgrading.md](docs/upgrading.md)
+   explains reinstalling and the development policy for stored forms.
 
 Rules that hold in every role:
 
@@ -181,7 +180,7 @@ in its own name.
 ## Working on the engine
 
 Read [AGENTS.md](AGENTS.md), then [CONTRIBUTING.md](CONTRIBUTING.md).
-`uv run pytest -q` while working, `uv run pytest -q --full` once before done.
+`uv run pytest -q` once at hand-in. The installed journey runs at release time.
 Privacy and security reports: [SECURITY.md](SECURITY.md).
 
 ## License

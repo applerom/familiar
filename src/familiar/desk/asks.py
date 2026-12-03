@@ -3,6 +3,7 @@ import json
 import re
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from html import escape
 
 from familiar.instance import blanks
@@ -10,6 +11,7 @@ from familiar.instance.asks import (VISIBLE, WANTS, closed_line, context, curren
                                     validate, waiting)
 from familiar.instance.correspondence import aim_versions
 from familiar.instance.correspondence_view import rank
+from familiar.instance.gate import shared
 from familiar.instance.host_language import HostData
 from familiar.instance.memory_visibility import require_displayable
 from familiar.research.coverage import surname_keys
@@ -69,11 +71,10 @@ def birthday(person, today, w, name=''):
     return ''
 
 
-def matching_steps(row, subjects, graph, data):
+def matching_steps(row, subjects, graph, language, chapter_message):
     def pattern(value):
         return re.compile(r'(?<!\w)' + re.escape(value.casefold()) + r'(?!\w)') if value else None
 
-    language = data.instance.source_language
     about, aim = row['about'], row['aim']
     line_name = about.get('line') or aim.get('line')
     line = surname_keys(line_name, language)
@@ -93,9 +94,7 @@ def matching_steps(row, subjects, graph, data):
                 yield feed['id'], str(index)
                 break
             if line_pattern or place_pattern:
-                fragments = [chapter.get(k) for k in ('title', 'text', 'more')]
-                fragments.extend(p.get('name') for p in chapter.get('places', []))
-                message = '\n'.join(data.text(value).casefold() for value in fragments if value)
+                message = chapter_message(feed['id'], index)
                 related = related or any(p and p.search(message) for p in (line_pattern, place_pattern))
         else:
             if related:
@@ -124,7 +123,18 @@ def project(active, graph, delivery, w, *, today=None, feedback=(), language=Non
     if horizon_path.is_file():
         inputs[horizon_path] = horizon_path.read_bytes()
     closed = horizons(active, inputs.get(horizon_path))
-    data = HostData(active)
+    data = shared(active, 'desk-asks-host-data', lambda: HostData(active))
+    chapters_by_feed = {feed['id']: feed.get('chapters', []) for feed in graph.get('feeds', [])}
+
+    @cache
+    def chapter_message(feed_id, index):
+        def text():
+            chapter = chapters_by_feed[feed_id][index - 1]
+            fragments = [chapter.get(k) for k in ('title', 'text', 'more')]
+            fragments.extend(p.get('name') for p in chapter.get('places', []))
+            return '\n'.join(data.text(value).casefold() for value in fragments if value)
+        return shared(active, ('desk-asks-chapter', feed_id, index), text)
+
     # Another reader language: the same conversation with card translations and reader-language names.
     language, texts = language or active.source_language, texts or {}
     def tr(value):
@@ -215,11 +225,11 @@ def project(active, graph, delivery, w, *, today=None, feedback=(), language=Non
         subject_ids = subjects_for(row, aliases)
         for pid in sorted(subject_ids & graph.get('people', {}).keys()):
             cards[pid].append(entry | {'own_question': item['question']} if pid == holder else entry)
-        for feed, index in matching_steps(row, subject_ids, graph, data):
+        for feed, index in matching_steps(row, subject_ids, graph, active.source_language, chapter_message):
             steps[feed][index].append(entry)
     child_steps = defaultdict(set)
     for row in found_by_child:
-        for feed, index in matching_steps(row, subjects_for(row, aliases), graph, data):
+        for feed, index in matching_steps(row, subjects_for(row, aliases), graph, active.source_language, chapter_message):
             child_steps[feed].add(index)
     summaries = [{'id': item['id'], 'text': item['question'], 'holder': item['name'],
                   'lane': (row['aim'].get('version') or '')} for row, item in ranked if item['state'] in VISIBLE][:3]

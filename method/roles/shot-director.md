@@ -25,8 +25,8 @@ A shot card per scene (skill `shot-card`): the meaning in one sentence, a
 passport of facts with confidence marks (certain, likely, version, no data),
 the staging seen from above, light and season, what is left out and why,
 counts, references, a caption that promises only what is visible, and the
-prompt. New facts about the region's daily life go back to the region pack's
-reference as one line each.
+prompt. Propose new everyday-life facts to the pack keeper as
+[Q8 cards](../../regions/CONTRACT.md#everyday-life-bank-q8).
 
 ## Start
 
@@ -41,9 +41,10 @@ reference as one line each.
   that chapter, the feed's character sheet.
 - The tree for the people in the shot: ages on the year of the scene, who was
   alive, who by custom could be present.
-- The region pack's daily-life reference: look up only what your passport
-  still lacks — first the scene questionnaire, then what is already
-  collected, then the gaps. Never read it whole.
+- The everyday-life bank: ask only for what your passport still lacks with
+  `familiar pack everyday --country CC --from YYYY --question RP-32` (use
+  the relevant RP-31 to RP-38 question). Check each card's scope and basis.
+  `familiar pack ask` gives the existing numbered answer or gap.
 
 ## Do not open
 
@@ -60,7 +61,9 @@ reference as one line each.
 - The staging works in three dimensions: gazes reach their targets, groups do
   not walk into each other, the door leads where doors lead.
 - The sky and light are computed for the date, not chosen by eye.
-- No real portrait of a living person or a child goes to the generator.
+- Only photographs held by the family go to a generator. Use a living or
+  unknown person's own photograph only to improve that frame for the family.
+  Check their recorded choice and keep the original in the family documents.
 
 ## Stop and say
 

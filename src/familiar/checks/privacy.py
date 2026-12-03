@@ -4,7 +4,7 @@
 # INVARIANTS:
 # - subjects outside chapter.people cannot bypass privacy [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
 # - nested and cover images obey the same prohibitions [test: tests/gate/test_data_guarantees.py::test_f6_reconstruction_cannot_be_a_portrait]
-# - withheld living documents advise without granting their publication [review: engine lead]
+# - outside omissions advise without misclassifying the subjects of dated historical papers [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION
 # - MOD-CHECKS-ENGINE
@@ -13,7 +13,7 @@
 
 
 def _violations(chapter, refs, pics, documents, instance, people, pictures=None):
-    from familiar.instance.subjects import closure
+    from familiar.instance.subjects import closure, explicit_subjects, historical_subjects
 
     from .engine import generated, life_status, load
     privacy = load(instance.path('privacy'), {})
@@ -27,18 +27,21 @@ def _violations(chapter, refs, pics, documents, instance, people, pictures=None)
     pics = resolved.images
     for symbol in participants:
         person = people.get(symbol, {'id': symbol})
-        status = life_status(person, privacy)
-        if status != 'dead':
+        if life_status(person, privacy) != 'dead':
             for ref in refs:
                 doc = documents.get(ref.get('doc'), {})
                 if 'subjects' not in doc:
                     yield 'records.subjects-unknown', 'Document subjects undeclared; review required.'
                 elif person.get('id') in {people.get(x, {'id': x}).get('id') for x in doc['subjects']}:
-                    yield 'records.omitted', 'Living person document is withheld: ' + str(ref.get('doc'))
+                    record = resolved.records.get(doc.get('record') or ref.get('doc'))
+                    if not record or person['id'] not in historical_subjects(instance, [record], people):
+                        yield 'records.omitted', 'Outside view withholds a protected document: ' + str(ref.get('doc'))
             if any('subjects' not in p for p in pics):
                 yield 'picture.subjects-unknown', 'Picture subjects undeclared beside a living person; association is unverified.'
     by_id = {p.get('id'): p for p in people.values()}
     for n, pic in enumerate(pics):
+        if pic.get('kind') == 'photo-restoration':
+            continue  # Closure bound the original and checked the archive rights.
         for symbol in pic.get('subjects', []):
             person = people.get(symbol, by_id.get(symbol))
             if person is None:
@@ -51,14 +54,14 @@ def _violations(chapter, refs, pics, documents, instance, people, pictures=None)
             yield f'picture[{n}]', 'Generated image uses a living person or child as subject.'
     # Document subjects are independent of an author's chapter.people list.
     for rid, record in resolved.records.items():
-        from familiar.instance.subjects import explicit_subjects
         if record.get('privacy') in {'living', 'living-possible'}:
-            yield 'records.omitted', 'Living or possibly living corpus records are withheld.'
+            yield 'records.omitted', 'Outside view withholds corpus records marked living or possibly living.'
+        historical = historical_subjects(instance, [record], people)
         for symbol in explicit_subjects(record):
             person = people.get(symbol, by_id.get(symbol))
             if person is None:
                 yield 'records.subjects', 'Unknown document subject; resolve the canonical person ID.'
-            elif life_status(person, privacy) != 'dead':
-                yield 'records.omitted', ('Living person document is withheld: ' + rid + '; ' + str(record.get('title', '')) +
+            elif person['id'] not in historical and life_status(person, privacy) != 'dead':
+                yield 'records.omitted', ('Outside view withholds a protected document: ' + rid + '; ' + str(record.get('title', '')) +
                                   '; protected subject: ' + str(person.get('name', symbol)) +
                                   '. Separate literal fields about deceased people.')

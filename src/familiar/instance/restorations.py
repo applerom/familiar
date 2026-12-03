@@ -1,9 +1,9 @@
 # START_MODULE_CONTRACT: MOD-PHOTO-RESTORATIONS
-# PURPOSE: Bind generated restorations to deceased subjects, real frames and append-only recipes.
+# PURPOSE: Bind generated restorations to real frames, photograph rights and append-only recipes.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
-# - named subjects must be dead everywhere; unnamed people require a dated historical period frame [test: tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject]
-# - every version binds original and output bytes, crop, model and comparison recipe [review: engine lead]
+# - living or unknown subjects need a held family original and processing rights; public output withholds them [test: tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject]
+# - every version binds original and output bytes, crop, model and comparison recipe; portrait framing permits a different output ratio [review: engine lead]
 # - family transactions append versions rather than replace their recipes or bytes [review: engine lead]
 # CHANGES_WITH:
 # - MOD-SUBJECT-CLOSURE
@@ -18,11 +18,11 @@ import re
 from datetime import date
 
 
-def period_pair(image):
-    """An archival period frame paired with a restoration, in either authored shape."""
-    if image.get('kind') == 'photo-restoration':
+def period_pair(image, *, kinds=('photo-restoration', 'photo-treatment')):
+    """An archival period frame paired with a derivative in either authored shape."""
+    if image.get('kind') in kinds:
         return (image.get('orig') or {}).get('kind') == 'period-picture'
-    return image.get('kind') == 'period-picture' and (image.get('ours') or {}).get('kind') == 'photo-restoration'
+    return image.get('kind') == 'period-picture' and (image.get('ours') or {}).get('kind') in kinds
 
 
 def historical_frame(instance, record):
@@ -61,10 +61,10 @@ def bind(instance, original, restored):
     from PIL import Image
     from familiar.checks.engine import _known_people, generated, life_status, load, record_path
     from .archive import photograph_rights
-    from .gallery import PREFIX
+    from .gallery import PREFIX, photograph
     from .subjects import closure, protected_record
     fail = 'TRUST-08: photo restoration '
-    source = {k: copy.deepcopy(v) for k, v in original.items() if k != 'ours'}
+    source = {k: copy.deepcopy(v) for k, v in original.items() if k not in {'ours', 'portraits'}}
     reference = restored.get('orig')
     if reference is not None and (not isinstance(reference, dict) or reference.get('asset') != source.get('asset')):
         raise ValueError(fail + 'must name the same original frame')
@@ -78,8 +78,18 @@ def bind(instance, original, restored):
     known, privacy = _known_people(instance), load(instance.path('privacy'), {})
     resolved = closure(instance, source, shape='image', people=known)
     period = source.get('kind') == 'period-picture' and not (source.get('asset') or '').startswith('/' + PREFIX)
-    if source.get('subject_living') or any(life_status(known[p], privacy) != 'dead' for p in resolved.people):
-        raise ValueError(fail + 'requires deceased subjects; living or unknown is forbidden everywhere')
+    protected = (source.get('subject_living') or source.get('subject_child') or
+                 restored.get('subject_living') or restored.get('subject_child') or
+                 any(life_status(known[p], privacy) != 'dead' for p in resolved.people))
+    held = source.get('kind') == 'family-photograph' and photograph(instance, source.get('asset'))
+    if protected and not held:
+        raise ValueError(fail + 'requires a held family original for living or unknown subjects; other originals require deceased subjects')
+    if held:
+        archive = photograph_rights(instance, {'kind': 'family-photograph'})
+        permissions = rights['permissions']
+        if not archive or not archive['permissions']['processing'] or (
+                'rights' in source and permissions.get('processing') is not True):
+            raise ValueError(fail + 'needs processing permission from the family archive')
     if any(map(protected_record, resolved.records.values())):
         raise ValueError(fail + 'cannot use a protected original')
     if 'unidentified_people' in source and type(source['unidentified_people']) is not bool:
@@ -89,7 +99,7 @@ def bind(instance, original, restored):
             and historical_frame(instance, resolved.records[source['record']])):
         raise ValueError(fail + 'unnamed people require a corpus capture date at least a century old')
     if not resolved.people and not (period and source.get('subjects') == []):
-        raise ValueError(fail + 'requires deceased subjects or an explicit subject list for a period picture')
+        raise ValueError(fail + 'requires identified subjects or an explicit subject list for a period picture')
     source['subjects'] = sorted(resolved.people)
     for key in ('subjects', 'record'):
         if key in restored and restored[key] != source.get(key) and not source.get('_document_attributed'):
@@ -121,6 +131,12 @@ def bind(instance, original, restored):
                 not isinstance(recipe.get('invented'), list) or not recipe['invented'] or
                 any(not isinstance(s, str) or not s.strip() for s in recipe['invented'])):
             raise ValueError(fail + 'recipe needs version, model, prompt, original and invented details')
+        colourisation = recipe.get('colourisation', False)
+        if type(colourisation) is not bool:
+            raise ValueError(fail + 'recipe colourisation must be a boolean')
+        if held and colourisation and (not archive['permissions']['colourisation'] or
+                'rights' in source and permissions.get('colourisation') is not True):
+            raise ValueError(fail + 'needs colourisation permission from the family archive')
         try:
             date.fromisoformat(recipe['date'])
         except (KeyError, ValueError, TypeError) as exc:
@@ -138,6 +154,13 @@ def bind(instance, original, restored):
         x, y, w, h = crop
         if min(x, y) < 0 or min(w, h) <= 0 or x + w > width or y + h > height:
             raise ValueError(fail + 'crop is outside original frame')
+        # the turn that stood a print photographed at an angle upright, counter-clockwise; the reader shows the original so
+        turn = recipe.get('straighten_deg', 0)
+        if type(turn) not in (int, float) or not math.isfinite(turn) or not -180 < turn <= 180:
+            raise ValueError(fail + 'straighten_deg must be degrees in (-180, 180]')
+        framing = recipe.get('framing')
+        if framing not in (None, 'portrait'):
+            raise ValueError(fail + 'framing must be portrait when specified')
         path = instance.media_file(asset)
         if not path:
             raise ValueError(fail + 'version file is missing')
@@ -145,7 +168,7 @@ def bind(instance, original, restored):
             if recipe.get(field) != hashlib.sha256(file.read_bytes()).hexdigest():
                 raise ValueError(fail + 'recipe hash differs from original or version bytes')
         with Image.open(path) as edited:
-            if abs((edited.width / edited.height) / (w / h) - 1) > .02:
+            if framing != 'portrait' and abs((edited.width / edited.height) / (w / h) - 1) > .02:
                 raise ValueError(fail + 'aspect ratio differs from the original crop by over 2%')
     selected = next((v for v in versions if v['id'] == restored.get('primary')), None)
     if selected is None:
@@ -164,6 +187,51 @@ def preserve(before, after):
         versions = {v['id']: v for v in new.get('versions', [])}
         if any(versions.get(v['id']) != v for v in old.get('versions', [])):
             raise ValueError('Photo restoration versions are append-only; save a new version and asset')
+
+
+def hide_refused(instance, graph):
+    """Keep original frames in place and close every reference to a refused version."""
+    from familiar.desk.photo_choices import choice_files, choice_inbox, choice_state
+    from .gallery import photographs
+
+    aliases = graph.get('identityAliases', {})
+    choices = choice_state(choice_files(choice_inbox(instance)).values(), aliases)
+    refused = {pid for pid, row in choices.items() if not row['allowed']}
+    if not refused:
+        return graph, set()
+    gallery = photographs(instance)
+    assets = set()
+
+    def collect(node, original=None):
+        if isinstance(node, list):
+            for child in node:
+                collect(child)
+        elif isinstance(node, dict):
+            if node.get('kind') == 'photo-restoration':
+                frame = node.get('orig') or original or {}
+                if photo := gallery.get(frame.get('asset', '').lstrip('/')):
+                    people = {*frame.get('subjects', []), *photo['subjects'], photo.get('received_from_person')}
+                    if any(aliases.get(pid, pid) in refused for pid in people):
+                        assets.update(version['asset'] for version in node['versions'])
+            for key, child in node.items():
+                if key != 'orig':
+                    collect(child, node if key == 'ours' else None)
+
+    def withheld(restored):
+        return (isinstance(restored, dict) and restored.get('kind') == 'photo-restoration'
+                and any(version['asset'] in assets for version in restored['versions']))
+
+    def strip(node):
+        if isinstance(node, list):
+            return [strip(child) for child in node]
+        if not isinstance(node, dict):
+            return node
+        if withheld(node):
+            return strip(node['orig'])
+        return {k: strip(v) for k, v in node.items() if k != 'ours' or not withheld(v)}
+
+    collect(graph)
+    return (strip(graph), {('asset', asset) for asset in assets}) if assets else (graph, set())
 
 
 def inventory(instance):

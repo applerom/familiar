@@ -1,4 +1,5 @@
 # Entries are in the default order. Requirements in one group apply to the same subject.
+# Plays for a kind of life and the names of those kinds are in life-dossiers.toml.
 [inputs]
 place = {en = "a place on the line", ru = "место этого рода"}
 historical_place = {en = "a place tied to the historical target", ru = "место, связанное с исторической целью"}

@@ -5,8 +5,11 @@
 # - placed play resolves the same game catalogue as the default chapter layout [test: tests/gate/test_data_guarantees.py::test_play_in_flow]
 # - feed references resolve from working people rather than a delivered graph [review: engine lead]
 # - unresolved people and documents stop output [test: tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves]
+# - an index reading keeps its record reference for the reader's privacy projection [review: engine lead]
 # - document subjects reach reader export as canonical people rather than feed symbols [test: tests/journeys/test_installed_engine.py::test_installed_engine]
 # - photo pairs bind canonical subjects and a real original before materialization [review: engine lead]
+# - the feed poster keeps its own drawing and disclosure through materialization [review: engine lead]
+# - a cover chosen from the picture catalogue retains its record for reachability advice [review: engine lead]
 # CHANGES_WITH:
 # - docs/PRD.md#FORMS
 # - MOD-INSTANCE-MODEL (the same registered asset path as the trust gate)
@@ -20,7 +23,8 @@ from contextvars import ContextVar
 from pathlib import Path
 
 from . import translations
-from .flow import frame, placed_play
+from .flow import frame, placed_play, timeline
+from .media import DERIVED_PAPER, size_fields
 
 context = ContextVar('feed_instance')
 
@@ -72,11 +76,12 @@ class _Feed:
             self.meta['profile'] = {}
         self.chapters = read(self.dir / 'chapters.json', [])
         self.pictures = read(self.dir / 'pictures.json', {})
+        self.keepsakes = read(self.dir / 'keepsakes.json', {})
         self.documents = read(self.dir / 'documents.json', {})
         self.tr = read(self.dir / 'translations.json', {})
         self.links = read(self.dir / 'links.json', {})
         self.names = read(self.dir / 'names.json', {})
-        self.play = None
+        self.play = read(self.dir / 'play.json', {})
         self.holes = []
         self.notes = []
         from familiar.checks.engine import _known_people
@@ -111,6 +116,9 @@ class _Feed:
                 p.pop('card', None)
                 if p.get('ours'): p['ours'].pop('card', None)
                 def subjects(image):
+                    image.update(size_fields(context.get(), image.get('asset')))
+                    for version in image.get('versions', []):
+                        version.update(size_fields(context.get(), version.get('asset')))
                     if 'subjects' in image:
                         image['subjects'] = [self.person(pid, where) for pid in image['subjects']]
                     for child in ('ours', 'orig'):
@@ -127,6 +135,21 @@ class _Feed:
                 self.hole(where, f'picture "{k}": file {self.pictures[k]["asset"]} is missing', 'feed.local-asset')
         return None
 
+    def keepsake(self, item, chapter):
+        source = item.get('orig', {})
+        if not (isinstance(item.get('owners'), list)
+                and all(item.get(k) for k in ('asset', 'caption', 'description', 'disclosure'))
+                and all(source.get(k) for k in ('asset', 'credit', 'license'))):
+            raise ValueError(f'{chapter}: a keepsake needs an owner list, picture, reading, disclosure and credited source')
+        return {
+            'kind': 'keepsake', 'asset': item['asset'], 'caption': row(item['caption']),
+            'description': row(item['description']), 'disclosure': row(item['disclosure']),
+            'owners': [self.person(pid, chapter) for pid in item['owners']],
+            'family_only': item.get('family_only', False),
+            'orig': {k: source[k] for k in ('asset', 'credit', 'license', 'record') if k in source},
+            **size_fields(context.get(), item['asset']),
+        }
+
     def record(self, spec, where):
         d = self.documents.get(spec['doc'])
         if d and d.get('kind') == 'index':  # an index entry without an image (DOC-6): the reading only, marked "image not seen"
@@ -138,6 +161,8 @@ class _Feed:
                 r['kids'] = True
             if d.get('source'):
                 r['source'] = d['source']
+            if d.get('record'):
+                r['record'] = d['record']
             if locator := reader_locator(d.get('where')):
                 r['where'] = locator
             return r
@@ -161,7 +186,8 @@ class _Feed:
                 self.hole(where, f'crop file {x["asset"]} is missing', 'feed.source-selection')
         if d.get('full') and not asset_exists(d['full']):
             self.hole(where, f'full page {d["full"]} is missing', 'feed.local-asset')
-        r = {'asset': s[0]['asset'], 'read': s[0]['read']}
+        s = [{**x, **size_fields(context.get(), x.get('asset'))} for x in s]
+        r = {'asset': s[0]['asset'], 'read': s[0]['read'], **{k: s[0][k] for k in ('width', 'height') if k in s[0]}}
         if 'field' in s[0]:
             r['field'] = s[0]['field']
         if len(s) > 1:
@@ -169,7 +195,7 @@ class _Feed:
         r['title'] = row(spec['title'])
         if spec.get('kids') is True:
             r['kids'] = True
-        if d.get('kind') == 'studio-cut':
+        if d.get('kind') in {DERIVED_PAPER, 'studio-cut', 'document-scan', 'family-photograph', 'period-picture'}:
             r['kind'] = d['kind']
         # The final packet scan also covers wording from unselected catalogue crops.
         r['_paper'] = {k: d[k] for k in ('caption', 'reading', 'snippets') if k in d}
@@ -183,7 +209,13 @@ class _Feed:
         return r
 
     def records(self, specs, where):
-        return [r for r in (self.record(s, where) for s in specs) if r]
+        result = []
+        for spec in specs:
+            if record := self.record(spec, where):
+                if spec.get('moreOnly') is True:
+                    record['moreOnly'] = True
+                result.append(record)
+        return result
 
     def link(self, key, where):
         """A link from the feed's catalog links.json: label (four languages, like a picture caption), url, kind."""
@@ -209,7 +241,14 @@ class _Feed:
 
     def gen_label(self, v):
         """`who` / `where` of the generation strip: a source-language string localized by the profile table, or a ready row."""
-        return dict(v) if isinstance(v, dict) else self.localize(v) if v else v
+        return dict(v) if isinstance(v, dict) else row(self.localize(v)) if v else v
+
+    def gen_name(self, ids, where):
+        """A generation the plan names only by its tree people is called by their first names, oldest card first."""
+        name = generation_name(self.people, self.meta.get('persons', {}), ids)
+        if not name:
+            self.hole(f'gens[{where}]', 'a generation needs name= or people= whose tree cards carry a first name')
+        return row(name)
 
     def localize(self, s):
         """Names in the generation strip: Source forms get configured target forms from the profile."""
@@ -248,7 +287,9 @@ class _Feed:
                     if 'sources' in alternative:
                         built['otherwise']['sources'] = alternative['sources']
                 target[field].append(built)
-            output[field] = {lang: '\n\n'.join(b['text'].get(lang, '') for b in target[field]) for lang in context.get().languages}
+            # A language no passage carries is left to the translation table, not filled with blank paragraphs.
+            output[field] = {lang: '\n\n'.join(b['text'].get(lang, '') for b in target[field])
+                             for lang in context.get().languages if any(lang in b['text'] for b in target[field])}
 
     def chapter(self, c):
         i = c['id']
@@ -256,6 +297,8 @@ class _Feed:
         # A year in words ("before 1914") is a translation unit; a bare number stays as written.
         year = row(year) if isinstance(year, str) and re.search(r'[^\W\d_]', year) else year
         o = {'id': i, 'year': year, 'title': row(c.get('title', '')), 'text': row(c.get('text', ''))}
+        if 'sources' in c:
+            o['sources'] = c['sources']
         if 'hardships' in c:
             o['hardships'] = copy.deepcopy(c['hardships'])
         if c.get('text_kids'):
@@ -281,6 +324,8 @@ class _Feed:
                 'text': row(f['text']), **{k: f[k] for k in ('record', 'status', 'accepted', 'basis', 'sources', 'decision', 'weight') if k in f}}, i) for f in c['facts']]
         if c.get('figures'):
             o['figures'] = [p for p in (self.picture(k, i) for k in c['figures']) if p]
+        if items := self.keepsakes.get(i):
+            o['keepsakes'] = [self.keepsake(item, i) for item in items]
         if c.get('clan'):
             cl = c['clan']
             o['clan'] = {'parents': [self.person(s, i) for s in cl['parents']],
@@ -306,15 +351,19 @@ class _Feed:
                 if 'placeholder' in f:
                     draft = frame(f['placeholder'])
                     if draft is None:
-                        self.hole(where, 'placeholder needs a kind, a positive [width, height] ratio and one line of text')
+                        self.hole(where, 'placeholder needs kind period-picture, drawing or family-photograph, '
+                                        'a positive [width, height] ratio and one line of text')
                     beat['placeholder'] = draft or {}
+                if isinstance(key := f.get('timeline'), str):
+                    stops = self.play.get('timelines', {}).get(key)
+                    if line := timeline(stops, lambda key: self.picture(key, where), row):
+                        beat['timeline'] = line
+                        beat.pop('placeholder', None)
                 if 'do' in f:
-                    if self.play is None:
-                        self.play = read(self.dir / 'play.json', {})
-                    if activity := placed_play(f['do'], o, self.play):
+                    if activity := placed_play(f['do'], o, self.play, lambda key: self.picture(key, where)):
                         beat['do'] = activity
                     else:
-                        self.hole(where, 'do needs a play.json key for a game or an activity on a chapter picture')
+                        self.hole(where, 'do needs a complete play.json entry for its kind and key')
                 if 'placeholder' in beat or ('figure' not in beat or beat['figure'] < nf) and (
                         'record' not in beat or beat['record'] < nr):
                     o['flow'].append(beat)
@@ -347,6 +396,8 @@ class _Feed:
             o['ask'] = row(c['ask'])
         if c.get('kids'):
             o['kids'] = self.attributed(c['kids'], {**({'title': row(c['kids']['title'])} if c['kids'].get('title') else {}), 'text': row(c['kids']['text'])}, i)
+            if 'sources' in c['kids']:
+                o['kids']['sources'] = c['kids']['sources']
         if c.get('gen'):
             g = c['gen']
             o['gen'] = {'at': g['at'], **{k: self.gen_label(g[k]) for k in ('who', 'where') if k in g}}
@@ -358,32 +409,70 @@ class _Feed:
         profile = m.get('profile', {})
         if not isinstance(profile, dict):
             profile = {}
+        ft = _feed_tr()
+        catalog = ft.catalog_units(self.pictures, self.play)
+        catalog_stale = ft.apply(catalog, self.tr)
         chapters = [self.chapter(c) for c in self.chapters]
         gens = []
-        for g in m.get('gens', []):
-            o = {'name': row(g['name']), 'years': g['years']}
-            for lang in tuple(x for x in context.get().languages if x != context.get().source_language):
-                o['name'].setdefault(lang, o['name'][context.get().source_language])
+        for n, g in enumerate(m.get('gens', [])):
+            o = {'name': row(g['name']) if g.get('name') else self.gen_name(g.get('ids', []), n), 'years': g['years']}
             if g.get('kids'):
                 o['kids'] = row(g['kids'])
             if g.get('ids'):
                 o['ids'] = [self.person(s, 'gens') for s in g['ids']]
             gens.append(o)
-        cover = self.pictures.get(m.get('cover'), {}).get('asset') or m.get('cover')
+        cover_picture = self.pictures.get(m.get('cover'), {})
+        cover = cover_picture.get('asset') or m.get('cover')
         if cover and not asset_exists(cover):
             self.hole('feed', f'cover {m.get("cover")} is missing', 'feed.local-asset')
         cover = cover or ''
         feed = {'id': m['id'], 'title': row(m.get('title', '')), 'lead': row(m.get('lead', '')), 'cover': cover, 'period': m.get('period', ''), 'line': m.get('line', ''),
                 'people': [self.person(s, 'feed') for s in m.get('people', [])], 'gens': gens, 'chapters': chapters}
+        if cover and (record := cover_picture.get('record')):
+            feed['_cover_record'] = record
+        if 'poster' in m:
+            poster = copy.deepcopy(m['poster'])
+            if (not isinstance(poster, dict) or poster.get('kind') != 'ours-drawing'
+                    or poster.get('reconstruction') is not True or not poster.get('disclosure')
+                    or poster.get('ours') or poster.get('orig') or not asset_exists(poster.get('asset'))):
+                raise ValueError(f'{self.dir.name}: poster needs a registered drawing and its disclosure')
+            poster['subjects'] = [self.person(pid, 'poster') for pid in poster.get('subjects', [])]
+            feed['poster'] = poster
+        if sign := m.get('sign'):
+            from familiar.reader.assets import bind_image_origin
+
+            if not isinstance(sign, dict) or not asset_exists(sign.get('asset')) or 'poster' not in feed:
+                raise ValueError(f'{self.dir.name}: a sign needs a local image and a clan poster')
+            head = self.person(sign['at'], 'sign')
+            if head not in self.tree:
+                raise ValueError(f'{self.dir.name}: the sign needs a person already in the tree')
+            feed['sign_at'] = head
+            variants = [self.picture(key, 'sign') for key, picture in self.pictures.items() if picture.get('asset') == sign['asset']]
+            image = next(iter(variants), {'asset': sign['asset']})
+            image['subjects'] = sorted({pid for variant in variants for pid in variant.get('subjects', [])}
+                                       | {self.person(pid, 'sign') for pid in sign.get('subjects', [])})
+            image['_image_records'] = [variant['record'] for variant in variants if variant.get('record')]
+            if sign.get('record'):
+                image['_image_records'].append(sign['record'])
+            if sign.get('family_only') or any(variant.get('family_only') for variant in variants):
+                image['family_only'] = True
+            bind_image_origin(context.get(), image)
+            if arms := sign.get('keepsake'):
+                matches = [item for chapter in chapters for item in chapter.get('keepsakes', [])
+                           if item['asset'] == arms]
+                if len(matches) != 1:
+                    raise ValueError(f'{self.dir.name}: the sign must name one arms keepsake in its chapters')
+                matches[0]['sign'] = image
+            else:
+                feed['poster']['sign'] = image
         self.prose(m, feed, {'title', 'lead', 'period', 'line'}, 'feed')
         if not gens:
             del feed['gens']
         if self.names:
             feed['names'] = self.name_table()
         self.units = units(feed)
-        ft = _feed_tr()
-        self.units.extend(ft.catalog_units(self.dir))
-        self.stale = ft.apply(self.units, self.tr)  # an old translation stays until the next batch (author, 21.10.2026)
+        self.stale = ft.apply(self.units, self.tr) | catalog_stale
+        self.units.extend(catalog)
         self.ft = ft
         return feed
 
@@ -412,6 +501,15 @@ class _Feed:
                 out[pid]['short'] = {lang: v['short'].get(lang) or v['short'].get(context.get().source_language) for lang in context.get().languages}
         return out
 
+def generation_name(people, aliases, ids):
+    given = []
+    for sym in ids:
+        person = people.get(aliases.get(sym, sym), {})
+        given.append((person.get('name') or '').split(' ')[0]
+                     or next((n['given'] for n in person.get('names', []) if n and n.get('given')), ''))
+    return ' · '.join(filter(None, given))
+
+
 def units(feed):
     """Translation units "<chapter>:<path>" (the same keys as the old builders' units())."""
     out = []
@@ -421,8 +519,13 @@ def units(feed):
             out.append((key, r))
     g('feed:title', feed['title'])
     g('feed:lead', feed['lead'])
+    for n, gen in enumerate(feed.get('gens', [])):
+        g(f'feed:gens.{n}.name', gen['name'])
+        g(f'feed:gens.{n}.kids', gen.get('kids'))
     for c in feed['chapters']:
         i = c['id']
+        for k in ('who', 'where'):
+            g(f'{i}:gen.{k}', (c.get('gen') or {}).get(k))
         for k in ('title', 'text', 'more', 'text_kids', 'year'):  # text_kids: the chapter's separate text for children
             g(f'{i}:{k}', c.get(k))
         for k in ('title', 'text'):

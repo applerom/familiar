@@ -10,6 +10,7 @@
 # - confirmation compares an inspected ticket instead of certifying a replacement build [test: tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes]
 # - unnamed role labels and narrator kin words bind respectively to name and kinship uses, without event or narrative permission [review: engine lead]
 # - copied chapters cannot overwrite a reviewed unit [review: engine lead]
+# - accepting one projection preserves marks for the same unit in other projections [test: tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE
 # - MOD-FAMILY-WRITER
@@ -68,6 +69,8 @@ def _safety_inputs(instance, ids, uses=()):
             # unrelated drafts/catalogues do not supply this generation's rights.
             photographs(load(instance.path('feeds') / name / 'pictures.json', {}))
         photographs(known)
+        from .edition import cards
+        photographs(cards(instance))
         from .gallery import KIND, photographs as gallery_photos
         for asset, photo in gallery_photos(instance).items():
             if '/' + asset in photo_assets:
@@ -120,7 +123,10 @@ def _output_uses(instance, kind, data, feed=None):
                         for event in value:
                             add('person:' + pid, pid, event_kind(event), 'events')
                     else:
-                        add('person:' + pid, pid, {'names': 'name', 'placeholder': 'name', 'reportedKinship': 'kinship', 'media': 'pictures', 'cardPresentation': 'birth'}.get(key, key))
+                        fields = {'names': 'name', 'placeholder': 'name', 'treeName': 'name',
+                                  'namePresentation': 'name', 'reportedKinship': 'kinship',
+                                  'media': 'pictures', 'portrait': 'pictures', 'cardPresentation': 'birth'}
+                        add('person:' + pid, pid, fields.get(key, key))
         for rid, record in resolved.records.items():
             uses.append({'item': 'record:' + rid, 'person': None, 'field': 'document', 'record': rid, **({'excerpt': record['excerpt']} if record.get('excerpt') else {})})
             from .subjects import explicit_subjects
@@ -245,26 +251,38 @@ def _review_units(instance, kind, data, files):
     return units
 
 
+def mark_key(key, row):
+    return f'{key}:{row.get("digest")}:{row.get("safety_digest")}'
+
+
+def _saved_mark(saved, key, byte_digest, safety_digest):
+    old = saved.get(key, {})
+    if old.get('digest') == byte_digest and old.get('safety_digest') == safety_digest:
+        return old
+    return saved.get(mark_key(key, {'digest': byte_digest, 'safety_digest': safety_digest}), {})
+
+
 def _review_manifest(instance, units, uses):
     from familiar.checks.engine import load
     safety = _safety_inputs(instance, {u['person'] for u in uses if u['person']}, uses)
+    safety_digest = digest(safety)
     saved = load(instance.path('state') / 'attestations.json', {})
     attestations, missing, releases = [], [], []
     for page, byte_digest in units.items():
         for language in instance.languages:
             key = page + '@' + language
-            row = saved.get(key, {})
-            valid = (row.get('digest') == byte_digest and row.get('safety_digest') == digest(safety) and
-                     row.get('inspection_digest') == digest([page, language, byte_digest, digest(safety)]) and
+            row = _saved_mark(saved, key, byte_digest, safety_digest)
+            valid = (row.get('digest') == byte_digest and row.get('safety_digest') == safety_digest and
+                     row.get('inspection_digest') == digest([page, language, byte_digest, safety_digest]) and
                      row.get('reviewer') and row.get('author') and row['reviewer'] != row['author'] and
                      row.get('verdict') == 'pass' and row.get('at') and set(row.get('rules', [])) == set(RULES) and
                      row.get('page') == page and row.get('language') == language)
             if valid:
                 attestations.append(row)
             else:
-                release = saved.get('host-release:' + key, {})
+                release = _saved_mark(saved, 'host-release:' + key, byte_digest, safety_digest)
                 if (release.get('by') and release.get('at') and release.get('digest') == byte_digest and
-                        release.get('safety_digest') == digest(safety)):
+                        release.get('safety_digest') == safety_digest):
                     releases.append(release)
                 else:
                     missing.append(key)
@@ -288,10 +306,8 @@ def attest(instance, kind, *, reviewer, author, ticket=None, feed=None, pages=No
         raise ValueError('reviewer must be named and independent of the author')
     if not isinstance(ticket, dict):
         raise ValueError('Confirm the review ticket saved with the material you inspected; prepare new material first')  # noqa: TRY004
-    from familiar.checks.engine import load
-
     from .gate import publication
-    from .writer import mutate
+    from .writer import record_review
     result = publication(instance, kind, feed, for_review=True)
     current = review_ticket(result)
     units = result.manifest['review_units']
@@ -305,32 +321,31 @@ def attest(instance, kind, *, reviewer, author, ticket=None, feed=None, pages=No
         if not selected or any(p not in selected and not any(k.endswith('/' + p) for k in selected) for p in pages):
             raise ValueError('unknown attestation page')
         units = selected
-    if (any(ticket.get(key) != current[key] for key in ('kind', 'feed', 'safety_digest', 'languages')) or
-            any(ticket.get('review_units', {}).get(key) != value for key, value in units.items())):
-        raise ValueError('review material changed; inspect replacement material and confirm its new ticket')
-    path = instance.path('state') / 'attestations.json'
-    rows = load(path, {})
+    changed = [key for key, value in units.items() if ticket.get('review_units', {}).get(key) != value]
+    context_changed = [key for key in ('kind', 'feed', 'safety_digest', 'languages') if ticket.get(key) != current[key]]
+    if changed or context_changed:
+        details = ', '.join(changed + context_changed)
+        raise ValueError(f'review material changed ({details}); inspect replacement material and confirm its new ticket')
+    rows = {}
+    safety_digest = current['safety_digest']
     for page, byte_digest in units.items():
         for language in languages:
             rows[page + '@' + language + (':blind' if stage == 'blind' else '')] = {'page': page, 'language': language, 'reviewer': reviewer, 'author': author,
-                'digest': byte_digest, 'safety_digest': digest(result.manifest['safety']), 'rules': ['R3'] if stage == 'blind' else list(RULES),
-                'inspection_digest': digest([page, language, byte_digest, digest(result.manifest['safety'])]),
+                'digest': byte_digest, 'safety_digest': safety_digest, 'rules': ['R3'] if stage == 'blind' else list(RULES),
+                'inspection_digest': digest([page, language, byte_digest, safety_digest]),
                 'verdict': 'pass', 'at': at or datetime.now(UTC).isoformat(), 'stage': stage}
-    result.check(instance)
-    mutate(instance, {path: rows})
-    return rows
+    return record_review(instance, result, rows)
 
 
 @boundary('writer')
 def host_release(instance, kind, *, by, feed=None, pages=None, at=None):
-    from familiar.checks.engine import load
-
     from .gate import publication
-    from .writer import mutate
+    from .writer import record_review
     if not by:
         raise ValueError('host release requires a named host decision')
     result = publication(instance, kind, feed, for_review=True)
-    rows = load(instance.path('state') / 'attestations.json', {})
+    rows = {}
+    safety_digest = digest(result.manifest['safety'])
     for page, byte_digest in result.manifest['review_units'].items():
         if pages is not None and page not in pages:
             continue
@@ -338,9 +353,8 @@ def host_release(instance, kind, *, by, feed=None, pages=None, at=None):
             key = page + '@' + language
             rows['host-release:' + key] = {'page': page, 'language': language, 'by': by,
                 'at': at or datetime.now(UTC).isoformat(), 'digest': byte_digest,
-                'safety_digest': digest(result.manifest['safety'])}
-    result.check(instance)
-    mutate(instance, {instance.path('state') / 'attestations.json': rows})
+                'safety_digest': safety_digest}
+    record_review(instance, result, rows)
 
 
 def recent_unmapped(record, horizon=110):

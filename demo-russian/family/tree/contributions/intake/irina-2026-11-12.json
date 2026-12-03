@@ -234,6 +234,14 @@
     "ir-emma-life": {
       "kind": "memory",
       "intake": "irina-2026-11-12"
+    },
+    "ir-steppe-meeting": {
+      "kind": "memory",
+      "intake": "irina-2026-11-12",
+      "subjects": [
+        "irina-2026-11-12-emma",
+        "irina-2026-11-12-andrey"
+      ]
     }
   }
 }

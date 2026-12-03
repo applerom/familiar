@@ -9,23 +9,38 @@
       ],
       "cardPresentation": {"birth": "1700", "birthKind": "inferred"}
     },
-    {"id": "baptized-child", "name": "Child Pike", "events": [{"type": "baptism", "date": "1788"}]},
+    {"id": "baptized-child", "name": "Child Pike", "events": [{"type": "baptism", "date": "1788", "provenance": ["doc-helena-baptism"]}]},
+    {"id": "parent-in-baptism", "name": "Father in the baptism act"},
+    {"id": "parent-with-citation", "name": "Namesake linked in the tree"},
     {"id": "parent-on-threshold", "name": "Andrew Pike"},
     {"id": "dated-bride", "name": "Rosa Pike", "events": [{"type": "marriage", "date": "1839"}]},
     {"id": "parent-of-bride", "name": "Mary Pike"},
+    {"id": "census-householder", "name": "Eva Pike", "events": [{"type": "census", "date": "1851"}]},
+    {"id": "census-witnessed", "name": "Eve Pike", "events": [{"type": "census", "date": "1851", "role": "household-member"}]},
+    {"id": "married-in-1809", "name": "Agnès Pike", "events": [{"type": "marriage", "date": "1809"}]},
+    {"id": "early-death", "name": "Martha Pike", "events": [{"type": "death", "date": "1850"}]},
+    {"id": "born-before-death", "name": "Ada Pike"},
+    {"id": "uncertain-child", "name": "Edith Pike"},
+    {"id": "late-birth", "name": "Ida Pike", "events": [{"type": "birth", "date": "RECENT"}]},
     {"id": "baptism-parent", "name": "Aaron Pike", "living": true, "life_origin": "gedcom"},
     {"id": "cautious", "name": "Clara Pike", "living": true, "living_basis": "precaution: imported", "events": [{"type": "birth", "date": "RECENT"}]},
     {"id": "signer", "name": "Simon Pike", "living": true, "living_basis": "precaution: imported"},
     {"id": "wife", "name": "Vera Pike", "living": true, "life_origin": "gedcom"},
     {"id": "declared", "name": "Daniel Pike", "living": true, "life_origin": "memory", "events": [{"type": "birth", "date": "OLDER"}]}
   ],
-  "record": {"events": [{"type": "baptism", "date": "1788", "subjects": [{"person": "baptism-parent", "role": "father"}]}, {"type": "commission", "date": "1944", "subjects": [{"person": "signer", "role": "signer"}]}, {"type": "loss-report", "date": "1942", "subjects": [{"person": "wife", "role": "wife"}]}]},
-  "expected": {"p-walter": ["unknown", "unknown"], "parent-on-threshold": ["unknown", "unknown"], "parent-of-bride": ["dead", "dead"], "baptism-parent": ["dead", "dead"], "signer": ["unknown", "dead"], "wife": ["unknown", "dead"], "cautious": ["living", "living"], "declared": ["living", "living"]},
+  "archive_source": "doc-helena-baptism",
+  "record": {"kind": "archive-record", "subjects": ["baptized-child", "parent-in-baptism"], "events": [{"type": "baptism", "date": "1788", "subjects": [{"person": "baptism-parent", "role": "father"}]}, {"type": "commission", "date": "1944", "subjects": [{"person": "signer", "role": "signer"}]}, {"type": "loss-report", "date": "1942", "subjects": [{"person": "wife", "role": "wife"}]}]},
+  "expected": {"p-walter": ["unknown", "unknown"], "parent-on-threshold": ["unknown", "unknown"], "parent-of-bride": ["unknown", "dead"], "parent-in-baptism": ["dead", "dead"], "parent-with-citation": ["unknown", "dead"], "baptism-parent": ["dead", "dead"], "signer": ["unknown", "dead"], "wife": ["unknown", "dead"], "cautious": ["living", "living"], "declared": ["living", "living"], "census-householder": ["unknown", "unknown"], "census-witnessed": ["dead", "dead"], "married-in-1809": ["dead", "dead"], "born-before-death": ["unknown", "unknown"], "uncertain-child": ["unknown", "unknown"], "late-birth": ["living", "living"]},
   "edges": [
+    {"type": "parent", "from": "parent-in-baptism", "to": "baptized-child", "status": "verified", "sources": ["doc-helena-baptism"]},
+    {"type": "parent", "from": "parent-with-citation", "to": "baptized-child", "status": "verified", "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "signer", "to": "p-walter", "weight": 0.6, "status": "hypothesis", "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "p-walter", "to": "baptized-child", "status": "hypothesis", "weight": 0.29, "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "parent-on-threshold", "to": "baptized-child", "status": "hypothesis", "weight": 0.30, "sources": ["doc-helena-baptism"]},
-    {"type": "parent", "from": "parent-of-bride", "to": "dated-bride", "status": "verified", "sources": ["doc-helena-baptism"]}
+    {"type": "parent", "from": "parent-of-bride", "to": "dated-bride", "status": "verified", "sources": ["doc-helena-baptism"]},
+    {"type": "parent", "from": "early-death", "to": "born-before-death", "status": "verified", "sources": ["doc-helena-baptism"]},
+    {"type": "parent", "from": "early-death", "to": "uncertain-child", "status": "hypothesis", "weight": 0.6, "sources": ["doc-helena-baptism"]},
+    {"type": "parent", "from": "early-death", "to": "late-birth", "status": "verified", "sources": ["doc-helena-baptism"]}
   ]
   },
   "citation": {
@@ -80,7 +95,7 @@
         "unknown"
       ],
       "p-named": [
-        "dead",
+        "unknown",
         "dead"
       ]
     },
@@ -177,7 +192,7 @@
     },
     "expected": {
       "p-citer": [
-        "dead",
+        "unknown",
         "dead"
       ],
       "p-relative": [
@@ -235,6 +250,7 @@
         "birth": "ABT 1900"
       }
     ],
-    "sealed_living": false
+    "sealed_living": null,
+    "home_living": false
   }
 }

@@ -2,7 +2,7 @@
 # PURPOSE: Carry declared family atlases and interactive chapter media into the checked reader.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
-# - public routes contain only visible stops and attributed deceased participants [review: engine lead]
+# - public atlas people, places and routes use the tree's public life and paper decisions [test: scripts/check_demo_visibility.py::check_demo_projection]
 # - games cannot restore a document or image removed from their enclosing chapter [review: engine lead]
 # - public games inherit the exclusion of the papers they draw from [review: engine lead]
 # - interactive data never executes family-supplied code [review: engine lead]
@@ -12,8 +12,6 @@
 # :END_MODULE_CONTRACT
 import copy
 import json
-import re
-from datetime import date
 
 
 def play(instance, graph):
@@ -100,12 +98,10 @@ def protect_game_media(graph):
                 _protect_route(chapter, game)
 
 
-def world(instance, graph, *, host_private=False):
+def world(instance, graph):
     path = instance.path('world_map')
     if not path.is_file():
         return
-    from familiar.rules.cascade import Registry
-    from familiar.rules.roles import method_root
     source = json.loads(path.read_text(encoding='utf-8'))
     if source.get('schema_version') != 1:
         raise ValueError('world_map.schema_version: expected 1')
@@ -125,53 +121,64 @@ def world(instance, graph, *, host_private=False):
                 findings.append(location + '.weight: expected probability')
     if findings:
         raise ValueError('\n'.join(findings))
-    cutoff = date.today().year - Registry(method_root() / 'rules', instance).resolve_setting('privacy.living_years').value
     aliases = graph.get('identityAliases', {})
-    people, hidden, errors = {}, set(), []
+    people, errors = {}, []
     for row in source['people']:
         pid = aliases.get(row.get('person_id'), row.get('person_id'))
         if pid and pid not in graph['people']:
             errors.append(f"world_map.people.{row['id']}.person_id: unknown {pid}")
-        years = [int(y) for y in re.findall(r'\b(?:1\d{3}|20\d{2})\b', str(row.get('birth', '')))]
-        dead = (graph['people'].get(pid, {}).get('life_assessment', {}).get('status') == 'dead' if pid else
-                row.get('card_status') == 'namesake' and (bool(row.get('death')) or bool(years and max(years) < cutoff)))
-        private = row.get('privacy') == 'living-possible' or not dead
-        if private and not host_private:
-            hidden.add(row['id'])
-        safe = {k: copy.deepcopy(row[k]) for k in ('id', 'name', 'kin', 'card_status') if k in row}
-        if pid and (host_private or not private):
-            safe['person_id'] = pid
-        people[row['id']] = safe
-    places = []
+        people[row['id']] = {**row, 'person_id': pid}
     all_stops = {p['id'] for p in source['places']} | {h['id'] for h in source['homes']}
-    for row in source['places']:
-        if set(row['people']) - people.keys():
-            errors.append(f"world_map.places.{row['id']}.people: unknown participant")
-        visible = [p for p in row['people'] if p not in hidden]
-        if not visible:
-            continue
-        safe = {k: copy.deepcopy(row[k]) for k in ('id', 'place', 'lat', 'lon', 'years', 'interest', 'group', 'km_from_home', 'regional', 'evidence', 'story', 'chapter') if k in row}
-        safe.update(people=visible, uncertain=row['weight'] < .8)
-        if len(visible) != len(row['people']):
-            for key in ('years', 'story', 'chapter', 'interest', 'evidence'):
-                safe.pop(key, None)
-        if (chapter := safe.get('chapter')) and not any(f['id'] == chapter['feed'] and any(c['id'] == chapter['id'] for c in f['chapters']) for f in graph['feeds']):
+    for row in [*source['places'], *source['homes']]:
+        if set(row.get('people', [])) - people.keys():
+            errors.append(f"world_map.{row['id']}.people: unknown participant")
+        if (chapter := row.get('chapter')) and not any(f['id'] == chapter['feed'] and any(c['id'] == chapter['id'] for c in f['chapters']) for f in graph['feeds']):
             errors.append(f"world_map.places.{row['id']}.chapter: unknown chapter")
-        places.append(safe)
-    valid = {p['id'] for p in places} | {h['id'] for h in source['homes']}
-    routes = []
     for row in source['paths']:
         if row['person'] not in people or set(row['stops']) - all_stops:
             errors.append(f"world_map.paths.{row['id']}: unknown person or stop")
-        stops = [s for s in row['stops'] if s in valid]
-        if row['person'] in hidden or len(stops) < 2:
-            continue
-        routes.append({**{k: copy.deepcopy(row[k]) for k in ('id', 'person', 'years', 'group')},
-                       'stops': stops, 'uncertain': row['weight'] < .8 or any(p['uncertain'] for p in places if p['id'] in stops)})
     if errors:
         raise ValueError('\n'.join(errors))
-    used_people = {p for place in places for p in place['people']}
-    used_stops = {s for route in routes for s in route['stops']}
-    graph['worldMap'] = {'schema_version': 1, 'people': {p: people[p] for p in people if p in used_people},
-                         'places': places, 'paths': routes, 'unlocated': [],
-                         'homes': [h for h in source['homes'] if h['group'] == 'family' or h['id'] in used_stops]}
+    graph['worldMap'] = {**source, 'people': people}
+
+
+def project_world(atlas, cards, *, host_private, dead, withheld):
+    """Use the reader's card, subject and paper decisions for every atlas route."""
+    from familiar.instance.narrative import text_sources
+    from familiar.instance.publication import SCHEMAS, confirmed_name
+
+    def open_sources(row):
+        refs = text_sources(row)
+        return host_private or not any(map(withheld, refs))
+
+    def fields(row, shape):
+        return {key: value for key, value in row.items() if key in SCHEMAS[shape]}
+
+    people = {}
+    for key, row in atlas['people'].items():
+        pid = row.get('person_id')
+        if host_private or (pid and pid in cards and dead(pid) and row.get('privacy') != 'living-possible' and open_sources(row)):
+            person = {k: row[k] for k in ('id', 'person_id', 'name', 'kin', 'card_status') if row.get(k) is not None}
+            if not host_private:
+                person['name'] = confirmed_name(cards[pid])
+            people[key] = person
+
+    def open_stop(row):
+        cast = row.get('people', [])
+        return bool(cast and people.keys() >= set(cast) and open_sources(row) and open_sources(row.get('story', {})))
+
+    places = [fields(row, 'world-place') | {'uncertain': row['weight'] < .8} for row in atlas['places'] if open_stop(row)]
+    homes = [row for row in atlas['homes'] if host_private or open_stop(row)]
+    visible = {row['id'] for row in places + homes}
+    uncertain = {row['id'] for row in places if row['uncertain']}
+    routes = []
+    for row in atlas['paths']:
+        stops = [stop for stop in row['stops'] if stop in visible]
+        if (row['person'] in people and len(stops) >= 2 and open_sources(row)
+                and (host_private or len(stops) == len(row['stops']))):
+            routes.append(fields(row, 'world-path') | {'stops': stops, 'uncertain': row['weight'] < .8 or bool(uncertain.intersection(stops))})
+    used_stops = {stop for route in routes for stop in route['stops']}
+    homes = [home for home in homes if home.get('group') == 'family' or home['id'] in used_stops]
+    used_people = {p for stop in places + homes for p in stop.get('people', [])} | {route['person'] for route in routes}
+    return {'schema_version': 1, 'people': {pid: person for pid, person in people.items() if pid in used_people},
+            'places': places, 'paths': routes, 'unlocated': [], 'homes': [fields(home, 'world-home') for home in homes]}

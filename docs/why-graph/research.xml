@@ -21,10 +21,12 @@
   </FEATURE_LINE_PACKET>
   <MODULE_RESEARCH_PACKET ID="MOD-RESEARCH-PACKET" FILE="src/familiar/research/packet.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">Research packet selections resolve applied working people and identity successors.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The serialized research packet declares its internal audience.</INVARIANT>
   </MODULE_RESEARCH_PACKET>
   <MODULE_RESEARCH_CLI ID="MOD-RESEARCH-CLI" FILE="src/familiar/research/cli.py" STATE="IMPLEMENTED"/>
   <MODULE_RESEARCH_DELIVERY ID="MOD-RESEARCH-DELIVERY" FILE="src/familiar/research/delivery.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">Documents attach to working people and resolve merged ids before saving media.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Registered cuts retain their corpus record for use in chapter headers.</INVARIANT>
   </MODULE_RESEARCH_DELIVERY>
   <MODULE_RESEARCH_FORMS ID="MOD-INSTANCE-RESEARCH-FORMS" FILE="src/familiar/instance/research_forms.py" STATE="IMPLEMENTED"/>
   <FEATURE_PERSON_CARD ID="FEAT-PERSON-CARD" STATE="IMPLEMENTED">
@@ -91,8 +93,15 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-ACCESS-LEDGER"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CLI"/>
   </FEATURE_SEARCH_MAP>
-  <MODULE_ACCESS_LEDGER ID="MOD-ACCESS-LEDGER" FILE="src/familiar/research/access_ledger.py" STATE="IMPLEMENTED"/>
-  <MODULE_SEARCH_MAP ID="MOD-SEARCH-MAP" FILE="src/familiar/research/search_map.py" STATE="IMPLEMENTED"/>
+  <MODULE_ACCESS_LEDGER ID="MOD-ACCESS-LEDGER" FILE="src/familiar/research/access_ledger.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The plan and home coverage share one test for an accessible remainder. Index totals describe the index.</INVARIANT>
+    <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check">A ledger update refuses to replace a Markdown print with edits absent from the ledger.</INVARIANT>
+    <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check">Reconciliation carries the edited rows into the ledger before renewing the generated lists.</INVARIANT>
+  </MODULE_ACCESS_LEDGER>
+  <MODULE_SEARCH_MAP ID="MOD-SEARCH-MAP" FILE="src/familiar/research/search_map.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Ledger verdicts close only aligned whole-year scopes. A count spanning several years cannot locate the unread years on its own.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-ACCESS-LEDGER"/>
+  </MODULE_SEARCH_MAP>
   <MODULE_DESK_SEARCH_MAP ID="MOD-DESK-SEARCH-MAP" FILE="src/familiar/desk/search_map.py" STATE="IMPLEMENTED">
     <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_search_map_tells_reading_depth_and_keeps_line_open">Search map and printed plan text omit protected names in headings and ledger descriptions.</INVARIANT>
   </MODULE_DESK_SEARCH_MAP>

@@ -2,9 +2,10 @@
 # PURPOSE: Project subject-linked story passages for family and public readers.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
-# - unattributed nested prose conservatively inherits its chapter's subjects [review: engine lead]
+# - a prose block with no people inherits its page's people and fallback sources [test: tests/gate/test_data_guarantees.py::test_edited_paragraph_keeps_page_scope]
 # - public prose and games inherit the protection of their declared papers [review: engine lead]
 # - protected canonical names in feed signatures and tree nodes exclude inferred components [review: engine lead]
+# - a protected merge exposes only names and kinship through its feed cast [review: engine lead]
 # - instance check names passages with missing privacy attribution separately from restricted blocks [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (default-deny reader fields and private attribution)
@@ -69,7 +70,7 @@ def prose_review(instance, feed):
         for field in fields:
             if (blocks := chapter.get('_prose', {}).get(field)) is not None:
                 for index, block in enumerate(blocks, 1):
-                    if protected(block['people']):
+                    if protected(block['people'] or chapter.get('people', [])):
                         yield where, f'{field} paragraph {index}: protected subjects; public uses only a permitted otherwise passage'
                 continue
             if protected(chapter.get('people', [])):
@@ -100,9 +101,12 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
     from .publication import confirmed_name
     privacy, known = load(instance.path('privacy'), {}), _known_people(instance)
     feed = copy.deepcopy(feed)
+    merged = {ref for pid, person in known.items() if pid != person['id']
+              for ref in (pid, person['id'])}
+    protected_merges = {pid for pid in merged if not host_private and life_status(known[pid], privacy) != 'dead'}
     safe_names = {pid: confirmed_name(person) for pid, person in known.items()
                   if not host_private and life_status(person, privacy) != 'dead'
-                  and any(n.get('inferred_parts') for n in person.get('names', []))}
+                  and (pid in protected_merges or any(n.get('inferred_parts') for n in person.get('names', [])))}
     for pid, name in safe_names.items():
         if pid in feed.get('names', {}):
             feed['names'][pid] = {**{lang: name for lang in instance.languages},
@@ -119,9 +123,16 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
                 result.append(known[pid].get('id', pid))
         return list(dict.fromkeys(result))
 
-    for group in feed.get('gens', []):
-        if restricted(group.get('ids', [])):
+    limited_generations = set()
+    for index, group in enumerate(feed.get('gens', [])):
+        ids = group.get('ids', [])
+        if restricted(ids):
             group['years'] = ''
+        if protected_merges.intersection(ids):
+            limited_generations.add(index)
+            names = dict.fromkeys(confirmed_name(known[pid]) for pid in ids)
+            group['name'] = {lang: ' · '.join(filter(None, names)) for lang in instance.languages}
+            group.pop('kids', None)
 
     def nodes(value):
         if isinstance(value, dict):
@@ -135,22 +146,30 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
             for child in value:
                 nodes(child)
 
-    def show(block):
-        return not restricted(block['people']) and (
-            host_private or not any(map(withheld, text_sources(block))))
+    def show(block, defaults=(), sources=()):
+        people = block['people']
+        cited = text_sources(block) or (sources if not people else ())
+        return not restricted(people or defaults) and (host_private or not any(map(withheld, cited)))
 
     def withhold_game(game):
         return not host_private and any(map(withheld, game_sources(game)))
 
     for chapter in [feed, *feed.get('chapters', [])]:
         defaults = chapter.get('people', [])
+        sources = text_sources(chapter)
+        protected_cast = protected_merges.intersection(defaults)
+        if protected_cast:
+            chapter.pop('year', None)
+        if (gen := chapter.get('gen')) and (protected_cast or limited_generations.intersection(gen['at'])):
+            gen.pop('who', None)
+            gen.pop('where', None)
         nodes(chapter.get('tree', {}))
         for field in (('title', 'lead', 'period', 'line') if chapter is feed else ('title', 'text', 'more', 'ask', 'text_kids')):
             blocks = chapter.get('_prose', {}).get(field)
             if blocks is not None:
                 shown = []
                 for block in blocks:
-                    if show(block):
+                    if show(block, defaults, sources):
                         shown.append(block['text'])
                         continue
                     alternative = block.get('otherwise')
@@ -165,7 +184,7 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
                     for lang in instance.languages}
                 if field == 'text_kids' and chapter.get('kids'):
                     chapter['kids']['text'] = chapter[field]
-            elif chapter.get(field) and restricted(defaults):
+            elif chapter.get(field) and (restricted(defaults) or not host_private and any(map(withheld, sources))):
                 chapter.pop(field)
         for field in ('facts', 'variants', 'places', 'extras', 'links', 'kids'):
             if not chapter.get(field):
@@ -174,7 +193,7 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
             kept = []
             for item in items:
                 ids = restricted(item.get('_people', defaults))
-                if not ids:
+                if not ids and (field != 'kids' or host_private or not any(map(withheld, text_sources(item)))):
                     kept.append(item)
             if not kept:
                 chapter.pop(field)
@@ -186,7 +205,8 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
         if flow := chapter.get('flow'):
             protected = restricted(defaults)
             for beat in flow:
-                game = beat.get('do', {}).get('game', {})
+                activity = beat.get('do', {})
+                game = activity.get('game') or activity.get('assembly', {})
                 if protected or withhold_game(game):
                     beat.pop('do', None)
         # Authoring classification is not part of the reader's story.

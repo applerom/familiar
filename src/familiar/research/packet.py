@@ -6,6 +6,7 @@
 # - graph-only people and additive evidence retain their contribution locators [review: engine lead]
 # - reviewer evidence excludes owner weights until the argument stage [review: engine lead]
 # - bounded packets name omitted entries and missing collections [review: engine lead]
+# - the packet declares its internal audience in its own bytes [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (declared reader surfaces and default-deny policy)
 # - MOD-FAMILY-WRITER (the sole filesystem and generation boundary)
@@ -46,7 +47,8 @@ def packet(instance, *, case=None, people=(), mode='owner', stage='evidence', ma
     """Assemble the line packet; locators are relative to the family root, never host paths."""
     from familiar.instance.gate import evaluate
     verdict = evaluate(instance)
-    envelope = {'output': {'state': 'preview'}, 'trust': {'blocked': verdict['blocked'], 'findings_count': len(verdict['findings'])}}
+    envelope = {'audience': 'internal', 'output': {'state': 'preview'},
+                'trust': {'blocked': verdict['blocked'], 'findings_count': len(verdict['findings'])}}
     reserve = len(json.dumps(envelope)) + 4
     result = _relative(_packet(instance, case=case, people=people, mode=mode, stage=stage,
                                max_chars=max_chars - reserve), str(instance.root))

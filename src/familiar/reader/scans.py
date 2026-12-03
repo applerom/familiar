@@ -3,8 +3,12 @@
 # PRD_REF: docs/PRD.md#TRUST
 # INVARIANTS:
 # - selection and delivery resolve the same declared record references under the family or originals root [review: engine lead]
+# - a missing mapped copy does not hide a confined family-relative capture [review: engine lead]
+# - marked crops can use each explicitly named local sheet in a prose locator [review: engine lead]
 # - browser images and PDF pages are re-encoded pixels; source metadata and paths never become media payloads [review: engine lead]
 # - derivatives bind the exact source bytes and do not modify permanent media [review: engine lead]
+# - source bytes, rendering parameters and decoder versions select a rendition under an explicit rendering revision [review: engine lead]
+# - displayed portraits, image pairs and covers count as routes to the papers they show [review: engine lead]
 # CHANGES_WITH:
 # - MOD-DISPLAY-INPUTS
 # - MOD-READER-DOCUMENTS
@@ -16,6 +20,8 @@ import re
 from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
+
+from familiar.research.coverage_evidence import RESEARCH_TRACE, place_scope
 
 
 class CaptureReference(NamedTuple):
@@ -29,10 +35,13 @@ _FRAME_KEYS = ('locator', 'image', 'images', 'scan', 'scans', 'capture', 'captur
 _FRAME = re.compile(
     r'(?P<path>[^<>"|?*\r\n]+?\.(?:jpe?g|png|webp|tiff?|gif|bmp|pdf))'
     r'(?:#page=(?P<page>[1-9][0-9]{0,5}))?(?=$|[\s,#)\]])', re.IGNORECASE)
+_LOCAL_START = re.compile(r'(?<![\w./:\\-])(?:archive:|captures[/\\]|originals[/\\])')
 WEB_SIDE = 1800
+# Raise when the encoded rendition changes. Reader layout and checks have their own keys.
+RENDITION_VERSION = 1
 
 
-def candidates(record):
+def candidates(record, *, all_references=False):
     def extract(node):
         if isinstance(node, dict):
             for key in _FRAME_KEYS:
@@ -45,8 +54,12 @@ def candidates(record):
                 value = part.strip(" \t`'\"")
                 if '://' in value or value.startswith(('//', '\\\\')):
                     continue
-                if match := _FRAME.match(value):
-                    yield CaptureReference(match['path'], int(match['page']) if match['page'] else None)
+                starts = [0]
+                if all_references:
+                    starts.extend(prefix.start() for prefix in _LOCAL_START.finditer(value) if prefix.start())
+                for start in starts:
+                    if match := _FRAME.match(value, start):
+                        yield CaptureReference(match['path'], int(match['page']) if match['page'] else None)
 
     refs = dict.fromkeys(scan for section in (record.get('source'), record, record.get('collector_note'))
                          for scan in extract(section))
@@ -81,6 +94,119 @@ def missing_images(instance, graph):
     return result
 
 
+def paper_place(record):
+    if record.get('record_role') != RESEARCH_TRACE and (scope := place_scope(record)):
+        return scope['place']
+    return None
+
+
+def _asset_records(assets, source_records):
+    for row in assets:
+        origin, sid = row.get('origin'), row.get('source_id')
+        rid = (origin.get('record') if isinstance(origin, dict) else None) or source_records.get(sid, sid)
+        if rid:
+            yield '/' + row['export'], rid
+
+
+def registered_papers(assets, source_records):
+    return _asset_records((row for row in assets if row.get('kind') in {'crop', 'document-scan'}), source_records)
+
+
+def paper_findings(instance, feeds):
+    """Find held images a family cannot open and chapter cuts with no card link."""
+    from familiar.checks.engine import load, record_paths
+    from familiar.instance.publication import restrict_graph
+    from familiar.tree.builder import _build
+
+    # Attribute the cards before adding the stories. A chapter's cast cannot
+    # supply a person's link to a paper that the card never carried.
+    graph = restrict_graph(instance, _build(instance, family_display=True), host_private=True)
+    sources, people = graph.get('sources', {}), graph['people']
+    assets = load(instance.path('media') / 'manifest.json', {}).get('assets', [])
+    source_records = {sid: row.get('record') or sid for sid, row in sources.items()}
+    asset_records = dict(_asset_records(assets, source_records))
+    full_records = {source['record'] for source in sources.values() if source.get('record') and not source.get('excerpt')}
+
+    def image_records(image):
+        if isinstance(image, str):
+            if rid := asset_records.get(image):
+                yield rid
+        elif image and (asset := image.get('asset')):
+            sid = image.get('sourceSid') or image.get('sid')
+            if rid := image.get('record') or source_records.get(sid) or asset_records.get(asset):
+                yield rid
+            for child in (image.get('ours'), image.get('orig'), image.get('originalAsset'), *image.get('portraits', [])):
+                yield from image_records(child)
+
+    def references(rows):
+        return {sid for row in rows for field in ('sources', 'provenance') for sid in row.get(field, [])}
+
+    card_records, weak_only = set(), {}
+    for pid, person in people.items():
+        if person.get('placeholder'):
+            continue
+        weak, strong = [], []
+        for fact in person.get('facts', []):
+            weight = fact.get('weight')
+            (weak if isinstance(weight, (int, float)) and weight < .3 else strong).append(fact)
+        cited = references([*strong, *person.get('names', []), *person.get('notes', []), *person.get('events', [])])
+        weak_only[pid] = references(weak) - cited
+        card_records.update(source_records[sid] for sid in cited if sid in source_records)
+        for image in (person.get('portrait'), *person.get('media', []), *person.get('illustrations', [])):
+            card_records.update(image_records(image))
+    card_records.update(source_records[sid] for sid, source in sources.items()
+                        if any(pid in weak_only and sid not in weak_only[pid] for pid in source.get('subjects', [])))
+
+    cut_records, chapter_records = set(), set()
+
+    def chapter_papers(chapter):
+        for paper in chapter.get('records', []):
+            visible_assets = [part.get('asset') for part in (paper, *paper.get('parts', [])) if part.get('asset')]
+            if (rid := paper.get('record')) and visible_assets:
+                cut_records.add(rid)
+            if rid and (paper.get('full') or rid in full_records and not paper.get('excerpt')):
+                chapter_records.add(rid)
+            for asset in (*visible_assets, paper.get('full')):
+                chapter_records.update(image_records(asset))
+        for image in [chapter.get('picture'), *chapter.get('figures', [])]:
+            chapter_records.update(image_records(image))
+        for keepsake in chapter.get('keepsakes', []):
+            records = set(image_records(keepsake))
+            chapter_records.update(records)
+            if any(owner in people for owner in keepsake['owners']):
+                card_records.update(records)
+        for extra in chapter.get('extras', []):
+            chapter_papers(extra)
+
+    for feed in feeds:
+        if poster := feed.get('poster'):
+            chapter_records.update(image_records(poster))
+        elif cover := feed.get('cover'):
+            chapter_records.update(image_records({'asset': cover, 'record': feed.get('_cover_record')}))
+        for chapter in feed['chapters']:
+            chapter_papers(chapter)
+    unlinked = cut_records - card_records
+    reachable = card_records | cut_records | chapter_records
+    registered = {rid for asset, rid in registered_papers(assets, source_records)
+                  if rid not in reachable and instance.media_file(asset)}
+    unreachable, without_card = [], []
+    for rid, file in sorted(record_paths(instance).items()):
+        if rid in reachable and rid not in unlinked:
+            continue
+        try:
+            record = load(file, {})
+        except (OSError, ValueError):
+            continue  # The instance report already names unreadable records.
+        if not isinstance(record, dict) or record.get('id') != rid or record.get('record_role') == RESEARCH_TRACE:
+            continue
+        row = {'id': rid, 'title': record.get('title', '')}
+        if rid not in reachable and not paper_place(record) and (rid in registered or selected_capture(instance, record)[1]):
+            unreachable.append(row)
+        if rid in unlinked:
+            without_card.append(row)
+    return {'unreachable': unreachable, 'feed_without_card': without_card}
+
+
 def _present(instance, value):
     try:
         return instance.local(value).is_file()
@@ -98,15 +224,18 @@ def capture_path(instance, reference, *, resolve=Path.resolve):
     source_root = getattr(instance, '_snapshot_source_root', instance.root)
     if Path(locator).is_absolute() and requested.is_relative_to(source_root):
         requested = instance.root / requested.relative_to(source_root)
+    mapped = None
     if not Path(locator).is_absolute():
         try:
             mapped = instance.local(locator)  # captures/originals kept outside git resolve through the map
         except ValueError:
             mapped = None
-        if mapped is not None and not mapped.is_relative_to(instance.root):
+        if mapped is not None and not mapped.is_relative_to(instance.root) and mapped.is_file():
             return mapped
     path = resolve(requested)
-    return path if path.is_relative_to(instance.root) or path.is_relative_to(originals) else None
+    if path.is_relative_to(instance.root) or path.is_relative_to(originals):
+        return path if path.is_file() or mapped is None else mapped
+    return mapped
 
 
 def selected_capture(instance, record):
@@ -117,11 +246,11 @@ def selected_capture(instance, record):
     return None, None
 
 
-def _jpeg(image):
+def _jpeg(image, max_side=WEB_SIDE):
     from PIL import Image, ImageOps
 
     image = ImageOps.exif_transpose(image)
-    image.thumbnail((WEB_SIDE, WEB_SIDE), Image.Resampling.LANCZOS)
+    image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
     pixels = image.convert('RGBA')
     clean = Image.new('RGB', pixels.size, 'white')
     clean.paste(pixels, mask=pixels.getchannel('A'))
@@ -178,7 +307,7 @@ def _pdf(raw, number):
     return body + trailer + tail
 
 
-def derivative(raw, *, pdf=False, page=None):
+def derivative(raw, *, pdf=False, page=None, max_side=WEB_SIDE):
     """A missing decoder or unreadable image leaves the canonical reading available."""
     try:
         from PIL import Image
@@ -197,6 +326,6 @@ def derivative(raw, *, pdf=False, page=None):
             except PdfiumError:
                 return None
         with Image.open(io.BytesIO(raw)) as image:
-            return _jpeg(image)
+            return _jpeg(image, max_side)
     except (ImportError, OSError, ValueError, Image.DecompressionBombError):
         return None

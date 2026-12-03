@@ -607,6 +607,8 @@ field_other="As it was"
 [desk.correspondence]
 title="Letters"
 send_now="What to send now"
+pack_title="Letters for tonight"
+other_letters="Other letters"
 empty_ready="No letters to send."
 line_unknown="Unassigned line"
 person_unknown="Unassigned person"

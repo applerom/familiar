@@ -17,6 +17,7 @@
         "disclosure": "Face details are inferred from a poor print; compare with the original",
         "recipe": {
           "version": 1,
+          "colourisation": true,
           "original_asset": "/portraits/invented-original.png",
           "original_sha256": "REPLACE_WITH_ORIGINAL_SHA256",
           "sha256": "REPLACE_WITH_VERSION_SHA256",
@@ -36,6 +37,7 @@
         "disclosure": "The original does not resolve the gaze; this is an alternative",
         "recipe": {
           "version": 1,
+          "colourisation": true,
           "original_asset": "/portraits/invented-original.png",
           "original_sha256": "REPLACE_WITH_ORIGINAL_SHA256",
           "sha256": "REPLACE_WITH_VERSION_SHA256",

@@ -5,11 +5,9 @@
 # - initialization creates config and byte-preserving git defaults without replacing existing files [test: tests/journeys/test_installed_engine.py::test_installed_engine]
 # - scoped diagnostics list every selected finding and cannot imply family publication readiness [review: engine lead]
 # - whole-instance reports count and name working research findings separately from blocking errors [review: engine lead]
-# - release drift is visible in text and JSON diagnostics [review: engine lead]
-# - recorded wheel provenance requires matching installed package bytes [review: engine lead]
 # CHANGES_WITH:
 # - docs/PRD.md#INSTANCE
-# - MOD-INSTANCE-PACKS (question source cards and language answers)
+# - MOD-INSTANCE-PACKS (question source cards, language answers and everyday-life cards)
 # :END_MODULE_CONTRACT
 import json
 import sys
@@ -31,11 +29,6 @@ def register(commands):
     actions.add_parser("paths")
     citations = actions.add_parser('keep-citations', help='Preserve files cited under tmp/ in captures/evidence/')
     citations.add_argument('--dry-run', action='store_true', help='List the proposed transfers without writing')
-    upgrade = actions.add_parser('upgrade', help='Carry stored forms over to the installed release')
-    upgrade.add_argument('--dry-run', action='store_true', help='Report what would change; write nothing')
-    release = actions.add_parser('record-release', help='Record an installed wheel and its source commit')
-    release.add_argument('--wheel', type=Path, required=True)
-    release.add_argument('--commit', required=True)
     init = actions.add_parser("init")
     init.add_argument("directory", type=Path)
     init.add_argument("--title", default="Untitled family")
@@ -70,14 +63,12 @@ def advice_lines(findings):
 def run(args):
     try:
         if args.action == "init":
-            from familiar import __version__
-
             from .writer import initialize
             config = args.directory / 'familiar.toml'
             pack = {'ru': 'ru', 'pl': 'pl', 'en': 'demo-english'}.get(args.language)
             packs = f'language_packs = {{ {json.dumps(args.language)} = {json.dumps(pack)} }}\n' if pack else ''
             initialize(args.directory, f'schema_version = 1\nregion_packs = []\n{packs}\n'
-                       f'[engine]\nversion = "{__version__}"\n\n[family]\n'
+                       '[family]\n'
                        f'id = "{uuid4()}"\ntitle = {json.dumps(args.title)}\n'
                        f'source_language = {json.dumps(args.language)}\n'
                        f'languages = [{json.dumps(args.language)}]\n\n[settings]\n'
@@ -85,22 +76,6 @@ def run(args):
             print(str(config.resolve()))
             return 0
         instance = Instance(args.root)
-        if args.action == 'record-release':
-            print(record_release(instance, args.wheel, args.commit))
-            return 0
-        if args.action == 'upgrade':
-            from familiar import __version__
-
-            from .upgrade import upgrade
-            found = upgrade(instance, apply=not args.dry_run)
-            for release, name, lines in found:
-                print(f'{release}: {name}')
-                for line in lines:
-                    print(f'  {line}')
-            print(f"upgrade: {'nothing to carry over' if not found else f'{len(found)} steps'}"
-                  f"{' (dry run, nothing written)' if found and args.dry_run else ''}; pinned "
-                  f"{instance.engine_version or 'none'}, installed {__version__}; next: instance check")
-            return 0
         if args.action == 'keep-citations':
             from .citations import preserve
             kept, missing, files = preserve(instance, apply=not args.dry_run)
@@ -116,12 +91,9 @@ def run(args):
             report = check(instance, paths=args.path, prefix=args.prefix)
             from familiar import __version__
             report['engine_version'] = __version__
-            report['pinned_engine_version'] = instance.engine_version
-            report['warnings'] = [message] if (message := instance.engine_warning()) else []
             if args.json:
                 print(json.dumps(report, indent=2))
             else:
-                from familiar import __version__
                 print(f"instance: {'valid' if report['valid'] else 'invalid'}; "
                       f"{len(report['errors'])} errors; engine: Familiar {__version__}")
                 if report.get('scope'):
@@ -132,6 +104,17 @@ def run(args):
                     print(f"documents: {len(images)} cited records name an image that is not on disk")
                     for finding in images:
                         print(f"HINT: {finding['location']}: {', '.join(finding['images'])}; {finding['message']}")
+                papers = report.get('paper_findings', {})
+                for key, label in (
+                    ('unreachable', 'held papers with an image and no card, place or chapter'),
+                    ('feed_without_card', 'chapter cuts whose record has no person card'),
+                ):
+                    if key in papers:
+                        rows = papers[key]
+                        prefix = 'ADVICE' if rows else 'documents'
+                        print(f"{prefix}: {len(rows)} {label}")
+                        for row in rows:
+                            print(f"  {row['id']} · {row['title']}" if row['title'] else f"  {row['id']}")
                 for row in report.get('quarantine', []):
                     print(f"QUARANTINE: {row['file']} ({row['author']}): waits for {', '.join(row['waits'])}; "
                           'not applied until committed')
@@ -141,16 +124,20 @@ def run(args):
                     label = {'ru': 'исследование в работе', 'pl': 'badania w toku'}.get(instance.source_language,
                                                                                          'research in progress')
                     print(f"{label}: {work['count']} findings; {len(work['paths'])} files")
+                    from .research_forms import RECORD_KIND_RULE, RECORD_LANGUAGE_RULE
+                    forms = {}
+                    for row in work['findings']:
+                        if row['weight'] in {RECORD_KIND_RULE, RECORD_LANGUAGE_RULE}:
+                            forms.setdefault(row['location'], []).append(row['message'])
                     for path in work['paths']:
-                        print(f'  {path}')
+                        problems = forms.get(path, [])
+                        print(f'  {path}' + (': ' + '; '.join(problems) if problems else ''))
                 for finding in report.get('surname_findings', []):
                     print(f"{finding['location']}: {', '.join(finding['spellings'])}; {finding['message']}")
                 if hints := report.get('name_findings', []):
                     print(f"names: {len(hints)} tile names a reader may not recognize (all in --json)")
                 for finding in hints[:5]:
                     print(f"HINT: {finding['location']}: {finding['name']}; {finding['message']}")
-                for warning in report['warnings']:
-                    print(f'WARNING: {warning}', file=sys.stderr)
                 for key in (() if report.get('scope') else ('first_chapter_missing', 'full_cycle_missing')):
                     print(f"{key}: {', '.join(report[key]) or 'ready'}")
                 if not report.get('scope'):
@@ -177,6 +164,8 @@ def run(args):
 
 
 def register_pack(commands):
+    from .packs import EVERYDAY_QUESTIONS
+
     parser = commands.add_parser('pack')
     actions = parser.add_subparsers(dest='action', required=True)
     ask = actions.add_parser('ask')
@@ -184,6 +173,19 @@ def register_pack(commands):
     ask.add_argument('--country')
     ask.add_argument('--year', type=int)
     ask.add_argument('--language', help='Read the explicitly selected language pack')
+    everyday = actions.add_parser('everyday', help='Find sourced everyday-life facts')
+    everyday.add_argument('--country', required=True, type=str.upper, help='Present-day ISO country code')
+    everyday.add_argument('--from', dest='first_year', type=int, help='Start year (required unless listing themes)')
+    everyday.add_argument('--to', dest='last_year', type=int, help='Inclusive end year (defaults to --from)')
+    everyday.add_argument('--land', help='Select a land by its id')
+    everyday.add_argument('--theme', help='Select one theme, for example money or post')
+    everyday.add_argument('--question', choices=EVERYDAY_QUESTIONS)
+    views = everyday.add_mutually_exclusive_group()
+    views.add_argument('--brief', dest='everyday_view', action='store_const', const='brief',
+                       help='Print the fact, its present-day comparison and its scope')
+    views.add_argument('--themes', dest='everyday_view', action='store_const', const='themes',
+                       help='List themes and matching card counts')
+    everyday.set_defaults(everyday_view='full')
     calendar = actions.add_parser('calendar')
     calendar.add_argument('date', help='YYYY-MM-DD in the explicitly selected style')
     calendar.add_argument('--country', required=True)
@@ -194,9 +196,26 @@ def register_pack(commands):
 def ask_pack(args):
     import re
 
-    from .packs import answer_sources, question_coverage
+    from .packs import answer_sources, everyday_life, question_coverage
     try:
         instance = Instance(args.root)
+        if args.action == 'everyday':
+            listing_themes = args.everyday_view == 'themes'
+            if args.first_year is None and (not listing_themes or args.last_year is not None):
+                raise ValueError('--from is required for a card lookup or with --to')
+            end = args.first_year if args.last_year is None else args.last_year
+            cards = list(everyday_life(instance.packs, args.country, args.first_year, end,
+                                       land=args.land, theme=args.theme, question=args.question,
+                                       view=args.everyday_view))
+            if not cards:
+                print('Everyday-life gap: no cards match this query in the selected packs.')
+            elif listing_themes:
+                from collections import Counter
+                for theme, count in sorted(Counter(cards).items()):
+                    print(f'{theme} ({count})')
+            else:
+                print('\n\n'.join(cards))
+            return 0
         if args.action == 'calendar':
             from .calendar import calendar
             print(json.dumps(calendar(instance, args.date, args.country, args.style), ensure_ascii=False, indent=2, default=str))
@@ -242,37 +261,3 @@ def ask_pack(args):
     except (ValueError, OSError, RootNotFound) as error:
         print(f'pack: {error}', file=sys.stderr)
         return 1
-
-
-def record_release(instance, wheel, commit):
-    import re
-
-    if not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', commit):
-        raise ValueError('engine commit must be a full lowercase Git object id')
-    if message := instance.engine_warning():
-        raise ValueError(message)
-    import hashlib
-    import io
-    from email.parser import BytesParser
-    from importlib.metadata import distribution
-    from zipfile import ZipFile
-
-    from familiar import __version__
-
-    raw = wheel.read_bytes()
-    installed = distribution('familiar')
-    with ZipFile(io.BytesIO(raw)) as archive:
-        metadata = [n for n in archive.namelist() if n.endswith('.dist-info/METADATA')]
-        if len(metadata) != 1:
-            raise ValueError('wheel must contain one Familiar distribution')
-        meta = BytesParser().parsebytes(archive.read(metadata[0]))
-        if meta['Name'] != 'familiar' or meta['Version'] != __version__:
-            raise ValueError(f'wheel is not the installed Familiar {__version__}')
-        names = [n for n in archive.namelist() if n.startswith('familiar/') and not n.endswith('/')]
-        if not names or any(not installed.locate_file(n).is_file() or
-                            installed.locate_file(n).read_bytes() != archive.read(n) for n in names):
-            raise ValueError('wheel bytes differ from the installed engine; install this wheel first')
-    value = {'engine_version': __version__, 'commit': commit, 'wheel': wheel.name,
-             'sha256': hashlib.sha256(raw).hexdigest()}
-    from .writer import engine_release
-    return engine_release(instance, value)

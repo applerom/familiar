@@ -44,8 +44,9 @@ findings.
 - The chapter text beyond the card's caption: the card already chose the
   minute.
 - Research notes, cases, records.
-- Real photographs of living people or children: they never go to a
-  generator.
+- Photographs from outside the family archive stay out of the generator.
+  For a portrait or restoration, follow the drawing skill's family-photo
+  rules and keep its original one tap away.
 
 ## Done
 

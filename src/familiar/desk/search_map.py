@@ -270,9 +270,10 @@ def page(active, w, view, *, language=None, texts=None, protected=None):
 
 def project(active, w, languages=()):
     """{page name: bytes} in the family's language and each (language, words, texts); empty when the journals cannot be read."""
+    from familiar.instance.writer import desk_checked
     from familiar.research.search_map import build
     try:
-        view = build(active)
+        view = desk_checked(active, 'search_map', lambda: build(active))
     except (ValueError, OSError, KeyError, TypeError, AttributeError):
         return {}
     if not view['series_list'] and not view['access'] and not any(line['bases'] for line in view['lines']):

@@ -1,0 +1,71 @@
+status = "draft"
+
+[questions]
+circle = "Whom did they leave and join? Who paid, travelled, lodged, vouched or worked with them?"
+money = "Whose money paid for it? What would the sum buy at home, in the same years?"
+home = "What address and household did each paper name? Who lived under the same roof or next door?"
+work = "What did the job involve, how many people did it and what were the hours and pay?"
+papers = "What name and standing did they give? What did they sign, swear or have written for them?"
+place = "What changed in that place during their years there? What puts this person in reach of it?"
+stakes = "What could they gain or lose? Give a number and unit for land, horse, dowry, call-up, passport, debt or family ration where relevant, with place, period and a contemporary source."
+differences = "Which readings part? Keep the wording and locator of each, with possible explanations and the next discriminating paper."
+ring = "Who else on the sheet, in the village, the parish and the district met the same thing in the same months? Count them by kind and date. What event does the count point to, what does the region's history say of those months, and what could the people themselves not have known? State the supposition and its weight."
+
+[kind.overseas-emigrant]
+status = "worked"
+questions = [
+  "Read both sides of each manifest, including the rows around the passenger. Follow payer, money, contacts on both shores, previous crossings and detention. Which neighbours travelled in a chain?",
+  "Put housemates, parish, work and addresses in year order. Check who rented and who bought, and find the employer, trade, wages, hours, strikes and what the pay bought on both shores.",
+  "Compare the voices on the forms: name, age, birthplace, entry, spouse, signatures, witnesses, language and citizenship. Preserve changes and claim dates such as a licence and a ceremony separately.",
+  "Follow the town and the family: travel agent or banker, remittances, church or mutual aid, recession or wartime. Bring the price of leaving and a period image with holder and rights.",
+]
+
+[kind.soldier-and-prisoner]
+status = "worked"
+questions = [
+  "Start at call-up and the yard. Who else was called, left as a worker or received the ration? What did regulations say about a missing or captured man's family?",
+  "Read the hospital sheet, loss list and prisoner card whole. Set their neighbouring lines beside the regiment's days, the hospital and train, and the next unit. Count covered men by outcome.",
+  "Follow the prisoners from the same action through transit, the camp, work details and repatriation. Mark the difference between missing, captured, home again and still untraced.",
+  "Report what happened to the man's yard during absence and on return. Give dated numbers for the ration or pay, or identify the exact gap. Preserve differing dates, places and unit readings.",
+]
+
+[kind.partisan]
+status = "worked"
+questions = [
+  "Read the whole personnel sheet, both sides, with enlistment, previous address, nearest kin, date of departure and referral, wounds, awards and signatures. Compare the roster and later award index.",
+  "Follow the unit's diary, neighbouring people on its rolls and the places named for the family. Compare the last pre-war household list with wartime investigation and post-war lists.",
+  "Date the village losses with testimony and commission lists. Count houses and people with the source's coverage, check the headings, and leave a suspected household unlinked until a record joins it.",
+  "Distinguish a wartime namesake, an actual partisan and a family identification. Follow referral, mobilisation, hospital and demobilisation separately, and carry the divergent year or spelling to the story.",
+]
+
+[kind.teacher]
+status = "stub"
+[kind.priest]
+status = "stub"
+[kind.peasant-yard]
+status = "stub"
+[kind.collective-farmer]
+status = "stub"
+[kind.deported]
+status = "stub"
+[kind.forced-labourer]
+status = "stub"
+[kind.orphan]
+status = "stub"
+[kind.town-worker]
+status = "stub"
+
+[play.crossing-with-neighbours]
+kind = "overseas-emigrant"
+yield = "The chain of travel on a whole manifest, with named contacts, money and the limits of each identification."
+steps = ["Read the front and back and the neighbouring rows.", "Trace senders, hosts and recurring addresses on both shores.", "Compare voyage dates and spellings before linking an entry."]
+
+[play.life-across-papers]
+kind = "overseas-emigrant"
+yield = "A chronology of work, house, witnesses and signatures, with contradictions and prices in period units."
+steps = ["Put the manifest, civil forms, directories, work and property records in time order.", "Compare one field at a time.", "Return the turns a family can retell and the next paper that would change them."]
+
+[play.partisan-and-village]
+kind = "partisan"
+yield = "The person's wartime route next to the household and the losses of the village, with kinship still weighed on its own evidence."
+steps = ["Read the whole personnel sheet and the unit's rosters.", "Put addresses and named kin beside pre-war household lists and the wartime investigation.", "Give dated losses and separate the unresolved namesake and household."]

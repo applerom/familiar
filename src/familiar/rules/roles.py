@@ -3,6 +3,7 @@
 # PRD_REF: docs/PRD.md#ROLES
 # INVARIANTS:
 # - registered roles and shipped sheets match exactly [review: engine lead]
+# - scenarist resolves to the feed-author rules and sheet [review: engine lead]
 # CHANGES_WITH:
 # - docs/PRD.md#ROLES (sheet stems must match registry ids)
 # - pyproject.toml (method resource destination)
@@ -15,6 +16,7 @@ ROLES = dict.fromkeys((
     "shot-director", "artist", "reviewer", "translator",
 ))
 ROLES = {role: role for role in ROLES}
+ALIASES = {'scenarist': 'feed-author'}
 
 
 def method_root():

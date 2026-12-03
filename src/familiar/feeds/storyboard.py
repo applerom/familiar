@@ -8,7 +8,7 @@ from urllib.parse import quote
 from familiar.rules.cascade import Registry
 from familiar.rules.roles import method_root
 
-from .rhythm import WORDS, notes_for_rows, report
+from .rhythm import notes_for_rows, report, story_counts, text
 from .studio import Importer, LABELS, relative
 
 
@@ -43,6 +43,8 @@ class Page:
         return path if path.is_file() else None
 
     def visual(self, item):
+        if 'ours' in item:
+            item = item['ours']
         if 'file' in item:
             source = item['file']
             rel = self.importer.export(source)
@@ -64,7 +66,13 @@ class Page:
         return f'<figure class="frame" style="aspect-ratio:{width}/{height}">{escape(item["says"])}</figure>'
 
     def paper(self, item):
-        if 'file' in item:
+        if 'doc' in item:
+            snippet = (self.importer.old_documents.get(item['doc'], {}).get('snippets') or [{}])[0]
+            item = {'caption': item['caption'], 'reading': snippet.get('read', ''),
+                    'record': item['doc'], **({'asset': snippet['asset']} if snippet.get('asset') else {})}
+            path = self.importer.media_file(relative(item['asset'].lstrip('/'))) if 'asset' in item else None
+            caption = item['caption']
+        elif 'file' in item:
             path = self.local_file(item['file']) or self.importer.media_file(self.importer.export(item['file']))
             caption = item['caption']
         else:
@@ -83,6 +91,12 @@ class Page:
                 f'<p>{marked_reading(item["reading"])}</p></figure>')
 
     def game(self, item):
+        if item['kind'] == 'assembly':
+            spec = self.importer.old_play.get('assemblies', {}).get(item['key'], {})
+            words = [text(spec.get(k), self.language) for k in ('title', 'ask', 'after', 'difference')]
+            return '<div class="game">' + ''.join(
+                f'<p>{escape(word)}</p>' for word in words if word
+            ) + '</div>'
         options = item['options']
         if 'answers' in item:
             response = ''.join(f'<details><summary>{escape(option)}</summary><p>{escape(answer)}</p></details>'
@@ -99,34 +113,33 @@ class Page:
         show = {'T': lambda text: f'<p class="text">{escape(text)}</p>',
                 'L': self.visual, 'R': self.paper, 'D': self.game}
         body = ''.join(show[tag](item) for tag, item, _ in ch['flow'])
-        more = ''.join(f'<li>{escape(line)}</li>' for line in ch['more'])
+        more = ''.join(f'<li>{escape(line.removeprefix("- "))}</li>' for line in ch['more'].splitlines() if line)
         return (f'<article id="{ch["id"]}"><p class="year">{escape(ch["year"])}</p>'
-                f'<h2>{escape(ch["title"])}</h2>{self.visual(ch["picture"][0])}{body}'
-                f'<details><summary>{self.words[2]}</summary><p>{escape(ch["kids"])}</p></details>'
+                f'<h2>{escape(ch["title"])}</h2>{self.visual(ch["picture"][0]) if ch["picture"][0] else ""}{body}'
+                f'<details><summary>{self.words[2]}</summary><p>{escape(ch.get("kids", ""))}</p></details>'
                 f'<p class="ask">{escape(ch["ask"])}</p>'
                 f'<details><summary>{self.words[3]}</summary><ul>{more}</ul></details></article>')
 
 
-def strips(chapters):
-    from itertools import groupby
-
+def strips(chapters, language):
+    beat_names = {'T': 'text', 'L': 'look', 'R': 'look', 'D': 'do', 'frame': 'frame'}
     rows = []
     for ch in chapters:
-        sequence = ['L' if 'file' in ch['picture'][0] else 'frame']
-        lengths = [len(WORDS.findall(item)) for tag, item, _ in ch['flow'] if tag == 'T']
+        sequence = [] if ch['picture'][0] is None else ['L' if 'file' in ch['picture'][0] else 'frame']
+        paragraphs = [item for tag, item, _ in ch['flow'] if tag == 'T']
         sequence.extend('frame' if tag == 'L' and 'file' not in item else tag for tag, item, _ in ch['flow'])
-        rows.append({'id': ch['id'], 'title': ch['title'], 'strip': sequence,
-                     'words': sum(lengths), 'paragraphs': len(lengths), 'paragraph': max(lengths, default=0),
-                     'kids': len(WORDS.findall(ch['kids'])), 'look': sequence.count('L') + sequence.count('R'),
-                     'frame': sequence.count('frame'), 'do': sequence.count('D'),
-                     'run': max((sum(1 for _ in group) for tag, group in groupby(sequence) if tag == 'T'), default=0)})
+        counts = story_counts(paragraphs, ch.get('kids', ''), (beat_names[tag] for tag in sequence),
+                              title=ch['title'], language=language)
+        rows.append({'id': ch['id'], 'title': ch['title'], 'strip': sequence, **counts,
+                     'look': sequence.count('L') + sequence.count('R'),
+                     'frame': sequence.count('frame'), 'do': sequence.count('D')})
     return rows
 
 
 def render(instance, loaded, out):
     page = Page(instance, loaded, out)
     registry = Registry(method_root() / 'rules', instance)
-    rows = strips(page.chapters)
+    rows = strips(page.chapters, page.language)
     notes = report(rows, notes_for_rows(registry, 'feed:' + page.meta['id'], rows))
 
     def localized(key):

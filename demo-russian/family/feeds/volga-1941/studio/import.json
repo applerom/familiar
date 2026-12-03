@@ -1,0 +1,12 @@
+{
+  "chapter_count": 5,
+  "cover_from_first": false,
+  "mentions": {
+    "EMMA": [
+      ["schmidt-name", "gnadenflur-origins", "gnadenflur-1941", "steppe-meeting", "gnadenflur-1994"], "Эмм\\w*"
+    ],
+    "ANDREY": [
+      ["gnadenflur-1941", "steppe-meeting"], "Андре\\w*"
+    ]
+  }
+}

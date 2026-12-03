@@ -24,7 +24,8 @@ from .gate import boundary
 
 STATES = {'draft', 'ready', 'sent', 'answered', 'closed', 'not_needed'}
 CHANNELS = {'forum', 'archive', 'message'}
-PLANNING = {'aim', 'priority', 'cost', 'cost_note', 'kind', 'how', 'relevance'}
+PLANNING = {'aim', 'priority', 'cost', 'cost_note', 'kind', 'how', 'relevance', 'pack'}
+PACK_TEXT = ('title', 'settles', 'cost', 'manual')
 EDITABLE = {'title', 'recipient', 'channel', 'destination', 'follow_up', 'language',
             'text', 'people', 'question', 'request', 'sender', 'subject'} | PLANNING
 ACTIONS = {'correspondence_sent', 'correspondence_reply'}
@@ -68,6 +69,15 @@ def validate(row, *, migrating=False):
             raise ValueError('Correspondence aim.people must be an array of person IDs')
         if aim.get('version') is not None and not isinstance(aim['version'], str):
             raise ValueError('Correspondence aim.version must be a version ID or null')
+    if (pack := row.get('pack')) is not None:
+        if not isinstance(pack, dict) or set(pack) - {'order', 'step', *PACK_TEXT}:
+            raise ValueError('Correspondence pack must contain order, optional step, title, settles, cost and manual')
+        for key, number in (('order', pack.get('order')), ('step', pack.get('step', 1))):
+            if type(number) is not int or number < 1:
+                raise ValueError(f'Correspondence pack.{key} must be a positive integer')
+        for key in PACK_TEXT:
+            if not isinstance(pack.get(key), str) or not pack[key].strip():
+                raise ValueError(f'Correspondence pack.{key} must be nonempty text')
     # Null: the answer returns to the sender's own mailbox, which is not ours to name.
     if row.get('follow_up') is not None:
         address(row['follow_up'])
@@ -175,6 +185,12 @@ def reply_changes(instance, row, raw, *, by, at, source, meaning='', literal_tex
 def apply_feedback(instance, data, *, local=False):
     if data.get('kind') not in ACTIONS:
         return
+    from .writer import correspondence_lock
+    with correspondence_lock(instance):
+        return _apply_feedback(instance, data, local=local)
+
+
+def _apply_feedback(instance, data, *, local):
     from .writer import mutate
     mark = instance._inside('family/feedback/read/' + data['id'] + '.json')
     if mark.exists():
@@ -218,12 +234,20 @@ def apply_feedback(instance, data, *, local=False):
 
 
 @boundary('transaction')
-def change(instance, action, *, identity=None, value=None, by=None, at=None,
+def change(instance, action, **options):
+    from .writer import correspondence_lock
+    with correspondence_lock(instance):
+        return _change(instance, action, **options)
+
+
+def _change(instance, action, *, identity=None, value=None, by=None, at=None,
            raw=None, source=None, meaning='', reply_number=None, literal_text=None, extension='.txt',
            outcome=None):
-    from .writer import mutate
-    changes, exclusive = {}, ()
+    from .writer import mutate, write_correspondence
+    changes = {}
     if action == 'create':
+        if not isinstance(value, dict):
+            raise ValueError('Correspondence must be an object; use research form correspondence')
         row = copy.deepcopy(value)
         row.setdefault('state', 'draft')
         row.setdefault('replies', [])
@@ -231,7 +255,6 @@ def change(instance, action, *, identity=None, value=None, by=None, at=None,
             raise ValueError('Create a draft, ready or not-needed letter; use sent/reply for history')
         validate(row)
         path = instance.path('correspondence') / (row['id'] + '.json')
-        exclusive = (path,)
     else:
         path, row = record(instance, identity)
         if action == 'update':
@@ -265,8 +288,11 @@ def change(instance, action, *, identity=None, value=None, by=None, at=None,
         else:
             raise ValueError('Unknown correspondence action')
     validate(row)
-    changes[path] = row
-    mutate(instance, changes, exclusive=exclusive)
+    if changes:
+        changes[path] = row
+        mutate(instance, changes)
+    else:
+        write_correspondence(instance, path, row, create=action == 'create')
     return row['id']
 
 
@@ -320,6 +346,6 @@ def execute(args):
                     options.update(literal_text=args.reply_text, extension=args.file.suffix)
             print(change(instance, action, **options))
         return 0
-    except (ValueError, OSError, KeyError, TypeError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

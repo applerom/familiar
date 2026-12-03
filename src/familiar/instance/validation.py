@@ -11,6 +11,7 @@
 # - absent source details remain null; literal fields need no invented transcript [review: engine lead]
 # - editorial completeness does not block data validation [review: engine lead]
 # - malformed documents, chapters and evidence containers report their file and repair form together [review: engine lead]
+# - an index reading resolves its corpus record and can omit image snippets [review: engine lead]
 # - full checks expose nonblocking birth-clan surname differences after identity resolution [review: engine lead]
 # - search journal rows outside the ledger form are advice that names the migration command, never a refusal [review: engine lead]
 # - a controlled saved zero supports only against arguments; missing read scope or doubtful queries remain unusable [review: engine lead]
@@ -18,6 +19,7 @@
 # - all person references use applied contributions and resolve merged ids to active people [review: engine lead]
 # - a correspondence aim resolves its people and linked research version [review: engine lead]
 # - galleries bind each preserved original and rendition; opaque originals are not family forms [review: engine lead]
+# - whole-instance storage advice reflects live disposable output even when the data verdict is reused [review: engine lead]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE (the shared family boundary contract)
 # - docs/PRD.md#FORMS
@@ -28,6 +30,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -66,16 +69,7 @@ def remember_applied(instance, report):
         state_memory(instance, APPLIED, {'roots': dict(rows, **{root: now})})
 
 
-def _local_file(instance, value):
-    """A record's local file exists in the family or its host-mapped data (kept outside git)."""
-    from .model import InstanceError
-    try:
-        return instance.local(value).is_file()
-    except InstanceError:
-        return False
-
-
-def validate_changes(instance, paths):
+def validate_changes(instance, paths, *, pending_letter=None):
     """Own-item validation; unrelated drafts are neither preconditions nor waivers."""
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
@@ -83,7 +77,7 @@ def validate_changes(instance, paths):
     from .gate import require_assertions
     from .research_forms import numeric_errors
     Registry(method_root() / 'rules', instance)
-    selected = set()
+    selected, incoming = set(), set()
     for path in paths:
         selected.add(str(path))
         if any(path.is_relative_to(instance.path(key)) for key in ('originals', 'captures')):
@@ -96,10 +90,16 @@ def validate_changes(instance, paths):
             selected.update({'evidence', 'evidence source'})
         if path.suffix not in {'.json', '.jsonl'}:
             continue
-        values = ([json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
-                  if path.suffix == '.jsonl' else [json.loads(path.read_text(encoding='utf-8'))])
+        if pending_letter is not None and path == pending_letter[0]:
+            values = [pending_letter[1]]
+        elif path.suffix == '.jsonl':
+            values = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
+        else:
+            values = [json.loads(path.read_text(encoding='utf-8'))]
         for value in values:
             require_assertions(value)
+            if path.is_relative_to(instance.path('contributions')) and isinstance(value, dict):
+                incoming.update(value.get('people', {}))
             if path.parent == instance.path('tree_snapshot'):
                 selected.update(p['id'] for p in value.get('people', []))
             if not path.is_relative_to(instance.path('state')):
@@ -107,7 +107,7 @@ def validate_changes(instance, paths):
                 if errors:
                     raise ValueError('; '.join(errors))
     try:
-        result = _check(instance, selected)
+        result = _check(instance, selected, pending_letter=pending_letter, incoming=incoming)
     except (TypeError, AttributeError, KeyError) as exc:
         raise ValueError('malformed changed item: ' + str(exc)) from exc
     # Draft catalogues may point to a record not saved yet; the output gate
@@ -120,6 +120,7 @@ def validate_changes(instance, paths):
         _build(instance)
     if errors:
         raise ValueError('; '.join(e['message'] for e in errors))
+    return result.get('duplicate_candidates', [])
 
 
 def snapshot_key(instance):
@@ -152,12 +153,12 @@ def check(instance, *, paths=None, prefix=None):
     if not (paths or prefix) and (key := snapshot_key(instance)):
         memo = instance.path('state') / 'verdicts' / (key + '.json')
         try:
-            return dict(json.loads(memo.read_text(encoding='utf-8')), verdict_cache='reused')
+            result = dict(json.loads(memo.read_text(encoding='utf-8')), verdict_cache='reused')
         except (OSError, ValueError):
             result = _full_check(instance)
             from .writer import state_memory
             state_memory(instance, 'verdicts/' + key + '.json', result, keep=8)
-            return result
+        return _storage_advice(instance, result)
     if paths or prefix:
         selected = set()
         for value in paths or []:
@@ -189,7 +190,50 @@ def check(instance, *, paths=None, prefix=None):
         result = _forms(instance, locations)
         return dict(result, scope='selected-files', files=sorted(str(p.relative_to(instance.root)) for p in selected),
                     unverified=['unselected files, family readiness and publication guarantees'])
-    return _full_check(instance)
+    return _storage_advice(instance, _full_check(instance))
+
+
+def _stored_bytes(roots, *, stop_after=None):
+    seen = set()
+    size = 0
+    for root in roots:
+        for folder, directories, names in os.walk(root):
+            directories[:] = [name for name in directories
+                              if name not in {'.git', '__pycache__'}]
+            for name in names:
+                path = Path(folder) / name
+                try:
+                    info = path.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue  # Concurrent builds can swap disposable directories.
+                if path.is_symlink():
+                    continue
+                identity = (info.st_dev, info.st_ino) if info.st_ino else path
+                if identity not in seen:
+                    seen.add(identity)
+                    size += info.st_size
+                if stop_after is not None and size >= stop_after:
+                    return size
+    return size
+
+
+def _storage_advice(instance, result):
+    from familiar.desk.model import output
+
+    try:
+        disposable = _stored_bytes([instance.path(key) for key in ('state', 'build', 'export')]
+                                   + [output(instance), instance._inside('.secrets/desk-reader-cache')])
+        if disposable:
+            owned = _stored_bytes([instance.path(key) for key in
+                                   ('originals', 'captures', 'media', 'media_archive', 'records')],
+                                  stop_after=disposable)
+            if disposable > owned:
+                result['advice'].append({'check': 'disposable-storage', 'location': 'instance storage',
+                    'message': f'Disposable state uses {disposable:,} bytes. Family papers and pictures use '
+                               f'{owned:,} bytes. Run desk build to remove unused build cache files.'})
+    except (OSError, ValueError):
+        pass  # Storage measurements never determine the instance verdict.
+    return result
 
 
 def _full_check(instance):
@@ -220,8 +264,20 @@ def _check_and_explain(instance):
         from familiar.research.name_key import findings as key_findings
         result['surname_findings'] = findings(graph, metadata, instance.source_language) + key_findings(instance, graph, metadata)
         result['name_findings'] = name_findings(graph, instance.languages, instance.source_language)
+        from familiar.tree.parent_advice import single_parent_findings
+        result['advice'].extend(single_parent_findings(graph))
         from familiar.reader.scans import missing_images
         result['image_findings'] = missing_images(instance, graph)
+    from familiar.reader.scans import paper_findings
+    try:
+        feeds = verdict.get('editorial_feeds')
+        if feeds is None:
+            from familiar.feeds.service import _materialize, folders
+            feeds = [_materialize(instance, folder)[0] for folder in folders(instance)]
+        result['paper_findings'] = paper_findings(instance, feeds)
+    except (ValueError, OSError, TypeError, KeyError, AttributeError) as error:
+        result['advice'].append({'check': 'paper-reachability', 'location': 'family view',
+                                 'message': f'Paper reachability could not be counted: {error}'})
     return result
 
 
@@ -271,7 +327,7 @@ def story_hints(instance, versions_rows, evidence, graph, chosen, fail):
         closed = {}
     # A weak link drawn on the main line (evidence association, edge or probable identity) is the tree's own choice.
     drawn = [(e.get('to') or e.get('child'), e.get('from') or e.get('parent'))
-             for e in [*evidence.get('associations', []), *evidence.get('edges', []), *graph.get('edges', [])]
+             for e in [*graph.get('associations', []), *evidence.get('edges', []), *graph.get('edges', [])]
              if isinstance(e, dict) and e.get('main_line') is True]
     for where, row in versions_rows:
         if not chosen(where) or not isinstance(row.get('versions'), list):
@@ -294,7 +350,7 @@ def story_hints(instance, versions_rows, evidence, graph, chosen, fail):
                      'on the main line from another version; move main_line or the choice')
 
 
-def _check(instance, selected=None):
+def _check(instance, selected=None, *, pending_letter=None, incoming=()):
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
 
@@ -350,14 +406,20 @@ def _check(instance, selected=None):
         except (ValueError, OSError, TypeError) as exc:
             fail(gallery_path, str(exc), 'instance.message')
 
+    parsed = {}
+
+    def nonstandard(value):
+        raise ValueError('Nonstandard JSON number: ' + value)
+
     def load(path, default):
         if not path.exists():
             return default
         try:
             from .research_forms import require_container
             from .subjects import normalized
-            return require_container(path, normalized(json.loads(path.read_text(encoding='utf-8'))),
-                                     form='evidence' if path == instance.path('evidence') else None)
+            raw = json.loads(path.read_text(encoding='utf-8'), parse_constant=nonstandard)
+            parsed[path] = raw
+            return require_container(path, normalized(raw), form='evidence' if path == instance.path('evidence') else None)
         except (ValueError, OSError, TypeError) as exc:
             fail(path, str(exc), 'instance.str-exc')
             return default
@@ -366,6 +428,11 @@ def _check(instance, selected=None):
         fail(path, message, 'instance.message')
 
     def rows(key):
+        if key == 'correspondence' and pending_letter is not None:
+            from .research_forms import require_container
+            from .subjects import normalized
+            file, row = pending_letter
+            return [(file, require_container(file, normalized(row)))]
         path = instance.path(key)
         files = [path] if path.is_file() else sorted(path.rglob('*')) if path.exists() else []
         result = []
@@ -497,11 +564,19 @@ def _check(instance, selected=None):
     identity_path = instance.path('identity_decisions')
     decisions = read_json(identity_path, {})
     graph = _assess(instance, _apply_identities(_assess(instance, graph), decisions))
+    duplicates = []
+    if incoming:
+        from familiar.tree.duplicates import compare
+        duplicates = compare(instance, graph, people=incoming & graph['people'].keys())
     people = people_index(graph)
     withdrawn = graph.get('_withdrawnSnapshotCards', [])
-    from .edition import errors as edition_errors
-    for message in edition_errors(instance, withdrawn=withdrawn):
-        fail(instance.path('edition'), message, 'instance.message')
+    edition = instance.path('edition')
+    # A studio snapshot carries its own catalogues and dependencies, so omitted editorial cards
+    # only matter when checking the whole family or validating the editorial input itself.
+    if selected is None or str(edition) in selected:
+        from .edition import errors as edition_errors
+        for message in edition_errors(instance, withdrawn=withdrawn):
+            fail(edition, message, 'instance.message')
     snapshot_refs = people | {pid: snapshot_people[pid] for pid in withdrawn}
     for pid, person in snapshot_people.items():
         if pid in graph['people'] and marked_for_deletion(person) and marked_for_deletion(people[pid]):
@@ -606,10 +681,11 @@ def _check(instance, selected=None):
         for member in [family.get('husband'), family.get('wife'), *family.get('children', [])]:
             ref(member, snapshot_refs, snapshot)
         walk(family, snapshot)
+    from .research_forms import record_form_issues, saved_result_path
     for path, row in records_rows:
         if not chosen(path):
             continue
-        required(row, 'id kind title source language fields', path)
+        required(row, 'id kind title source fields', path)
         if not isinstance(row.get('fields'), dict):
             fail(path, 'fields must be a literal field map', 'instance.fields-must-be-a-literal-field-map')
         if (row.get('reading') is not None and not isinstance(row['reading'], str)) or not (row.get('reading') or row.get('fields')):
@@ -617,8 +693,8 @@ def _check(instance, selected=None):
         from .subjects import normalized
         if row.get('id') != normalized(path.stem):
             fail(path, 'record id must equal filename stem', 'instance.record-id-must-equal-filename-stem')
-        if row.get('kind') not in ('home-paper', 'archive-record', 'index-entry'):
-            fail(path, 'kind: expected home-paper, archive-record or index-entry', 'instance.kind-expected-home-paper-archive-record-or')
+        for rule, message in record_form_issues(row):
+            fail(path, message, rule)
         if 'subjects' in row:
             if not isinstance(row['subjects'], list):
                 fail(path, 'subjects must be an array', 'instance.subjects-must-be-an-array')
@@ -633,9 +709,9 @@ def _check(instance, selected=None):
         if row.get('kind') == 'index-entry' and row.get('saved_result') is not None:
             saved = row['saved_result']
             if not isinstance(saved, str) or not saved.strip():
-                fail(path, 'saved_result must be a local path or null', 'instance.saved-result-must-be-a-local-path')
-            elif not _local_file(instance, saved):
-                fail(path, 'saved_result file missing or outside instance', 'instance.saved-result-file-missing-or-outside-instance')
+                fail(path, 'saved_result must be a family-relative or archive: path, or null', 'instance.saved-result-must-be-a-local-path')
+            elif not (target := saved_result_path(instance, saved)) or not target.is_file():
+                fail(path, f'saved_result {saved!r}: restore the file or correct its locator', 'instance.saved-result-file-missing-or-outside-instance')
         for person in (row.get('people', {}).values() if isinstance(row.get('people'), dict) else []):
             ref(person, people, path)
         from .subjects import explicit_subjects
@@ -790,8 +866,6 @@ def _check(instance, selected=None):
         blank_check(instance, graph, [r for _, r in versions_rows], [r for _, r in searches if isinstance(r, dict)], chosen, fail)
     from .gate import assertions
     from .model import DEFAULTS
-    def nonstandard(value):
-        raise ValueError('Nonstandard JSON number: ' + value)
     # Acceptance is a storage policy, not a list of favoured collections.
     seen = set()
     for key in DEFAULTS:
@@ -803,12 +877,12 @@ def _check(instance, selected=None):
                 continue
             seen.add(path)
             try:
-                text = path.read_text(encoding='utf-8-sig')
+                text = '' if path in parsed else path.read_text(encoding='utf-8-sig')
                 for n, line in enumerate(text.splitlines() if path.suffix == '.jsonl' else [text], 1):
-                    if not line.strip():
+                    if path not in parsed and not line.strip():
                         continue
                     try:
-                        value = json.loads(line, parse_constant=nonstandard)
+                        value = parsed[path] if path in parsed else json.loads(line, parse_constant=nonstandard)
                     except ValueError as exc:
                         fail(f'{path}:{n}' if path.suffix == '.jsonl' else path, str(exc), 'instance.str-exc')
                         continue
@@ -825,7 +899,6 @@ def _check(instance, selected=None):
     for value in (people_rows, family_rows, [r for _, r in versions_rows]) if selected is None else []:
         for error in assertions(value):
             fail(snapshot, error, 'instance.error')
-    from .upgrade import life_decision_scope_message
     privacy = load(instance.path('privacy'), {})
     for index, decision in enumerate(privacy.get('life_decisions', []) if chosen('privacy') else []):
         if not required(decision, 'person status by at', 'privacy'):
@@ -837,8 +910,10 @@ def _check(instance, selected=None):
             fail('privacy', 'life decision needs a written basis, author and date', 'instance.life-decision-needs-a-written-basis-author')
         if 'revoked' in decision and type(decision['revoked']) is not bool:
             fail('privacy', 'life decision revoked must be boolean', 'instance.life-decision-revoked-must-be-boolean')
-        if message := life_decision_scope_message(index, decision):
-            advice.append({'location': str(instance.path('privacy')), 'message': message})
+        if not decision.get('revoked') and 'scope' not in decision:
+            scope = '"home" for a family age decision or "everywhere" for recorded death or established age over 100' if decision.get('status') == 'dead' else '"everywhere" to protect both views'
+            advice.append({'location': str(instance.path('privacy')),
+                           'message': f'life_decisions[{index}]: set scope {scope} with a written basis'})
         if 'scope' in decision and (decision['scope'] not in ('home', 'everywhere') or
                                     decision['scope'] == 'home' and decision['status'] != 'dead'):
             fail('privacy', 'life decision scope must be everywhere, or home for a death decision', 'instance.life-decision-scope')
@@ -897,7 +972,7 @@ def _check(instance, selected=None):
         images = [v for v in pictures.values() if isinstance(v, dict)]
         images += [c['picture'] for c in chapters if isinstance(c.get('picture'), dict)]
         for image in images:
-            if 'kind' in image and image['kind'] not in {'period-picture', 'family-photograph', 'document-scan', 'photo-treatment', 'photo-restoration', 'generated-reconstruction', 'ours-drawing', 'reconstruction', 'generated'}:
+            if 'kind' in image and image['kind'] not in {'period-picture', 'family-photograph', 'document-scan', 'derived-paper', 'photo-treatment', 'photo-restoration', 'generated-reconstruction', 'ours-drawing', 'reconstruction', 'generated'}:
                 fail(directory / 'pictures.json', 'unknown image kind', 'instance.unknown-image-kind')
             if 'subjects' in image:
                 if not isinstance(image['subjects'], list):
@@ -909,10 +984,11 @@ def _check(instance, selected=None):
         for ident, doc in docs.items():
             if ident.startswith('_'):
                 continue
-            required(doc, 'caption source snippets' if doc.get('kind') == 'studio-cut'
-                     else 'record caption source snippets', directory / 'documents.json')
+            fields = {'studio-cut': 'caption source snippets', 'derived-paper': 'caption source snippets',
+                      'index': 'record caption source read'}
+            required(doc, fields.get(doc.get('kind'), 'record caption source snippets'), directory / 'documents.json')
             target = doc.get('record')
-            if (target is not None or doc.get('kind') != 'studio-cut') and target not in records:
+            if (target is not None or doc.get('kind') not in {'studio-cut', 'derived-paper'}) and target not in records:
                 fail(directory / 'documents.json', f'unknown record {target}', 'instance.f-unknown-record-target')
     first = ([] if people else ['nonempty people']) + ([] if chapter_count else ['authored chapter'])
     cycle = [key for key, present in [('cases', cases), ('versions', versions), ('evidence', evidence.get('edges')), ('searches', searches)] if not present] if selected is None else []
@@ -924,6 +1000,7 @@ def _check(instance, selected=None):
             'research_next': 'researcher: memory-first; name one bridge paper before searching indexes' if people and not errors else 'lead: resolve missing people or validation errors',
             'valid': not errors, 'errors': errors, 'advice': advice,
             'quarantine': waiting, 'applied_contributions': applied_files if selected is None else [],
+            **({'duplicate_candidates': duplicates} if incoming else {}),
             'research_in_progress': {'count': len(research_work),
                                      'paths': sorted(work_paths),
                                      'findings': research_work},

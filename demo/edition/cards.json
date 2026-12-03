@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "people": {
+    "p-daniel": {
+      "portrait": {
+        "kind": "family-photograph",
+        "asset": "/family-photos/91b34478f6093eb5c134c4177c29fe08.jpg",
+        "caption": "Daniel Pike, the original family print (fictional)",
+        "subjects": [
+          "p-daniel"
+        ],
+        "ours": {
+          "kind": "photo-restoration",
+          "id": "daniel-pike-portrait",
+          "primary": "v1",
+          "versions": [
+            {
+              "id": "v1",
+              "asset": "/plates/daniel-pike-portrait.jpg",
+              "caption": "Daniel Pike, portrait from the family print",
+              "disclosure": "Both frames were generated for this fictional example.",
+              "recipe": {
+                "version": 1,
+                "colourisation": true,
+                "original_asset": "/family-photos/91b34478f6093eb5c134c4177c29fe08.jpg",
+                "original_sha256": "64dc028e39f5d221b4066ffaddfddddcef6a69e6dc3200f9cb80b2fff755b195",
+                "sha256": "099226fffbe262c9f42da29aa03c57863ea69a55d5446f93a46023ccdf137a3f",
+                "date": "2026-11-29",
+                "model": "OpenAI ImageGen (revision unavailable)",
+                "prompt": "A two-panel contact sheet of the same entirely fictional adult man for a genealogy app demo, two equal square portraits side by side, strictly separated at the center without dividers or margins. Head and shoulders, short dark wavy hair, dark plain shirt, neutral friendly expression, direct gaze, gray studio wall. Left half is a slightly soft monochrome family print of the exact same camera frame. Right half is the sharp restrained natural-color restoration of the same frame. Keep face, age, pose, gaze, clothing and crop in precise alignment. No lettering, borders or other objects. Landscape composition.",
+                "invented": [
+                  "Natural colouring",
+                  "Fine photographic detail"
+                ],
+                "comparison": {
+                  "attempts": 1,
+                  "chosen_attempt": 1,
+                  "reduced_width_px": 150,
+                  "blur_radius_px": 1.2,
+                  "mean_absolute_error": 6.72
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

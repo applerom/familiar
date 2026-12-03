@@ -74,8 +74,7 @@ familiar --root FAMILY family ask update ask-id open.json
 только временные файлы, библиотеки и обычные ресурсы самого Windows, доступные
 приложениям без разрешений. Сеть и обычные файлы хозяина ему недоступны. На
 Linux нужны Landlock и libseccomp, на macOS используется Seatbelt. При отказе
-системной изоляции оригинал остаётся в частном архиве. Уже принятые на 0.53.0
-снимки перерисовывает `instance upgrade`.
+системной изоляции оригинал остаётся в частном архиве.
 
 ### Обновление и откат личного кабинета
 
@@ -117,7 +116,6 @@ Linux нужны Landlock и libseccomp, на macOS используется Sea
 2. Выполните команды по очереди, переходя дальше после успеха каждой.
 
    ```powershell
-   uv run --project $Engine familiar --root $Family instance upgrade
    uv run --project $Engine familiar --root $Family desk build
    uv run --project $Engine familiar --root $Family desk provision
    uv run --project $Engine familiar --root $Family desk publish
@@ -351,7 +349,27 @@ familiar --root ./new-family desk serve --build --port 0
 Отзыв в местном просмотре сразу попадает в `family/feedback/inbox/` в том же
 формате, что после необязательного облачного `desk fetch-feedback`.
 Относительные адреса одинаковы: `POST /api/feedback`,
-`GET /api/feedback?subject=<человек или вопрос>`. Ничего не принимается в память
+`GET /api/feedback?subject=<человек или вопрос>`. Войдите под своим именем
+и откройте «Ещё» → «Настройки». Рядом с переключателем «Разрешаю улучшать
+мои снимки и снимки, которые я прислал» видно, кто и когда записал выбор.
+Чтобы изменить его, переведите переключатель и нажмите «Сохранить выбор».
+Для общего пароля хозяин может добавить `shared_person = "p-daniel"`
+в `[publication]` файла `familiar.toml`, указав ID человека на дереве.
+Привязка общего входа даёт доступ к переключателю любому, кто знает пароль. Для уверенности в том, кто сделал выбор, используйте личные входы.
+При первом обновлении до этой возможности выполните `desk build`,
+`desk provision` (обновляет приёмник), затем `desk publish`. После обновления
+приёмника привязку можно изменить или убрать через `desk build` и `desk publish`.
+При общем входе без привязки подсказка находится в «Настройках». Хозяин
+выбирает человека там же и может записать выбор с его слов. В
+`family/feedback/inbox/` хранится отклик `kind: photo_choice` с выбором
+`photo_choice_allowed`, отметкой `photo_choice_mode`, входом `sender` и датой
+`received_at`. Для общего входа отметка `self` подписана
+`sender.username = "shared entry bound to <person>"`. Местный кабинет
+пересобирает показ сразу после сохранения.
+Для облака получите выбор через `desk fetch-feedback`, соберите кабинет и
+опубликуйте его по решению хозяина. Выключенный показ оставляет оригинал.
+
+Ничего не принимается в память
 автоматически. `family next` и `family summary` считают непрочитанные отзывы.
 На любом экране внизу справа есть «Замечание»: на компьютере открывается
 наведением или нажатием, на телефоне — нажатием. Место, язык, человек, лента,
@@ -408,42 +426,9 @@ Writer проверяет метаданные файлов (идентично�
 `reader verify` остаётся полной проверкой байтов. Диагностика повторной работы —
 `.state/build-cache/metrics.json`; небольшие общие JSON пока собираются целиком.
 
-Экземпляр закрепляет проверенный выпуск в `familiar.toml`:
-
-```toml
-[engine]
-version = "0.3.0"
-```
-
-При несовпадении `instance check` и `desk build` предупреждают с обеими версиями.
-Разные номера сами по себе не доказывают несовместимость; неправильная форма
-данных всё равно останавливает работу. Сохраните входы и прошлое колесо,
-остановите **свой** сервер через Ctrl+C, установите выбранное колесо в окружение
-этой семьи. Обновление одной семьи не останавливает и не меняет другую.
-
-```sh
-uv pip install --python ./familiar-env/bin/python --reinstall ./dist/familiar-0.3.0-py3-none-any.whl
-# После осознанного принятия выпуска обновите [engine] version.
-familiar --root ./new-family instance record-release --wheel ./dist/familiar-0.3.0-py3-none-any.whl --commit FULL_ENGINE_COMMIT
-familiar --root ./new-family instance check
-familiar --root ./new-family desk build
-familiar --root ./new-family desk serve --port 0
-```
-
-```powershell
-uv pip install --python ./familiar-env/Scripts/python.exe --reinstall ./dist/familiar-0.3.0-py3-none-any.whl
-# После осознанного принятия выпуска обновите [engine] version.
-familiar --root ./new-family instance record-release --wheel ./dist/familiar-0.3.0-py3-none-any.whl --commit FULL_ENGINE_COMMIT
-familiar --root ./new-family instance check
-familiar --root ./new-family desk build
-familiar --root ./new-family desk serve --port 0
-```
-
-Замените `FULL_ENGINE_COMMIT` полным коммитом выпуска из чистого `git archive`.
-`work/engine-release.json` хранит версию, заявленный коммит, имя колеса и SHA-256.
-Команда сверяет пакет с установленным колесом; коммит — сведения о происхождении,
-не криптографическое доказательство сборки. Для обрезки изображений установите
-то же колесо с extra `[images]`. Семью и оригиналы повторно импортировать не нужно.
+Для нового движка установите выбранный тег по [инструкции](upgrading.md).
+Показ обновляется командами `desk build` и `desk serve`. Для обрезки
+изображений установите пакет с extra `[images]`.
 
 ## Публикация в AWS по выбору хозяина
 

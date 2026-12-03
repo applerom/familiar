@@ -32,7 +32,7 @@ this file only routes you to them.
 5. Take memory, papers, tables and decisions in through engine commands.
    For an existing family archive, follow `docs/moving-in.md` in this release.
    Inputs you author as whole files — a feed's `feed.json`, `chapters.json`
-   and `documents.json`, a versions file, the desk decision, the engine pin in
+   and `documents.json`, a versions file, the desk decision, settings in
    `familiar.toml` — are written where `instance paths` and the form say, and
    checked at once with `instance check`. Never edit by hand what the engine
    derives: `tree/snapshot`, `.state/`, builds and exports. If a write has

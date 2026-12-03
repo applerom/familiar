@@ -19,7 +19,7 @@ from familiar.instance.root import RootNotFound, find_root
 from .cascade import Registry
 from .exceptions import report, waive
 from .model import RulesError, require
-from .roles import ROLES, method_root
+from .roles import ALIASES, ROLES, method_root
 
 
 def register(commands):
@@ -44,6 +44,7 @@ def register(commands):
 
 
 def role_rules(registry, role, scope):
+    role = ALIASES.get(role, role)
     require(role in ROLES, 'unknown role ' + role + '; valid ids: ' + ', '.join(ROLES))
     groups = {kind: [] for kind in ('trust', 'craft', 'taste', 'process')}
     for rule in registry.rules.values():
@@ -71,11 +72,12 @@ def run(args):
             print('rules: valid')
         elif args.action == 'for':
             scope = f'feed:{args.feed}' if args.feed else None
-            groups = role_rules(registry, args.role, scope)
+            role = ALIASES.get(args.role, args.role)
+            groups = role_rules(registry, role, scope)
             if args.json:
                 output = json.dumps(groups, ensure_ascii=False, default=str, indent=2)
             else:
-                lines = [f'# Rules for {args.role}']
+                lines = [f'# Rules for {role}']
                 for kind, rules in groups.items():
                     lines.append(f'\n## {kind}')
                     for rule in rules:

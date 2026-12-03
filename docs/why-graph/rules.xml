@@ -19,6 +19,7 @@
   </FEATURE_SETTINGS>
 
   <MODULE_RULES_ROLES ID="MOD-RULES-ROLES" FILE="src/familiar/rules/roles.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A scenarist reads the feed-author rules and role sheet.</INVARIANT>
   </MODULE_RULES_ROLES>
 
   <FEATURE_METHOD ID="FEAT-METHOD" STATE="IMPLEMENTED">

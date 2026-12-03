@@ -1,5 +1,5 @@
 {
-  "_about": "Save through family correspondence create FILE. This owner-only form lives at paths.correspondence (default family/correspondence). Agents prepare; humans send. Review outgoing prose like family requests: about living people only names and kinship. Set aim.people to working tree IDs and aim.version to a versions-file or alternative ID when known; use null when there is no linked version. aim.value ranges from 0 to 1. A null destination keeps the text copyable without a send link. follow_up is where the sender watches for the answer; null means the sender's own mailbox. Reply commands preserve literal bytes; interpret adds research meaning.",
+  "_about": "Save through family correspondence create FILE. This owner-only form lives at paths.correspondence (default family/correspondence). Agents prepare; humans send. Review outgoing prose like family requests: about living people only names and kinship. Set aim.people to working tree IDs and aim.version to a versions-file or alternative ID when known; use null when there is no linked version. aim.value ranges from 0 to 1. For the evening pack set pack to an object with positive integer order, optional step (defaults to 1 for the first letter at that position), and short text title, settles, cost and manual. Set pack to null to remove it from the pack. A null destination keeps the text copyable without a send link. follow_up is where the sender watches for the answer; null means the sender's own mailbox. Reply commands preserve literal bytes; interpret adds research meaning.",
   "id": "archive-bea-letter",
   "title": "Ask about Bea's baptism register",
   "subject": "Baptism register enquiry, Brookfield, 1890",
@@ -12,6 +12,7 @@
     "why_now": "The baptism entry can guide us to the right parish."
   },
   "cost": "unknown",
+  "pack": null,
   "cost_note": "Ask for a quote before ordering copies.",
   "kind": "archive",
   "how": "Email the archive; copy the subject and text below.",

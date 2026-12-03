@@ -10,7 +10,7 @@
 # :END_MODULE_CONTRACT
 import sys
 
-from familiar.rules.roles import ROLES, method_root
+from familiar.rules.roles import ALIASES, ROLES, method_root
 
 SKILLS = ('blind-check', 'branch-abroad', 'cleaning-pass', 'drawing', 'game', 'generation-review',
           'memory-first', 'on-site-researcher', 'research-versions', 'second-look', 'shot-card',
@@ -33,11 +33,12 @@ def execute(args):
         print('\n'.join(f'skill {name}' for name in SKILLS))
         return 0
     allowed = ROLES if args.kind == 'role' else SKILLS
-    if args.id not in allowed:
+    ident = ALIASES.get(args.id, args.id) if args.kind == 'role' else args.id
+    if ident not in allowed:
         print(f'Unknown {args.kind} id; use familiar method list. Paths are not accepted',
               file=sys.stderr)
         return 2
-    resource = (method_root() / 'roles' / (args.id + '.md') if args.kind == 'role'
+    resource = (method_root() / 'roles' / (ident + '.md') if args.kind == 'role'
                 else method_root() / 'skills' / args.id / 'SKILL.md')
     try:
         print(resource.read_text(encoding='utf-8'), end='')

@@ -1,161 +1,95 @@
 ---
 name: story-text
-description: Voice the chapters of an accepted strip: a voice that tells rather than argues, papers as pins instead of retold documents, versions as scenes, a children's layer, and "More" for everything else.
+description: Write short chapters of living history from the canvas, the scenario and the papers, with evidence one tap away.
 ---
 <!--
 START_MODULE_CONTRACT: MOD-SKILL-STORY-TEXT
-PURPOSE: Let a feed author of any family turn the strip's chapter files into pages that read aloud as a story while every scene keeps its support one tap away.
+PURPOSE: Let a feed author write a family's history aloud with the grounds in More.
 PRD_REF: docs/PRD.md#PIPELINE
 INVARIANTS:
-- a chapter is voiced from its strip file, and a paper is a pin placed where the scene meets it, never the turn [review: cold reviewer]
-- a frame counts as read only when the author looked at the image of the cut-out; a placeholder is not a reading [review: cold reviewer]
-- every rewrite example puts a person who acts in place of a record, a reference or an investigator [review: cold reviewer]
-- the children's layer follows the feed's setting, for each of its values [review: cold reviewer]
-- the order ends with checks, a waiver with a reason for a finding that would worsen the text, and a stale mark on the reading stage [review: cold reviewer]
-- every rewritten sentence is taken from the demo feed's text [review: cold reviewer]
+- the author reads the actual cut before supplying its reading [review: cold reviewer]
+- the children's layer follows the feed setting [review: cold reviewer]
 CHANGES_WITH:
-- MOD-ROLES-FEED-AUTHOR (names this skill in its text mode)
-- MOD-CHECKS-CLI (the check the order runs)
-- MOD-FEED-CLI (person, doc, status and build commands the order names)
-- method/rules/catalog.toml (rules the skill relies on without restating)
-- docs/PRD.md#FORMS (chapter and feed document forms the text fills)
-- regions/CONTRACT.md (RP-22 answered in a pack's answers.md)
+- MOD-ROLES-FEED-AUTHOR
+- MOD-FEED-CLI
+- method/rules/catalog.toml
+- docs/feed-studio.md
 :END_MODULE_CONTRACT
 -->
 # Story text
 
-The strip already holds the chapter: its paragraphs, the things to look at,
-the one paper and the game (`story-scenario`). Your job is the voice: a page
-a parent reads aloud without stumbling and a child follows to the end. The
-story stands in the text; what it stands on waits in "More".
+A family reads to learn how its people lived in a changing land. Start with
+`studio/canvas.md`, the keeper's frame and the scenario.
 
-**Inputs:** the chapter files of the strip, the research notes and versions of
-the feed, the records and their images, the region pack, the resolved rules.
+## The chapter
 
-**Output:** chapters in the chapter form (text, "More", children's layer,
-records and their place in the flow, facts, variants, places) and the feed's
-document entries.
+- Use the surname alone for the feed. Page one explains it. Page two tells
+  who came together, where they came from and why they moved. Follow
+  generations and years. Give each chapter a turn in a named life. Work,
+  faith, weddings, school and trade give the reader room between hard pages.
+- Give the chapter a plain title that names its subject. A clause saying
+  what the subject did can give the turn away.
+- A checked echo of the wider world belongs where it turns or frames a
+  life on this page. A stray event takes the reader away from the family.
+  Keep it in `studio/parallels.md` until a life gives it a place.
+- Tell the leading supported course in the past tense. The place and time
+  bound the connections. Invented speech, thoughts and one-time gestures
+  make the true lines suspect too. Go straight to what happened. An
+  announcement or aphorism puts the narrator between the family and the life.
+- Put grounds, weights, alternatives, reconstruction, memory and open
+  kinship in "More". Attributing the telling to family memory shifts its
+  weight onto the witness. Leave gaps quiet in the story. A list of what
+  is missing reads like the inventory of a biography.
+- Use the everyday-life facts assigned to this feed in
+  `feeds/shared-everyday.md`. Let the reader meet them through an action,
+  price or object in the course of the story. Make the difference from today
+  felt in plain words. Keep the claim within the card's place, years and
+  people.
+- Say every old measure straight in the reader's own day, in things a
+  child of today knows and whose price is about one for everybody: an ice
+  cream, a pizza, a cinema ticket, a hamburger — counted for larger sums
+  ("as thirty cinema tickets") — or an ordinary pay of today ("a week's
+  pay"); an area as football fields, a road as the way to school, a term
+  of service as school years: "it was as if…". A bicycle, sneakers, a
+  phone or a car come cheap and dear and weigh nothing; nobody weighs
+  anything in loaves of bread. Where nothing fits, reckon for a middle
+  income in Poland and Belarus. Leave the old number out of the telling
+  unless the number itself is the story; keep it with the arithmetic in
+  "More". This holds for every number in the feed, not only for facts of
+  the bank. Use separate evidence for what an ancestor actually did. Put the
+  basis in "More" and use a period picture or object where one is available.
+  Take a change in the selection or balance back to the scenarist.
 
-## Engine commands
+## The paper
 
-Commands marked *planned* are not in the engine yet. Until they are, do the
-same by hand from the files named in the brief, or with the host's tool for
-it, and say which in your report.
+- Tell the life the paper stands in. Show what brought the person there
+  and what happened to them. Following the entries or describing the
+  columns gives the reader a document report.
+- Keep exact dates and numbers in "More", except where the reader needs
+  them to follow the life. A page full of them reads like bookkeeping.
+- End the paragraph on the event and place the cut there. Its reading
+  can confirm the event without interrupting it with an introduction.
+  Read the cut itself. Caption the person and moment, date a later
+  publication by its own year and give an index its locator.
+- Aim for four to seven short paragraphs and about 1,200 characters. Put
+  a cut, picture or frame after one to three paragraphs. Follow it
+  with what the event meant for the life. Let the last sentence lead on.
 
-| Command | Gives | State |
-|---|---|---|
-| `familiar rules for` | the resolved rules and settings of this feed, for the role `feed-author` with `--feed <id>` | present |
-| `familiar pack ask` | a numbered region question answered for a country and year | present |
-| `familiar feed person` | a person of the tree placed in the feed: symbol, names in the feed's languages, no duplicates; takes a name form with `--name` where it cannot derive one | present |
-| `familiar feed doc` | a cut-out and the full sheet cropped from a record's image and entered in the feed's documents with the reading you give; it never reads the frame; use --index READING --source SOURCE --where LOCATOR for an index without an image | present |
-| `familiar feed check` | mandatory data findings and advisory text cues; `--text FILE` checks a chapter draft outside the feed using this family's settings, with no publication verdict | present |
-| `familiar rules waive` | an exception for one rule and scope, with its reason | present |
-| `familiar feed status` | per stage, the chapters whose input changed since it was accepted, and the next step | present |
-| `familiar feed build` | the feed built into the reader's catalogue, stopping on an unresolved person or document | present |
+## Both layers and hand-in
 
-## Order
+With `kids.layer = "separate_text"`, tell the same course more simply. With
+`block`, write the children's block and try its question aloud. With `none`,
+the main text carries the reading. Ask only what a witness could answer.
+Keep living people to name and kinship outside the family. Keep addresses
+and modern papers private.
 
-1. **Settings.** Run `familiar rules for feed-author --feed <id>` and note
-   what shapes the page: reader age, `kids.layer`, name form, frames per
-   chapter, number density.
-2. **The chapter.** Take one chapter file of the strip. Reread the last
-   paragraph of the chapter before it: the two must read as one.
-3. **The voice.** Open on the hero and what they care about, not on the
-   village or the year. Keep the family moment and its wonder in one scene
-   (CRAFT-EVENT-FIT), and a last line that pulls to the next page (CRAFT-ARC).
-   Keep the strip's beats in place. Write the leading version as it happened;
-   two versions of near equal weight become the plot of one scene, as in the
-   demo's chapter with the torn place name.
-4. **Documents.** Place the record the chapter's `R` line names. Enter it with
-   `familiar feed doc`, then read the frame yourself on the image of the
-   cut-out it made. If a tool returned a placeholder or an error instead of
-   the image, the frame is not read: say so and do not write its reading. The
-   paper is a pin (CRAFT-DOCUMENT-SUPPORTS): tell what the scene needs from it,
-   the name, the place, the year, with the words on the cut-out, and place it
-   right after that paragraph. A phrase of the paper a reader cannot follow is
-   explained in one sentence by what it meant for the person, or left out. A
-   record you have only from an index appears as its index entry, never as a
-   cut-out (TRUST-01).
-5. **World through people.** Every paragraph of history is retold as what
-   someone of the family saw, heard, held or paid (CRAFT-WORLD-THROUGH-PEOPLE).
-   For the daily detail of a scene ask the pack (RP-22), only for the part the
-   scene needs.
-6. **Memory.** Tell family memory as a story in plain words, without naming
-   who remembered it and without adding what the family did not say. Where a
-   paper disagrees, the text follows the version research accepted and "More"
-   says the difference (CRAFT-FAMILY-WORD-WEIGHT).
-7. **Words.** Read each sentence as the reader age in the settings would hear
-   it: a word the child has not heard is replaced, a period word stays only
-   when the scene needs it and is explained in the same sentence, a rare word
-   is checked in a dictionary of the language before it is kept, and every
-   action has someone who does it.
-8. **"More" per scene.** A short list: what the papers say, what was
-   reconstructed and on what, how strong it is in plain words ("about one
-   chance in two"), where the pictures come from, what is still missing.
-9. **Children's layer** by `kids.layer`. With `block`: the block TASTE-KIDS
-   describes, written last, when the page is final, and tried on the page: can
-   a child answer and find everything without another page? With
-   `separate_text`: a shorter text with the same meaning, nothing added. With
-   `none`: no layer, and the page still has to read aloud to a child.
-10. **People.** Place every person the chapter names with
-    `familiar feed person`; never type a name form by guess.
-    Divide narrative into `prose` blocks with explicit `people`. A protected
-    block disappears quietly for readers; optional `otherwise: {people: [...],
-    text: ...}` is your own alternative and obeys the same permissions.
-    Places and other nested passages can declare their own `people` so an
-    unrelated protected person does not remove them with the rest of a chapter.
-11. **Checks.** Run `familiar feed check <feed>`. Fix what is right. A finding
-    that would make the text worse is answered with
-    `familiar rules waive <rule> --scope <chapter> --reason "..."`, and a check
-    that is wrong goes to the report (PROC-CHECK-SERVES-STORY). This includes
-    dictionary cues attached to trust rules; their dismissal cannot waive data
-    guarantees or the independent reading. For a draft not in a feed yet, run
-    `familiar feed check --text FILE` with the family root selected.
-12. **Read aloud and hand on.** Read each page aloud once as a parent and once
-    as a child: who is the hero, what did they want, what happens next? Build with
-    `familiar feed build` and look at the page as the reader will. A new or
-    renamed chapter leaves the reading stage stale: confirm it with
-    `familiar feed status` and say so when you hand on.
+Import with `familiar feed chapters` and place people with `feed person`.
+Declare each prose block's `people` and record IDs in `sources`. A protected
+passage can have an `otherwise` with its own subjects. Restore source links
+after edits. Run `feed check` and read `feed rhythm` as advice. Read both
+layers and their joins. Check new claims and finish the rough feed with
+the keeper before art, restoration or games.
 
-## Rewrites
-
-Typical first drafts and what they become. From the fictional family:
-
-| Before | After |
-|---|---|
-| The passenger list of 1921 records that the passage was paid by the passenger himself. | He was a labourer, and he paid for the crossing himself. |
-| Apparently the godfather was the same cousin, but we cannot be sure. | The godfather held the baby over the font. It was Manuel Tavares, the same cousin whose address Amaro had carried across the ocean four years before. |
-| The certificate states the mother's birthplace as "Ponta d" with the rest illegible. | One is Ponta do Moinho, an hour's walk from Amaro's village across the fields. If Rosa came from there, their families could have known each other for years, and the girl followed a boy she knew. |
-| Mill towns of the region employed large numbers of island immigrants in this period. | For the next forty years the cotton mill was his day. |
-
-The doubt in the second line does not vanish: it moves to "More" as a plain
-sentence about how likely the godfather is the cousin.
-
-## Forks
-
-- **The draft translates the document paragraph by paragraph.** Stop. Keep
-  what the scene needs from it; the rest of the reading lives under the
-  cut-out and in "More" (CRAFT-DOCUMENT-SUPPORTS).
-- **The scene needs more than its support carries.** Tell it with its weight in
-  "More", or ask the lead for scene-support research. A paper is never
-  invented to fill the gap.
-- **A sentence explains how we know.** "The record says", "it turned out",
-  "we do not know": give the act to the person ("he told the priest") and the
-  reasoning to "More".
-- **A hard page.** Keep the loss in the scene and leave out the detail that
-  wounds; TASTE-KIDS and TASTE-HARDSHIP-DENSITY set how much.
-- **A check and the story disagree.** The story wins; the waiver carries the
-  reason, the same move (step 11).
-
-## Ask the region pack
-
-- RP-22: What did daily life look like in this place and decade for the
-  question named: house, work, money and prices, road, school, faith?
-
-If the pack has no answer, say so in the report: the gap goes to the pack, not
-into the text.
-
-## In the report
-
-The chapters written; the waivers with reasons; frames not read and why;
-questions to the lead; a section "What was wrong in the brief and the tools".
+The invented [Ferrolho chapters](../../../demo/feeds/ferrolho/studio/chapters/)
+show the rhythm. Hand in the chapters, missing readings and what the
+reader's pass changed.

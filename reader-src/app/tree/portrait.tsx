@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
+import type {Picture} from '../feed';
 import type {Row} from './model';
 /** A region of a picture in its own coordinates: x, y, width, height as fractions of the whole. */
 export type Region=[number,number,number,number];
 /** The photograph that stands for a person: the family's own picture, with the face where the host marked it. */
-export type Portrait={sid:string;asset:string;title:string;face?:Region;crop?:Region;subjects:number;original?:string};
+export type Portrait={sid:string;asset:string;title:string|Row;face?:Region;crop?:Region;subjects:number;original?:Picture;pair?:Picture};
 export const region=(v:unknown):Region|undefined=>Array.isArray(v)&&v.length===4&&v.every(n=>typeof n==='number')?v as Region:undefined;
 /**
  * The family's photograph of this person, if the reader may see one: a marked face first, then a picture of them
@@ -12,6 +13,9 @@ export const region=(v:unknown):Region|undefined=>Array.isArray(v)&&v.length===4
  * illustration never stand for a face.
  */
 export function portraitOf(p:Row):Portrait|undefined{
+ const pair:Picture|undefined=p.portrait;
+ if(pair?.asset&&pair.ours?.asset)
+  return {sid:'portrait:'+pair.ours.asset,asset:pair.ours.asset,title:pair.ours.caption||'',subjects:1,original:pair,pair};
  const own=(p.media||[]).filter((m:Row)=>m.asset&&m.photo&&m.kind==='family-photograph').map((m:Row,i:number)=>({m,i}));
  own.sort((a:Row,b:Row)=>Number(!(a.m.is_portrait||region(a.m.face)))-Number(!(b.m.is_portrait||region(b.m.face)))||(a.m.subjects?.length||1)-(b.m.subjects?.length||1)||a.i-b.i);
  const m=own[0]?.m;
@@ -19,7 +23,7 @@ export function portraitOf(p:Row):Portrait|undefined{
  const restored=[...(p.media||[]),...(p.illustrations||[])].find((x:Row)=>x.ours?.kind==='photo-restoration'&&x.ours.versions?.length);
  if(!restored)return;
  const v=restored.ours.versions.find((x:Row)=>x.id===restored.ours.primary)||restored.ours.versions[0];
- return v?.asset?{sid:'restored:'+(restored.ours.id||v.asset),asset:v.asset,title:v.caption||restored.caption||'',subjects:1,original:restored.asset}:undefined;
+ return v?.asset?{sid:'restored:'+(restored.ours.id||v.asset),asset:v.asset,title:v.caption||restored.caption||'',subjects:1,original:restored}:undefined;
 }
 /**
  * A part of a picture drawn into its box (the box takes its size from the page): the face region filling a circle,

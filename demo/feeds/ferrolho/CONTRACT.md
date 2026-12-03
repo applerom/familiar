@@ -1,12 +1,12 @@
 <!--
 START_MODULE_CONTRACT: MOD-DEMO-FEED
-PURPOSE: Show how three fictional chapter strips become a desk feed with draft frames, a cut, a route and an open choice.
+PURPOSE: Show how a land canvas and three fictional chapter strips become a desk feed with diagrams and literal readings.
 PRD_REF: docs/PRD.md#USE-CASES
 INVARIANTS:
 - every person symbol, document, cut-out and flow position of a chapter resolves [review: engine lead]
 - each chapter has a story text, a "More" list marking what the story supposes, and a "For children" block [review: cold reviewer]
 - each cut draws on a literal field of an invented record [review: engine lead]
-- the story tells scenes from the documents and "More" names what each scene stands on, judged by the reviewer role [review: reviewer]
+- the surname, crossing and parish follow the land canvas, with evidence and reconstruction in "More" [review: reviewer]
 CHANGES_WITH:
 - MOD-DEMO-RECORDS (record paths in documents.json)
 - MOD-DEMO-VERSIONS (variant ids)
@@ -17,10 +17,12 @@ CHANGES_WITH:
 
 Edit `studio/chapters/NN-slug.md`, then run `familiar --root demo feed chapters ferrolho`.
 Use `familiar --root demo feed storyboard ferrolho` for a phone-width reading with strips.
-The fictional desk shows the frames that still need a picture.
+Open `studio/canvas.md` first. The plan, search orders and evidence are in
+`studio/plan.md`, `studio/fates.md`, `studio/who.md` and `studio/parallels.md`.
+The desk shows original diagrams and literal readings of invented records.
 
 - `feed.json`: `id`, `title`, `lead` (ends with the invented mark), `period`,
-  `line`, `cover` (null: no pictures), `people[]` (symbols), `profile` (`anchor`,
+  `line`, `cover` (optional feed cover), `people[]` (symbols), `profile` (`anchor`,
   `readers`, `kids`, `pictures`, `depth`, `languages`, `games`, `names`), `parts[]`,
   `gens[]` (`name`, `years`, `ids[]` symbols), `persons` (symbol to person id).
 - `chapters.json`: a list of chapters: `id`, `year`, `part`, `title`, `kind`,

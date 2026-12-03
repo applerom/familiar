@@ -6,7 +6,8 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-CHECKS-CLI"/>
   </FEATURE_FEED_CHECKS>
   <MODULE_CHECKS_ENGINE ID="MOD-CHECKS-ENGINE" FILE="src/familiar/checks/engine.py" STATE="IMPLEMENTED">
-    <INVARIANT REVIEW="engine lead">Withheld living documents advise; contradictory photo or corpus declarations still refuse output.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Outside document omissions advise; contradictory photo or corpus declarations still refuse output.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A feed poster goes through the same image checks as the chapter cover.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-CHECKS-PRIVACY"/>
   </MODULE_CHECKS_ENGINE>
   <MODULE_CHECKS_LANGUAGE ID="MOD-CHECKS-LANGUAGE" FILE="src/familiar/checks/language.py" STATE="IMPLEMENTED"/>
@@ -22,7 +23,11 @@
   </FEATURE_FEED_BUILD>
   <MODULE_FEED ID="MOD-FEED-BUILDER" FILE="src/familiar/feeds/builder.py" STATE="IMPLEMENTED">
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_play_in_flow">An authored flow entry binds a game at its own paragraph.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The index reading keeps its corpus record for the reader's privacy projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Photo treatments bind to canonical subjects and their real original frame.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The feed poster keeps its own drawing and disclosure through materialization. A tree sign is delivered with the poster or the arms keepsake it opens.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Keepsakes join chapters by ID and resolve their owners through the tree.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A picture-catalogue cover keeps its record available to the paper reachability advice.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Person membership resolves the working tree and identity successors.</INVARIANT>
     <!-- Weighted person/source/asset failures block; new unweighted holes advise. Profile, alphabet, cover-required and layout lint are removed. -->
   </MODULE_FEED>
@@ -34,9 +39,13 @@
   </MODULE_FEED>
   <MODULE_FEED ID="MOD-FEED-SERVICE" FILE="src/familiar/feeds/service.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">Person membership resolves the working tree and identity successors.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Editorial status reads the selected feed without a family verdict or saved-generation verification.</INVARIANT>
     <!-- An invalid presentation-language selection falls back to configured source language. Referenced files still resolve before output. -->
   </MODULE_FEED>
-  <MODULE_FEED ID="MOD-FEED-TRANSLATIONS" FILE="src/familiar/feeds/translations.py" STATE="IMPLEMENTED"/>
+  <MODULE_FEED ID="MOD-FEED-TRANSLATIONS" FILE="src/familiar/feeds/translations.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Chapter, generation and catalogue translations follow their source wording; a single-unit save cannot clear another target's stale mark.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
+  </MODULE_FEED>
   <FEATURE_ENGINE_SKILLS ID="FEAT-ENGINE-SKILLS" STATE="IMPLEMENTED">
     <INTENT>Story scenarios read optional editorial interest without changing evidence weights. Portable engine skills share one checked boundary, from living memory and version tests to scenarios, chapters and page reading.</INTENT>
     <PRD_REF>docs/PRD.md#PIPELINE</PRD_REF>

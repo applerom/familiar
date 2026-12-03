@@ -706,6 +706,8 @@ field_other="Jak było"
 [desk.correspondence]
 title="Listy"
 send_now="Co wysłać teraz"
+pack_title="Listy na wieczór"
+other_letters="Pozostałe listy"
 empty_ready="Nie ma listów do wysłania."
 line_unknown="Linia nieustalona"
 person_unknown="Osoba nieustalona"

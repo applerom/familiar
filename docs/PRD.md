@@ -31,8 +31,8 @@ a rural parish kept its books.
 Familiar is an agent-run engine that researches a family and tells its living
 history. A familiar is a companion that acts on its own: it searches records,
 compares hands, weighs versions, restores the setting of a place and time, and
-writes scenes. Every scene stands on a document; the reasoning sits one tap
-away.
+writes living history. The land bounds the course of a life, papers fix points
+in it, and the grounds sit one tap away.
 
 Familiar is the engine and the method. A family is an instance that uses it.
 
@@ -142,9 +142,6 @@ where things are today and moving one kind of data at a time.
 schema_version = 1
 region_packs = []            # ordered; later packs win
 
-[engine]
-version = "0.2.0"            # exact tested release, 0.MINOR.PATCH
-
 [family]
 id = "<stable opaque id>"
 title = "<title for readers>"
@@ -159,7 +156,7 @@ evidence = "tree/evidence.json"            # the research graph over the snapsho
 contributions = "tree/contributions"       # packets from researchers, authorship kept
 identity_decisions = "tree/identity-decisions.json"
 working_version = "tree/working-version.json"
-associations = "tree/associations.json"
+associations = "tree/associations.json" # links alongside evidence.associations
 card_reviews = "tree/card-reviews.json"
 tree_metadata = "tree/metadata.json" # import origins, root, original-card and removed-edge annotations
 cases = "cases"
@@ -188,15 +185,8 @@ export = "export"                          # regenerated; never the only copy of
 [modes]                       # modes of declared non-trust rules
 ```
 
-- **Engine release.** New instances pin `[engine] version`; older unpinned instances
-  remain readable. A malformed pin is a configuration error. `instance check`
-  (including JSON) and `desk build` warn with both pinned and installed numbers
-  on drift. A version difference alone does not establish schema incompatibility;
-  structural validation remains authoritative. `instance record-release --wheel
-  <installed-wheel> --commit <full-engine-commit>` verifies the wheel's package
-  bytes against the installation and writes `work/engine-release.json` with the
-  version, declared source commit and wheel SHA-256. The commit is host-provided
-  provenance, not a signature or proof of a source-to-wheel build.
+- **Engine changes.** Development follows commits. Published releases use tags.
+  See [upgrading](upgrading.md) for the approach to stored forms.
 - **Paths are relative to `familiar.toml`**, never to the working directory or
   to a source file. A path that leaves the root is an error unless the host
   maps it (an external disk for `originals`).
@@ -234,8 +224,8 @@ export = "export"                          # regenerated; never the only copy of
   presentation checks belong to `feed check`. Directories alone prove no readiness.
 - **Working tree versus reader output.** `tree build` and `tree stats` default to
   the private working graph. Explicit `reader export/serve --host-private --output DIR`
-  provides the host's local reader with living/unknown facts and narrative;
-  living documents and structured addresses remain excluded. Its labelled
+  provides the local family reader with facts, narrative and held papers for
+  people of every life status. Structured addresses remain excluded. Its labelled
   `host-private` generation cannot be published or certified as a clean release.
   Unclassified addresses in free prose require editorial review. Readable family inputs, including unpermitted living
   dates and places, remain available to the host and researchers. An unrelated
@@ -293,8 +283,8 @@ export = "export"                          # regenerated; never the only copy of
   Python `build(instance, view='working')` is explicit; the existing Python
   default remains the checked reader projection for adapter compatibility.
   Ordinary unpermitted living fields are omitted, not a veto on the whole family.
-  A chapter showing a living person's document or unpermitted image still refuses,
-  naming the item. Free prose needs independent R1 reading.
+  Public delivery withholds protected chapter documents. Invalid image uses can
+  stop publication and name the item. Free prose needs independent R1 reading.
   `reader preview` prints the permission-filtered reader graph/profile in a
   `state: preview` envelope; `--output DIR` saves exact review files and a ticket
   into a new directory. It needs no prior independent reading and creates no
@@ -399,7 +389,7 @@ the kind of event is unknown. Memory source captions say whose account it was
 and when it was recorded; an internal operator role becomes the family narrator.
 The reader does not repeat a death cause already present in its death fact.
 
-Reader bundles carry the declared `paths.world_map` atlas and feed `play.json`: interactive picture spots, choice/lot games and registered panorama images. Public atlases retain only deceased attributed participants and visible route stops; the local host view retains the atlas. Game document rewards follow the enclosing chapter’s document exclusions. These are typed data, never executable family content.
+Reader bundles carry the declared `paths.world_map` atlas and feed `play.json`: interactive picture spots, choice/lot games and registered panorama images. Public atlas people need a canonical `person_id` for a tree card assessed as deceased. Public places and home markers name their participants in `people`. Places, homes and paths follow the reader's paper exclusions for declared `sources`, and a public path needs every stop to be visible. The local host view can show unattributed namesakes. Game document rewards follow the enclosing chapter’s document exclusions. These are typed data, never executable family content.
 
 **Naming an unnamed tree person.** A contribution may use its existing
 `people` map to fill an existing card whose `name` and all recorded name parts
@@ -477,14 +467,15 @@ The family reader and signed-in desk also use `privacy.family_years` (default
 75) for people whose status is unestablished, using a recorded birth. Reader
 estimates, amendments and inferred identity dates provide no life evidence.
 Family declarations and refusals survive a merge. A precautionary import flag
-leaves status unknown. A merge with missing evidence uses the ordinary age
-horizons. Contradictory birth and death dates remain protected.
-An attributed participant was born by the date of the paper or event. The
-dated roles of parent, godparent, spouse and explicitly adult witness use the
-established twelve-year minimum. A child's direct recorded event bounds a
-recorded parent link. Existing weighted tentative links can supply only the
-family age horizon. The public horizon requires recorded participation.
-A citation for a hypothesis cannot place an unmentioned child at the father's signing.
+leaves status unknown. At home, an explicit death decision on the canonical
+card can resolve a merged participant's protection. Outside, each original
+card in the merge must have its own grounds for death. Contradictory birth
+and death dates remain protected.
+An attributed participant was born by the latest possible date of the act.
+An adopted birth or baptism act dates a parent's participation when it names
+both people and supports their verified parent link and the child's dated event.
+An ordinary tree link, a tentative relationship or another person's death
+supplies no birth bound. The same evidence rules apply outside and at home.
 At home, a chapter can show an archival paper with a recorded date beyond the
 family horizon even when the corpus has no tree links for its subjects. The
 chapter's cast is not evidence of who appears on the paper. Protected records
@@ -535,8 +526,8 @@ output boundary, not sole authorship, holds the trust promises in `docs/gate.md`
 Writer/output discipline is held by engine review and the retained data journey.
 Reader fields are default-deny declarations in `instance/publication.py`: unknown
 fields disappear at every depth; scalar declarations reject nested surfaces.
-Living persons project to name and kinship; canonical permissions can widen only
-explicitly permitted fields. Addresses and living documents have no declaration.
+Outside the family, living and unknown people project to names and kinship.
+The public reader withholds their documents. Structured addresses remain excluded.
 Canonical IDs and local symbols resolve independently of chapter.people; document
 record mappings, picture subjects, mini-trees and covers also participate.
 
@@ -566,12 +557,28 @@ revoked locally. See [gate guarantees and extension rules](gate.md).
 
 One storage-only object declares `schema_version: 1`, `kind: family-photograph`,
 `holder`, `declared_by`, ISO dates `declared_at` and `effective_from`, and boolean
-`permissions` (`family_app`, `processing`, `colourisation`). It explicitly has
-`living_subject_consent: false`: ownership never grants the pictured person's
-consent. It supplies rights to family photographs only. An image with `holder`,
-`received_from`, or `rights` uses its own decision instead. The declaration is
-fingerprinted for both publication and chapter approvals and is never projected
-to the reader. Original archive bytes remain untouched.
+`permissions` (`family_app`, `processing`, `colourisation`). These cover
+family display, commissioned restoration and added colour, respectively.
+A registered family frame binds `family_photographs[asset].original` and
+`original_sha256` to the archived file. A decision attached to a specific
+image governs its uses within the archive permissions. The declaration binds
+publication and chapter approvals and stays in storage. Original archive bytes
+remain untouched.
+
+A living or unknown person opens «Ещё» → «Настройки» to see their photo
+choice, who recorded it and when. A change takes a separate save. The keeper
+can select another person there to record their word. The choice is a
+private `photo_choice` feedback envelope. `photo_choice_allowed` records on or off.
+`photo_choice_mode` records `self` or `by_word` with the keeper's
+authenticated identity. The server records `sender` and `received_at`.
+A published shared desk can bind `publication.shared_person` to one person.
+It records `self` with the shared entry named in `sender`. The binding
+authorizes photo choices for that person alone.
+The latest choice follows the person's canonical ID. Off retains the original
+and hides the restoration in the family view. When the person sent the
+photograph, intake binds their ID as `received_from_person`. Without a
+recorded choice, the archive declaration governs. Public output still gives
+outsiders only a living or unknown person's name and kinship.
 
 **Family photograph intake (`intake photo`)**
 
@@ -600,13 +607,12 @@ An authored scenario holds `level` (card/page/feed), `basis` (case, version,
 record and person locators), `through_object`, `rows`, `hardship_map`, and
 `not_taken` (each fact's locator, reason and destination, usually More).
 Each row carries a stable chapter id, hero, want/fear, turn, support locators,
-version scenes, document placements, windows into daily life, and a children's
+versions, document placements, windows into daily life, and a children's
 question. These are author judgements, not generated facts. The pipeline hashes
 scenario.json with the other catalogs; a change invalidates prior approvals.
 The method (`story-scenario`) now writes a feed as plain files in the feed's
-`studio/`: the cast (`fates.md`), place, wonders, and one chapter file per chapter in the
-layout the skill states. A studio script carries them into `chapters.json`
-until the engine has that command; a feed may have no `scenario.json`.
+`studio/`: the land timeline (`canvas.md`), family questions, verified echoes, the plan
+and chapter strips in the skill's layout. `feed chapters` imports the strips; a feed may have no `scenario.json`.
 The writer also hands in `studio/joints.md`, the sentences that join two
 facts with each link's weight, for the researcher's check; one reader then
 reads the whole storyboard before the family and hands in a table
@@ -619,8 +625,9 @@ annotations are reported as unassessed pages; no deaths are inferred from prose.
 reports separate children's words, paragraphs, look and play beats, draft
 frames, the longest uninterrupted paragraph run and feed medians. Two advisory
 counts give chapters naming a tree person in the first paragraph and chapters
-with a placed paper cut (`R:`). The investigation links to the strip of these
-beats on the local desk.
+with a placed paper cut (`R:`). Rhythm and storyboard also show
+[advisory prose cues by chapter and age layer](feed-studio.md#the-readers-pass).
+The investigation links to the strip of beats on the local desk.
 The six advisory settings are `story.max_words` (200),
 `story.max_paragraph_words` (55), `story.max_text_run` (2),
 `story.min_look_do` (3, including frames), `story.max_kids_words` (80)
@@ -650,9 +657,11 @@ therefore the command remains planned.
 
 Feed materialization: `feed build [id] --out DIR` commits `feeds.json` and
 `status.json` in a checked generation below DIR (default paths.build/feeds). No family script is executed.
-`feed read --out DIR` verifies and reads a stored catalogue.
-`feed status [id]` reports per-chapter fingerprints, pending stages, translation
-snapshots and waiting_family. `feed accept ID --stage STAGE` records a human or
+`feed read --out DIR` verifies a stored catalogue and returns each feed with
+its stored `output` state and the units awaiting reading.
+`feed status [id]` diagnoses the selected feeds' per-chapter fingerprints, pending
+stages and translation gaps. `feed translate ID LANG UNIT TEXT` saves one unit
+under the studio import lock. `feed accept ID --stage STAGE` records a human or
 agent review against the current dependencies; it is never called by build.
 `feed new ID`, `feed person ID PERSON --name SOURCE_FORM`, and
 `feed doc ID KEY FRAME BOX READING` prepare authored catalogs. Cropping requires
@@ -809,7 +818,10 @@ before it is proven; the drawing follows the weight (0.5+ solid, 0.3–0.5 dotte
 - *Origin with missing generations*: an association `possible_ancestor` (`from` the
   ancestor, `to` the family person, `weight`, `missing`, optional `missing_max`,
   `basis`, `sources`). The reader draws the missing generations as haze, so the
-  ancestor and his own tree stand at their generations. Anchor on the person every
+  ancestor and his own tree stand beyond the gap. A long gap opens in one step
+  and keeps a row for each missing generation, with century marks when its
+  ends can be dated. The depth readout and kinship count the same generations.
+  Anchor on the person every
   candidate path goes through. `possible_parent` is the same link with no missing
   generation. Use it when the line leads into a nest but nobody knows the parent.
 - *One of the possible branches*: when a person has nobody above and the leading
@@ -855,8 +867,12 @@ subject and living-document exclusions apply to its reading, scan and source lin
 Record `subjects` accepts canonical ID strings for attachments; structured roles
 still require the literal `written` name. Attaching a card invents neither.
 With empty `subjects`, give `record.place_scope` as `{"place": "Ponta do Moinho", "surname": "Calhau"}`.
-The corpus keeps the reading and any private cut-outs together. Coverage counts
-it for the recorded place. A later explicit link can associate it with a person.
+The corpus keeps the literal reading as text and retains any private cut-outs.
+Coverage and the family reader use the recorded place. An explicit subject
+link can also bring the paper to a person's card. In the corpus use
+`record_role: research-trace` for search result screens, finding aids used for
+a search, and coverage captures. These stay in research and are excluded from
+the count of held papers.
 
 **Person (`tree_snapshot/people.json`, wrapper `people[]`)**
 
@@ -932,7 +948,7 @@ Records, version questions/alternatives and searches may carry optional
 `interest: {level, tell}`: finite level 0–1 and one line of what to tell.
 Either member or the object may be null/absent (unassessed). This is editorial
 interest, separate from probability, retained for the story-scenario shortlist
-and never used to discard research or automatically select a scene. It is
+and never used to discard research or automatically select a chapter. It is
 research metadata and has no reader projection. `research form record.json`,
 `version.json`, `search.json` and `paper.toml` show the supplied forms.
 
@@ -1245,7 +1261,7 @@ key or image object). An image `orig` may be a local asset string (projected as
 an image asset object), or a nested image object; both undergo asset checks.
 
 **Image trust forms.** Pictures use `kind`: `period-picture` (source and open
-licence), `family-photograph` (holder; permission for living subjects),
+licence), `family-photograph` (holder; archive registration and rights for restorations of living or unknown subjects),
 `document-scan` (record reference, no open licence requirement), or
 `generated-reconstruction` (reconstruction=true and disclosure; never a portrait).
 Legacy untyped pictures remain period pictures. `subjects[]` names local feed
@@ -1293,8 +1309,17 @@ Reader card surface dictionary (the recursive allow-list is
 `instance/publication.py`; unknown nested keys are discarded):
 
 `paths.edition` selects an optional JSON file or a directory of JSON files with
-`schema_version: 1` and `people: {person_id: patch}`. A legacy people/updates/feeds
-envelope supplies only card patches; feeds and updates retain their own pipeline.
+`schema_version: 1` and `people: {person_id: patch}`. Stories on the family
+desk compares the current checked graph with the last successful desk build.
+New chapters, people, first portraits of deceased people and newly readable
+papers appear for seven calendar days from that build (UTC). The first build
+establishes a baseline. Stories groups additions of the same kind and day and
+shows up to three lines leading to readable destinations.
+
+In the edition, `announcements` pins destinations in reading order and
+`hide_announcements` hides them, including pinned ones. Each row names a
+`person`, a `paper` (reader source id), or a `feed` with an optional `chapter` id.
+A feed without a chapter in the hide list hides news for the whole feed.
 Patches can set name, namePresentation, cardPresentation, story, storyMore,
 summary, facts, media, illustrations and relationshipUncertain. Story and
 storyMore are text or configured language maps; a story can retain the reader's
@@ -1344,8 +1369,9 @@ boundary; no caller can reinstate private editorial fields after that boundary.
 “Dead only” in this dictionary describes public output.
 The family display includes all declared card surfaces for everyone. Public output
 limits living and unknown people to names and kinship, with no consent widening
-path. Documents and addresses remain excluded in the family display; image rules
-remain unchanged. A changed life assessment invalidates affected public output.
+path. The family display includes held documents regardless of the subjects'
+life status. Structured addresses and image rights follow their own rules.
+A changed life assessment invalidates affected public output.
 
 **Legacy, read through adapters.** The existing graph builder's snapshot,
 evidence, identity decisions and contributions remain its adapter inputs; no
@@ -1463,6 +1489,9 @@ A feed's source and each translation pass their own language in the scope.
 `familiar pack ask RP-1 --country BY --year 1950` returns one answer from the
 last region pack covering country and year, without merging packs. Missing
 coverage and missing answers are explicit; declared gaps accompany the latter.
+`familiar pack everyday` reads the Q8 bank by country, years, theme or shot
+question. An indexed historical land has its own coverage, including
+neighbouring lands without a full pack. See [the pack contract](../regions/CONTRACT.md#everyday-life-bank-q8).
 Data catalogues have a budget of 100 array-table records and 2000 lines;
 code and prose retain the 400-line warning.
 
@@ -1474,18 +1503,21 @@ Twelve invariants. They are the only rules that are never a setting.
 1. A document is never invented: no paper, no reference to a missing one, no
    drawing made to look like a record.
 2. Cut-out, caption and text agree; the reading is literal; doubt is marked.
-3. A scene without a document names what it stands on and how strongly.
+3. A passage without a document names its grounds and weight in More.
 4. Identity and kinship are versions with weights; a weak version is never
    written into a card as accepted. Nationality is not inferred.
 5. "Not found" always states what was actually covered.
 6. We tell family stories about everyone, including living and unknown people,
-   without requesting permission. Their documents and addresses are not shown.
-   Public output gives outsiders only names and kinship. Real photos of living
-   people or children never go to a generator; face restoration is for the dead.
+   without requesting permission. The family display shows every held paper a
+   family adds. Structured addresses are excluded. Public output gives outsiders
+   only names and kinship for living and unknown people. We improve photographs
+   held by the family at its request and retain the original in its documents.
+   The person's own recorded choice governs showing improvements at home.
 7. Closed family topics and present-day politics stay out (lists are family
    data, the mechanism is engine).
-8. A reconstruction is called a reconstruction: a drawing is neither a portrait
-   nor a document; colourisation adds no detail.
+8. Label a reconstructed scene, and keep drawings out of portraits and
+   documents. A portrait or restoration from a family photograph links to its
+   original. Use only the sitter's own face.
 9. No person in a frame who was not there; the unusual only by source.
 10. Period images carry a source and an open licence; documents are stored
     locally, never hot-linked.
@@ -1624,7 +1656,7 @@ context before work: 30 KB, 40 KB for the feed author.
 | Role | Id | Delivers |
 |---|---|---|
 | Lead | `lead` | portfolio, budgets, briefs, acceptance |
-| Researcher (case, scene support, generation review) | `researcher` | links, versions with weights |
+| Researcher (case, scenario order, generation review) | `researcher` | links, versions with weights |
 | Second look (reader, refuter) | `second-look` | corrected reading, objections by strength |
 | Recipe searcher | `recipe-searcher` | coverage tables from known sources |
 | Feed author (scenario, text, game) | `feed-author` | chapters |
@@ -1648,7 +1680,7 @@ records what it was built from, so a changed input marks its dependants stale.
 Research has two starts, chosen by what the family has:
 
 - **parish-first** — a deep tree and a rural parish with continuous registers:
-  read the parish, measure the local norm, find the anomaly, tell the scene.
+  read the parish, measure the local norm, find the anomaly, tell what changed for the family.
 - **memory-first** — living memory of people born in the twentieth century,
   often in a large city with closed registers: home papers first, witnesses
   asked with our version in the question, then cemeteries, award and military
@@ -1916,9 +1948,15 @@ Researchers receive `"host.correspondence_voice"` from the family's `[settings]`
 the default is neutral and polite. They review outgoing living-person prose with
 the same rules as family letters: names and kinship only.
 
+An optional `pack` puts a draft or ready letter in the evening list. Its
+positive integer `order` is the numbered position. Letters at the same position
+follow their `step`, which defaults to 1. Give each a short `title`, `settles`,
+`cost` and `manual` step for the list. Set `pack` to null to take a letter out.
+The evening list comes first, with the remaining letters below it.
+
 We group letters by line and person and rank each group by value, line weight,
-uncertainty, cost and freshness. The three highest-ranked eligible ready letters
-appear first. A paid route ranks below a free route to the same goal. A settled
+uncertainty, cost and freshness. Without an evening list, the three highest-ranked
+eligible ready letters appear first. A paid route ranks below a free route to the same goal. A settled
 version or a leading weight above .9 sets a letter aside, with the authored
 relevance explanation taking precedence. Letters without an aim appear last.
 Each compact row opens its letter inline on a phone or in a wide reading pane.

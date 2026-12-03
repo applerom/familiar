@@ -1,9 +1,9 @@
 """Isolated fictional families; only data failures and the size budget block."""
 import importlib.util
-import json
 import shutil
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -21,7 +21,7 @@ _PROCESS_STARTED = time.process_time()
 
 
 def pytest_addoption(parser):
-    parser.addoption('--full', action='store_true', help='Include the isolated installed-wheel journey')
+    parser.addoption('--full', action='store_true', help='Include integration checks and the installed-wheel journey')
     parser.addoption('--busy-host', metavar='REASON', help='Declare known concurrent work; timing is advisory')
 
 
@@ -31,7 +31,8 @@ def pytest_collection_modifyitems(config, items):
             import warnings
             warnings.warn(pytest.PytestWarning(f'CHECK ADVICE: no weight for {item.nodeid}'), stacklevel=1)
     if not config.getoption('--full'):
-        excluded = [item for item in items if item.get_closest_marker('installed')]
+        excluded = [item for item in items
+                    if item.get_closest_marker('installed') or item.get_closest_marker('full')]
         config.hook.pytest_deselected(items=excluded)
         items[:] = [item for item in items if item not in excluded]
 
@@ -46,17 +47,16 @@ def pytest_runtest_makereport(item, call):
 
 
 @pytest.fixture
+def tmp_path():
+    with TemporaryDirectory(prefix='familiar-test-') as directory:
+        yield Path(directory)
+
+
+@pytest.fixture
 def family(tmp_path):
     root = tmp_path / 'family'
     shutil.copytree(DEMO, root, ignore=shutil.ignore_patterns(
-        '.state', '.secrets', 'state.json', 'desk-access.json'))
-    # Publication guarantees start from a finished feed. The desk demo also
-    # shows draft frames, which the draft-frame test adds at its own location.
-    path = root / 'feeds/ferrolho/chapters.json'
-    chapters = json.loads(path.read_bytes())
-    for chapter in chapters:
-        chapter['flow'] = [beat for beat in chapter['flow'] if 'placeholder' not in beat]
-    path.write_text(json.dumps(chapters, ensure_ascii=False), encoding='utf-8')
+        '.state', '.secrets', 'state.json', 'desk-access.json', 'edition', 'originals', 'archive-rights.json'))
     return Instance(root)
 
 

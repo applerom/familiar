@@ -1,8 +1,8 @@
 # START_MODULE_CONTRACT: MOD-ARCHIVE-RIGHTS
-# PURPOSE: Resolve a family's archive declaration without treating ownership as a subject's consent.
+# PURPOSE: Resolve who holds family photographs and which uses the family commissioned.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
-# - archive defaults never cover a different provider or living-person consent [review: engine lead]
+# - archive defaults never cover a different provider or widen public display [review: engine lead]
 # - malformed declarations cannot supply photograph rights [review: engine lead]
 # CHANGES_WITH:
 # - MOD-INSTANCE-VALIDATION
@@ -31,8 +31,6 @@ def declaration(instance):
             set(permissions) != {'family_app', 'processing', 'colourisation'} or
             any(type(v) is not bool for v in permissions.values())):
         raise ValueError('archive permissions must declare family_app, processing and colourisation as booleans')
-    if value.get('living_subject_consent') is not False:
-        raise ValueError('archive ownership does not grant living subject consent')
     return value
 
 

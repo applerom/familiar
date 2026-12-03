@@ -21,6 +21,7 @@ from urllib.parse import unquote
 from familiar.instance.asks import FEEDBACK, WANTS, key
 
 from .feedback_offer import amendment_reply
+from .photo_choices import PHOTO_CHOICE
 
 FIELDS = {'id', 'text', 'kind', 'page', 'person', 'question', 'ask_id', 'finding',
           'client_time', 'subject', 'anchor', 'relation', 'place', 'where', 'screen',
@@ -89,7 +90,7 @@ def ask_valid(data):
 
 
 def research_feedback(data):
-    return data.get('kind') in FEEDBACK or amendment_reply(data)
+    return data.get('kind') in FEEDBACK or data.get('kind') == PHOTO_CHOICE or amendment_reply(data)
 
 
 def preserve_tender(instance, data):

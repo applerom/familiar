@@ -2,7 +2,7 @@
 # PURPOSE: Show, per family line, how much of the open record was read: record series year by year, name bases by form and place, and the empty cells ranked as the plan.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
-# - the map reads the series list and existing journal rows only; it writes nothing and adds no step to a collector [review: engine lead]
+# - the map reads existing ledger, series and journal scopes; it writes nothing and adds no step to a collector [review: engine lead]
 # - a year read while looking for one name, or only in another's index, never counts as a read year [review: engine lead]
 # - where the data cannot tell, the map says unknown, never a guess [review: engine lead]
 # CHANGES_WITH:
@@ -172,7 +172,34 @@ def place_match(a, b):
     return False
 
 
-def year_grid(series, observations, resolver):
+def ledger_scopes(series, ledger, language):
+    """Years declared for this parish and exactly one kind of act."""
+    from .access_ledger import say
+    kind = kind_class(series['kind'])
+    parish = place_names(series['place'])[:1]
+    if kind == 'life' or not parish:
+        return
+    for place in ledger:
+        if not any(place_match(parish[0], name) for name in place_names(place['place'])[:1]):
+            continue
+        for row in place['books']:
+            title = say(row.get('title'), language)
+            kinds = {key for key, pattern in KINDS if re.search(pattern, title.casefold())}
+            if row['kind'] == 'parish' and not row.get('doubtful') and kinds == {kind}:
+                yield row, years_of(row.get('years'))
+
+
+def film_numbers(value):
+    """Full film numbers, including a short end as in 1234567–569."""
+    for first, short in re.findall(r'\b(\d{7,10})(?:\s*[-–—]\s*(\d{1,10}))?', str(value)):
+        yield int(first)
+        if short:
+            end = int(first[:-len(short)] + short)
+            if 0 < end - int(first) <= 20:
+                yield from range(int(first) + 1, end + 1)
+
+
+def year_grid(series, observations, resolver, ledger=(), language=''):
     """Year → best reading, with the rows that support it."""
     exists = years_of(series['years'])
     missing = years_of(series.get('missing')) & exists
@@ -187,6 +214,22 @@ def year_grid(series, observations, resolver):
                 online[year] = (item['source'], 'login' if access in LOGIN else 'open')
     sources = series_sources(series, resolver)
     best, basis, blocked = {}, {}, set()
+    from .access_ledger import fully_read, say
+    film_years = {}
+    for row, years in ledger_scopes(series, ledger, language):
+        for film in film_numbers(say(row.get('reference'), language)):
+            film_years.setdefault(film, set()).update(years)
+        unit = say(row.get('unit'), language).casefold()
+        # An act count may cover one page. A partial count across years
+        # cannot identify which years were read.
+        if (not fully_read(row) or row.get('read') != len(years)
+                or not re.fullmatch(r'years?|лет|год[аов]*|lat|years? by surname|лет по фамилии|lat według nazwiska', unit)):
+            continue
+        depth = 'surname' if re.search(r'surname|фамили|nazwisk', unit) else 'full'
+        for year in years & (exists - missing):
+            if RANK[depth] > RANK.get(best.get(year), 0):
+                best[year] = depth
+            basis.setdefault(year, []).append({'id': row['id'], 'depth': depth, 'at': row.get('at')})
     for obs in observations:
         row = obs['row']
         named = [r for r in row_readings(row) if r[0] == series['id']]
@@ -194,8 +237,19 @@ def year_grid(series, observations, resolver):
             # A row that does not name its series still touched this place in this source: depth unknown.
             query = row.get('query') if isinstance(row.get('query'), dict) else {}
             places = [v for k, v in query.items() if isinstance(v, str) and re.search(r'place|parish|village|town|loc', k)]
-            if any(place_match(p, series['place']) for p in places):
-                named = [(series['id'], years_of((row.get('coverage') or {}).get('years')), None, None)]
+            coverage = row.get('coverage') or {}
+            years = years_of(coverage.get('years'))
+            kind = kind_class(query.get('section'))
+            same_kind = kind != 'life' and kind == kind_class(series['kind'])
+            films = set(film_numbers(query.get('dgs'))) | set(film_numbers(query.get('film')))
+            film_scope = set().union(*(film_years.get(film, ()) for film in films)) if same_kind else set()
+            if any(place_match(p, series['place']) for p in places) or film_scope:
+                depth = None
+                if same_kind and type(coverage.get('read')) is int and coverage['read'] > 0 and coverage.get('forms'):
+                    depth = 'surname' if coverage.get('complete') is True else 'named'
+                if film_scope and not places:
+                    years &= film_scope
+                named = [(series['id'], years, depth, coverage.get('read'))]
         for _, years, depth, entries in named:
             years = years & exists
             if obs['kind'] == 'gap':
@@ -446,7 +500,7 @@ def name_bases(data, line, observations, people_places, communities=frozenset())
     return out, len(dead)
 
 
-def map_line(data, group, series_rows):
+def map_line(data, group, series_rows, *, ledger=None):
     """One section for every chain of one surname: their people, searches and series together."""
     from .research_plan import line_observations, recorded_places, variants_for_place
     from .access_ledger import line_places
@@ -466,7 +520,9 @@ def map_line(data, group, series_rows):
     entries = data['place_entries']
     names = {form for entry in entries for form in entry['names']}
     leading = list(dict.fromkeys(p for one in group for p in leading_places(data, one, members)))
-    known_places = places + leading
+    if ledger is None:
+        ledger = line_places(data, data['access'], line, members)
+    known_places = places + leading + [p['place'] for p in ledger]
     for entry in variants_for_place(known_places, entries):
         known_places.extend(f['text'] for f in entry['forms'])
     observations, seen, unplayed = [], set(), set()
@@ -493,7 +549,7 @@ def map_line(data, group, series_rows):
     windows = list(windows.values())
     view_series, cells = [], []
     for series in mine:
-        grid, basis, online = year_grid(series, observations, data['resolver'])
+        grid, basis, online = year_grid(series, observations, data['resolver'], ledger, data['language'])
         counts = {}
         for state in grid.values():
             counts[state] = counts.get(state, 0) + 1
@@ -514,10 +570,10 @@ def map_line(data, group, series_rows):
     return {'surname': line.surname, 'start': line.chain[0], 'frontier': group[0].chain[-1],
             'chains': len(group), 'main': not line.secondary, 'order': (line.focus_order, line.main_order),
             'questions': len(questions), 'last': max((str(o['row'].get('at') or '')[:10] for o in observations), default=''),
-            'access': line_places(data, data['access'], line, members),
+            'access': ledger,
             'communities': sorted(communities), 'windows': windows,
             'leading_places': leading, 'series': view_series, 'bases': bases, 'fit_people': fit_people,
-            'open_online_in_window': len(window_open), 'next': ranked(cells),
+            'open_online_in_window': len(window_open), 'next_online': ranked(window_open, 3), 'next': ranked(cells),
             'totals': {state: sum(s['counts'].get(state, 0) for s in view_series)
                        for state in (*RANK, *EMPTY_STATES)}}
 
@@ -544,9 +600,11 @@ def prepare(instance, data=None):
         data = collect(instance, for_plan=True)
         data['living'], data['linked'] = links_to_living(data['tree'].graph)
     data['instance'] = instance
-    data.setdefault('place_entries', place_entries(instance))
-    from .access_ledger import read
-    data['access'] = read(instance)[1]
+    if 'place_entries' not in data:
+        data['place_entries'] = place_entries(instance)
+    if 'access' not in data:
+        from .access_ledger import read
+        data['access'] = read(instance)[1]
     return data
 
 

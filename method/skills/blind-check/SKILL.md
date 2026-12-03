@@ -51,14 +51,16 @@ it, and say which in your report.
 | Command | Gives | State |
 |---|---|---|
 | `familiar rules for` | the resolved rules and settings of this feed, for the role `reviewer` with `--feed <id>` | present |
+| `familiar feed blind <id> [--all]` | local image paths in chapter order, opening images by default | present |
 | `familiar feed crops` | a picture cut into a full-size grid and around each animal and hand, in a temporary folder | planned |
 | `familiar feed pages` | the page of a picture: text, "More", the caption | present |
 | `familiar feed accept` | the stage `blind` marked passed for current chapters | present |
 
 ## Order
 
-1. **Look at the whole**, with the title only, at a moderate size. Before any
-   check, write three to five lines of "what I see": who is who, of what age,
+1. **Look at the whole** at a moderate size. Open the files from
+   `familiar feed blind <id>` before reading the strip. Use `--all` for inline
+   and box pictures too. Write three to five lines of "what I see": who is who, of what age,
    how they seem related; what happens and who came to whom; where each one
    looks; season, hour, weather, where the light comes from; what a child
    will ask.

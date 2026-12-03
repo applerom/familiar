@@ -11,8 +11,11 @@ import re
 from urllib.parse import unquote, urlsplit
 
 
+RESEARCH_TRACE = 'research-trace'
+
+
 def analytical(record):
-    if record.get('record_role') in {'analysis', 'catalogue'}:
+    if record.get('record_role') in {'analysis', 'catalogue', RESEARCH_TRACE}:
         return True
     # Carry over old comparison tables: their target ids and weights describe
     # hypotheses, not people read in the external source. No filename heuristic.

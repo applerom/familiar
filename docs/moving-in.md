@@ -69,14 +69,18 @@ declaration" paragraph of `docs/PRD.md` has every field):
 {"schema_version": 1, "kind": "family-photograph",
  "holder": "The family of ...", "declared_by": "Host's name",
  "declared_at": "YYYY-MM-DD", "effective_from": "YYYY-MM-DD",
- "living_subject_consent": false,
  "permissions": {"family_app": true, "processing": false, "colourisation": false}}
 ```
 
 Use the person IDs of the working tree: `familiar --root ./my-family tree stats`
 and `tree person` list them. A GEDCOM pointer keeps its letters as written, so
 `@I1@` imported with `--id archive-tree` is `archive-tree-I1`. Give all
-identified people on each frame.
+identified people on each frame. Use `--received-from-person ID` for an
+identified provider. Intake from a signed remark records its provider
+automatically. Enable `processing` when the family commissions improvements,
+and `colourisation` for versions that add colour. See
+[the photo restoration rules](gate.md) for the original link
+and the family's display rules.
 
 ```sh
 familiar --root ./my-family intake photo ./portrait.jpg --person archive-tree-I1 --caption "At the garden gate" --when "Late 1940s" --received-from "Previous archive"

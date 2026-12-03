@@ -1,5 +1,185 @@
 # Changelog
 
+## 0.70.0 — 3 December 2026
+
+- We draw a possible old line into the tree when the whole of the evidence
+  supports it, mark the missing generations, and fill it joint by joint with
+  papers. `familiar rules explain VERSION-BRIDGE` gives the method.
+- We verify and serve a freshly reviewed public reader with protected tree-card names.
+- We share films with the title cleared for outside readers and the author's
+  optional sending line.
+- We keep the desk cache to the current build, share checked payloads through
+  hard links where available, and report disk use when building or checking a
+  family. Scan renditions survive reader edits that leave rendering unchanged.
+- We keep picture catalogue entries named by films, keepsakes, maps and other
+  family records when importing chapter strips, and list unused entries removed.
+- We keep the fast tests focused on privacy, sealed bytes and safe imports.
+  The full suite includes the installed wheel and broader integration checks.
+- We open a clan's story with its poster and a short film. The family can send
+  or save a film with cleared frames and music and keep full-size keepsakes at home.
+- We light the generations a page tells and show the clan's sign and the
+  centuries a gap spans. A card shows the years its person is named in
+  papers, and the tree reads links from both evidence and associations.
+  A dated line follows the story, and readers can
+  assemble an object and compare the pieces with the original.
+- We open cuts on the marked sheet and keep supporting readings in More.
+  Stories brings new chapters, cards and papers forward with each desk edition.
+- We make the map and every demo follow the public reader's protections.
+  An invented teaching copy carries its own label.
+- We write a life dossier around the missing link, reconcile the access print
+  with the ledger and bring everyday life into the telling in familiar measures.
+- Data: Put each page in a numbered studio strip with its stable ID, reason,
+  fates and generation range. Replace map placeholders with a drawing or a
+  finished picture. Move paper cuts or index readings to `R:` lines with their
+  captions and put supporting cuts in More. Compare `feed chapters --out DIR`,
+  then run `feed chapters` to rebuild the feed, chapter, picture, document,
+  play and translation catalogues. Restore any explicitly omitted material in
+  the strip or its referenced catalogues and refresh changed translations.
+- Data: Classify old corpus items as `home-paper`, `archive-record` or
+  `index-entry`. Write language tags as an array, using `[]` for unknown, and
+  set an index entry's `saved_result` to a family-relative or mapped `archive:`
+  path, or `null`. Link each `sheet_readings` and `observations` entry to a
+  declared subject's canonical ID.
+- Data: Give illustrations stable picture keys. Put dated stops and assembly
+  entries in `play.json` and place them in the strip. Tie a clan sign to the
+  poster or a named keepsake in `feed.json`. Record keepsakes by chapter in
+  `keepsakes.json` with owners, original credit and disclosure. For each film,
+  record its approved MP4 digest and timed picture keys in `film.json`, then
+  record the subjects and distribution rights on the pictures themselves and
+  include the rights of every piece of music in the film record.
+- Data: Reconcile links in `tree/evidence.json` and `tree/associations.json`
+  before `instance check`. The tree reads both files, coalesces identical
+  links and rejects the same ID with conflicting details. Choose the supported
+  reading for each conflict and make the rows agree or keep one copy.
+- Data: Give people on an outside atlas their tree `person_id`, and name the
+  atlas people in each place and home marker that should appear. List the
+  papers on which a stop or route relies in `sources`.
+- Data: Start life dossiers from `research form life-dossier.json` and use
+  the region's everyday-life card IDs in chapter material. Reconcile edits
+  to the access print with `research access reconcile` and record counts and
+  scope in the access ledger. Order the correspondence pack with each saved
+  draft's `pack.order` and optional `pack.step`.
+- Data: To take up the new identity and birth display, check the candidate
+  cards against person IDs and supply witnessed birth evidence where a card
+  still lacks it. Register portrait originals separately, pair each with its
+  restoration, and declare the family archive's rights and the pictured people.
+  Review each restoration's framing and recipes before rebuilding the reader.
+- Data: Keep photograph choices as dated private envelopes, check the provider
+  settings and set `publication.shared_person` to the intended card on a shared
+  desk. Run `desk provision` before its next publish. Save a desk edition for
+  Stories news and review changed reader pages to refresh their marks. Rebuild
+  the derived reader and desk files.
+- Data: Remove `[engine]` from `familiar.toml` and leave any retired upgrade
+  state in the backup. Install the desired tag, edit stored inputs to the
+  current forms, then run `instance check` and rebuild. See [Upgrading](docs/upgrading.md).
+
+## 0.69.2 — 29 November 2026
+
+- We keep the marks for previously inspected bytes when another projection of
+  the same chapter is accepted. Reading a feed shows its saved review status.
+- We import record cuts as chapter pictures, ask about omitted chapter IDs
+  and list files the studio wrote outside the feed.
+- We count held papers the family cannot reach and chapter cuts whose
+  records have no person card in the instance check.
+
+## 0.69.1 — 29 November 2026
+
+- We tell the event and let its paper confirm it. The two demo feeds
+  keep exact details and evidence in More. Rhythm and storyboard give
+  advisory prose counts for the story and children's text.
+- We give rival versions weight when a finding points to them. An unseen
+  namesake stays in the unknown share, with a search if it could matter.
+
+## 0.69.0 — 28 November 2026
+
+- We tell the family's history through the changes that reached its people.
+  We build the land's timeline before the scenario, let the scenario order
+  the missing searches, and explain the grounds for reconstruction in More.
+- We open with the surname and the road to this place. Short chapters
+  alternate prose with papers and other media. The studio and feed rhythm
+  report paragraph runs, chapter size and speech marks as writing advice.
+- The invented Ferrolho and Schmidt feeds show the method, with diagrams and
+  literal readings. The Russian public delivery awaits independent reading
+  of the revised bytes.
+
+## 0.68.5 — 28 November 2026
+
+- We show the papers, cuts and readings the family holds at home and on the
+  signed-in desk, including those of living relatives. Outside delivery
+  keeps its existing protections. The fictional demo shows three papers at
+  home and one outside.
+- We name the outside view in document omissions and use a participant's
+  own dated historical paper when wording the advice.
+
+## 0.68.4 — 28 November 2026
+
+- We use bundled navigation and labels around the checked public desk, so a
+  family's own wording reaches it only through the reader projection.
+- We tell the fictional Schmidt feed in three scenes, from an enamel mug in
+  a freight wagon to a meeting on the steppe. The literal cuts stay beside
+  the scenes they support, with memory and staging in More.
+
+## 0.68.3 — 28 November 2026
+
+- We keep a merged card to names and kinship outside the family until each
+  original participant has their own grounds for death.
+- We wrap only the checked public reader in the public demo and mark research
+  packets as internal.
+- We place each surviving cut after its own paragraph when an attachment
+  is withheld.
+
+## 0.68.2 — 28 November 2026
+
+- Data: We keep an empty language array for a reading whose language is
+  unknown. Write older language fields as arrays and give saved index results
+  a family-relative or mapped archive locator.
+
+## 0.68.1 — 28 November 2026
+
+- We restore the family's age bounds from its adopted memory, imported kinship
+  and merged cards at home and on the signed-in desk. Public delivery uses
+  witnessed evidence and preserves the protection of each side of a merge.
+- Data: We name old corpus record kinds and text-valued languages in
+  `instance check`. Classify each reading as a home paper, archive record or
+  index entry and put its language tags in an array.
+
+## 0.68.0 — 28 November 2026
+
+- We write the clan's feed as a film, from the strongest opening through
+  scenes played in full to a return that ends in light. The keeper sees
+  the frame before a writer starts. Papers stand inside the scenes they
+  confirm, with the grounds and doubts in More.
+- We keep the family's questions and verified echoes with each line from
+  its first search. The whole-feed reading catches paper-field titles,
+  narrator's hedges, qualifiers on the surname and adjacent dark chapters.
+- The invented Ferrolho shows the method in three scenes from a crossing
+  to a homecoming.
+
+## 0.67.5 — 28 November 2026
+
+- We recover a parent's historical participation when a birth or baptism act
+  names both participants and backs the dated event and the verified link.
+- We check the public and home demo counts for deceased cards and open papers.
+- We carry a chapter's index reading into the reader with its source and
+  locator. It shows as an index entry without an image.
+
+## 0.67.4 — 28 November 2026
+
+- We take back the disclosure shortcuts in unpublished 0.67.3, keeping protection when kinship, a merge or a date without a witnessed role is the only basis.
+- We count the same accessible reading in the plan and home coverage, and carry complete index counts apart from reading the book.
+
+## 0.67.3 — 28 November 2026
+
+- We carry the access ledger's reading scope and remaining work into the
+  research plan. The plan names a book or run of years when the line has one.
+- We find family-relative scans when the host archive has no mapped copy.
+  Instance checks describe media omissions using the signed-in desk's rules.
+- We bound birth from dated participation and recorded parentage. A parent's
+  dated death can bound an otherwise undated child beyond the common age
+  horizon. Protective declarations still apply.
+- We share the check's parsed forms and pre-identity tree across consumers
+  and skip rewriting tree text when scanning a feed.
+
 ## 0.67.2 — 28 November 2026
 
 - We keep questions and games tied to their papers. The public packet scan
@@ -14,10 +194,10 @@
   The gate scans the delivered files for wording from withheld papers.
 - The reader shows placed cuts in both modes by default. The children's
   setting can hide papers and the crop limit covers the whole chapter.
-- Data: Upgrade names incomplete studio sets. Installed chapter IDs and
-  expected counts protect the catalogue. Compare with `feed chapters --out DIR`
+- Data: Installed chapter IDs and expected counts protect the catalogue.
+  Compare with `feed chapters --out DIR`
   before confirming a removal with `--allow-remove-chapters`.
-- Data: Upgrade names citations to temporary files. Use `instance keep-citations
+- Data: Use `instance keep-citations
   --dry-run` and then `instance keep-citations` to keep the files. Missing
   paths and archive locators keep their original wording.
 
@@ -71,8 +251,8 @@
 - Chapter imports check the selected studio, its paper and image inputs
   and its catalogue destinations through the save.
 - Data: A file on an `R:` line imports as a cut with its reading and optional
-  corpus link. Existing catalogues stay readable. `instance upgrade` names
-  feeds whose older file cuts are still placeholders and can be reimported.
+  corpus link. Reimport a feed from its strips if older file cuts are still
+  placeholders.
 
 ## 0.65.0 — 28 November 2026
 
@@ -84,8 +264,8 @@
 - Instance check puts missing document images near the top and groups repeated advice with examples.
   Research lookups and instance checks reuse work within a command.
 - Data: `research document` accepts `record.place_scope` with a place and surname when there are no
-  tree subjects. These readings count for that place. `instance upgrade` preserves old readings
-  and points out incomplete explicit scopes.
+  tree subjects. These readings count for that place. Fill in the place and
+  surname as written when updating an older place-scoped reading.
 
 ## 0.64.3 — 28 November 2026
 
@@ -271,7 +451,7 @@
   complete participant lists on public census and annex papers.
 - We point the author to passages that may need paragraph-level people. An
   attributed public alternative can tell names and kinship in the same place.
-- Data: `instance check` and `instance upgrade` locate decisions whose author
+- Data: `instance check` locates decisions whose author
   must confirm `home` or `everywhere`. Existing unscoped death decisions continue
   to serve the family view.
 
@@ -507,8 +687,8 @@
   gives the family a fresh display picture. The images extra includes the
   first-page PDF renderer. Answers have one paperclip.
 - Personal provision stages its full template in the owned private bucket.
-  Data: run `instance upgrade` to re-render already adopted attachments from
-  0.53.0. Their original bytes, gallery URLs and inbox envelopes stay in place.
+  Data: Keep the original attachments, gallery URLs and inbox envelopes when
+  re-rendering an adopted attachment from 0.53.0.
 
 ## 0.53.0 — 23 November 2026
 
@@ -676,22 +856,17 @@ the cases of old acts, the reader's language — and `research compare` weighs
 whether two records are one person from all the arguments together, showing
 what each gave. The tree grows as two crowns, the husband's ancestors and the
 wife's, with open sky between them, and a married woman stands under the
-family she was born to. `familiar instance upgrade` carries a family's stored
-forms over from any older release in one run;
-[docs/upgrading.md](docs/upgrading.md#from-0413-to-0500) says what to run.
+family she was born to. [Upgrading](docs/upgrading.md) explains how to check
+and update stored forms for the installed tag.
 The install steps now point at this release, `instance check` reports
 research in progress in the family's language, and broken links in the docs
 are fixed.
 
 ## 0.49.3 — 21 November 2026
 
-- `familiar instance upgrade [--dry-run]` carries a family's stored forms over
-  from any older release in one run: each release that changes a stored form
-  adds a step; it says what it changed or names the file and the decision, and
-  never deletes a file.
 - Data: rows of `media/manifest.json` that export a document page the engine
   renders itself since 0.41.0 (`sources/<id>.html`) stop the reader build;
-  `instance upgrade` removes those registry rows and keeps the files.
+  remove those registry rows and keep the original files.
 - A build that stops on colliding names says how many, which, and what to do.
 
 ## 0.49.2 — 21 November 2026

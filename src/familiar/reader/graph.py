@@ -50,16 +50,6 @@ def intake_prose(instance, graph):
         # English is the initial instance language, with no explicit pack mapping.
         from familiar.instance.packs import bundled_root, read
         wording = read(bundled_root() / 'demo-english' / 'pack.toml')['reader_intake']
-    for collection in ('updates', 'highlights'):
-        for update in graph.get('research', {}).get(collection, []):
-            if update.get('title') != 'Family intake':
-                continue
-            kinds = {graph.get('sources', {}).get(sid, {}).get('kind') for sid in update.get('sources', [])}
-            kind = next(iter(kinds)) if len(kinds) == 1 else None
-            if kind not in wording:
-                # A missing translation is a pack gap, never English reader prose.
-                raise ValueError(f'Language pack gap ({instance.source_language}): reader_intake.{kind}')
-            update['text'] = wording[kind]
     graph['readerLabels'] = {key: wording[key] for key in (
         'unknownName', 'familyFirm', 'familyUncertain', 'derivedVersion',
         'basisLabel', 'spouseVersion', 'storiesEmpty', 'deathEvent', 'deathCause',
@@ -207,14 +197,15 @@ def card_dates(people, evidence):
 
 
 def _card_dates(pid, person, evidence):
+    from familiar.tree.birth_evidence import verified_card_details
+
     facts = evidence.get(pid, {}).get('facts', [])
     trusted = [f for f in facts if f.get('status') in ('verified', 'export') and f.get('sources')]
-    details, weak = {}, set()
+    details, weak = verified_card_details(evidence.get(pid, {})), set()
     for fact in facts:
         if fact not in trusted:
             weak.update(fact.get('card_details', {}))
     for fact in trusted:
-        details.update(fact.get('card_details', {}))
         if correction := fact.get('event_correction'):
             events = person.setdefault('events', [])
             event = next((e for e in events if e.get('tag') == correction['tag']), None)
@@ -229,7 +220,9 @@ def _card_dates(pid, person, evidence):
         event = next((e for e in events if e.get('tag') == tag), {})
         if field in details:
             cp.update({field: details[field], field + 'Kind': 'source'})
-        elif field in weak:
+        # Birth candidates are chosen after the public paper projection, where
+        # their source can be checked before anchoring any estimate from relatives.
+        elif field == 'death' and field in weak and not cp.get(field):
             cp[field] = event.get('date', '')
     if 'place' in details:
         cp.update(place=details['place'], placeRole=details.get('place_role', 'record'))
@@ -242,9 +235,12 @@ def _card_dates(pid, person, evidence):
 
 def _assemble(instance, *, for_review=False, host_private=False, paper_words=None):
     graph = _build(instance, family_display=host_private)
-    errors = graph.get('research', {}).get('contributions', {}).get('errors', [])
+    research = graph.get('research', {})
+    errors = research.get('contributions', {}).get('errors', [])
     if errors:
         raise ValueError('contribution errors prevent reader export')
+    research.pop('updates', None)
+    research.pop('highlights', None)
     evidence = copy.deepcopy(graph['people'])
     # Use the builder's finalized families; rereading the snapshot would undo
     # identity/correction work. Reinsert only to preserve serialization order.
@@ -271,7 +267,7 @@ def _assemble(instance, *, for_review=False, host_private=False, paper_words=Non
         require_finished(graph['feeds'])
     from familiar.reader.experiences import play, world
     play(instance, graph)
-    world(instance, graph, host_private=host_private)
+    world(instance, graph)
     intake_prose(instance, graph)
     for person in graph['people'].values():
         for key in ('identityHistory', 'working'):
@@ -291,7 +287,7 @@ def _assemble(instance, *, for_review=False, host_private=False, paper_words=Non
                     fact['detailOnly'] = True
     # after the restriction: hidden dates cannot anchor a guess, protected people receive none
     from familiar.tree.birth_guess import apply as guess_births
-    guess_births(instance, graph, host_private=host_private)
+    guess_births(instance, graph, host_private=host_private, projected=True)
     translate_cards(instance, graph)
     for key in ('originalPeople', 'originalEdges', 'workingVersion', 'gallerySelection', 'distinct', 'plan', 'validation', 'context'):
         graph.pop(key, None)
@@ -319,30 +315,12 @@ def show_probable_identities(graph):
         for match in matches:
             other = people[match['alias']]
             match.pop('card', None)
-            if people[pid].get('living') is not False or other.get('living') is not False:
-                match.pop('basis', None)
-                match.pop('sources', None)
-            if people[pid].get('living') is False:
-                if other.get('living') is False:
-                    match['card'] = _possible_card(other, sources)
-                elif facts := _possible_claims(other, match['weight']):
-                    match['card'] = {'facts': facts}
+            match['card'] = _possible_card(other, sources)
     _present_kinship(graph, aliases, {m['alias']: m['weight'] for rows in selected.values() for m in rows})
     graph['presentationAliases'] = aliases
     for alias in aliases:
         people.pop(alias)
         graph.get('cardStatuses', {}).pop(alias, None)
-
-def _possible_claims(person, weight):
-    # The family can read the person's already filtered claims. A possible
-    # double carries the words alone; an attached closed paper stays on its side.
-    return [dict(text=fact['text'], label=fact.get('label', ''), status='hypothesis',
-                 weight=min(weight, fact.get('weight') if fact.get('weight') is not None else 1))
-            for fact in person.get('facts', [])
-            if fact.get('text') and not any(fact.get(k) for k in ('detailOnly', 'record', 'eventType'))
-            and fact.get('scope') != 'search'
-            and (fact.get('weight') is None or fact['weight'] >= DRAWN_LINK)]
-
 
 def _possible_card(person, sources):
     # The source table is already restricted and document paths bound. A stub
@@ -472,11 +450,6 @@ def translate_cards(instance, graph):
     for source in graph.get('sources', {}).values():
         if 'title' in source:
             source['title'] = row(source['title'])
-    research = graph.get('research') or {}
-    for fact in research.get('updates', []) + research.get('highlights', []):
-        for key in ('label', 'text'):
-            if key in fact:
-                fact[key] = row(fact[key])
 
 
 def _protect_people(instance, graph):

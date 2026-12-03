@@ -18,6 +18,7 @@
 # :END_MODULE_CONTRACT
 import re
 from datetime import date
+from itertools import groupby
 from string import Formatter
 
 from familiar.checks.engine import _known_people, load
@@ -110,9 +111,15 @@ class HostData:
                     for ident in value.get('persons', {}):
                         self.ids.add(ident)
                         self.id_locations[ident] = path
-        self.internal_ids = re.compile(r'(?<![\w-])(?:'
-                                       + '|'.join(re.escape(ident) for ident in sorted(self.ids))
-                                       + r')(?![\w-])') if self.ids else re.compile(r'(?!)')
+        # Share the prefix of neighbouring ids. Keep the original sorted
+        # alternative order and the same boundaries on both sides.
+        alternatives = []
+        for prefix, group in groupby(sorted(self.ids), key=lambda ident: ident[:2]):
+            ends = [re.escape(ident[len(prefix):]) for ident in group]
+            suffix = ends[0] if len(ends) == 1 else '(?:' + '|'.join(ends) + ')'
+            alternatives.append(re.escape(prefix) + suffix)
+        self.internal_ids = (re.compile(r'(?<![\w-])(?:' + '|'.join(alternatives) + r')(?![\w-])')
+                             if alternatives else re.compile(r'(?!)'))
 
     def _rows(self, key):
         if key == 'memory':

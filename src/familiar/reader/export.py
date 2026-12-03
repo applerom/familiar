@@ -17,11 +17,22 @@ import re
 from urllib.parse import urlsplit
 
 VERSION = 1
+_EXTERNAL_URL = r'(?:https?:)?//[^\s<>"\')\]]+'
 
 
 def encode(value):
     # Preserve insertion order: layout, gallery and feed ordering are observable.
     return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+
+
+def omit_external_references(text):
+    """Keep the words of a reference and omit its external address."""
+    if '//' not in text:
+        return text
+    text = re.sub(r'!?\[([^\[\]\n]+)\]\(' + _EXTERNAL_URL + r'\)', r'\1', text, flags=re.IGNORECASE)
+    text = re.sub(r'[ \t]*(?:\(' + _EXTERNAL_URL + r'\)|\[' + _EXTERNAL_URL + r'\])',
+                  '', text, flags=re.IGNORECASE)
+    return re.sub(r'[ \t]*' + _EXTERNAL_URL, '', text, flags=re.IGNORECASE)
 
 
 def external_links(value, allowed):
@@ -46,7 +57,7 @@ def external_links(value, allowed):
                 return node
             if key in {'url', 'href', 'link', 'asset', 'full', 'orig', 'cover'} and re.match(r'(?:javascript|data|file|ftp|mailto):', node, re.IGNORECASE):
                 raise ValueError('active non-web URI in reader data')
-            return re.sub(r'(?:https?:)?//[^\s<>"\')\]]+', '[reference retained in research]', node, flags=re.IGNORECASE)
+            return omit_external_references(node)
         return node
     return walk(value)
 

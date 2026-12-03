@@ -72,7 +72,7 @@ reads = []
 [[rule]]
 id = "TRUST-06"
 kind = "trust"
-statement = "We tell family stories about living and unknown people as we do about ancestors, without asking permission. Their addresses and modern documents are never shown. Without login, outsiders receive only names and kinship. Real photos of living people or children never go to an image generator; face restoration is for deceased people only."
+statement = "We tell family stories about living and unknown people as we do about ancestors, without asking permission. Their addresses and modern documents are never shown. Without login, outsiders receive only names and kinship. We may improve a photograph the family holds at its request and keep the original one tap away among its documents. Only family-held photographs go to a generator. The person's recorded choice governs family display; without one the archive declaration applies. Both images of living or unknown people stay in the family view."
 roles = ["lead", "researcher", "feed-author", "shot-director", "artist", "reviewer", "recipe-searcher", "translator"]
 serves = "UC-READ"
 check = "check:living-protected"
@@ -92,7 +92,7 @@ reads = ["privacy.closed_topics_file", "privacy.present_day_politics_file"]
 [[rule]]
 id = "TRUST-08"
 kind = "trust"
-statement = "A reconstruction is called a reconstruction: a drawing is never placed as a person's portrait or among their documents, and colourisation adds no detail that the original does not show. Records read under a cut-out keep the colour of paper and ink."
+statement = "A drawing stays a reconstruction, outside portraits and documents. A photograph restored as a portrait keeps its own original and discloses inferred details. Faces always come from the same sitter. Records read under a cut-out keep the colour of paper and ink."
 roles = ["shot-director", "artist", "reviewer", "translator"]
 serves = "UC-READ"
 check = "check:generated-not-portrait"

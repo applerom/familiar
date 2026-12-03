@@ -1,6 +1,7 @@
 <Why_Graph_Shard project="Familiar" CAPABILITY="CAP-BUILD">
   <MODULE_FAMILY_EDITION ID="MOD-FAMILY-EDITION" FILE="src/familiar/instance/edition.py" STATE="IMPLEMENTED">
     <!-- Unknown editorial fields are ignored by the whitelist; document, address and public-display exclusions cannot be overridden. -->
+    <INVARIANT REVIEW="engine lead">An editorial portrait follows its canonical card as one image pair.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-GALLERY"/>
   </MODULE_FAMILY_EDITION>
   <MODULE_FAMILY_GALLERY ID="MOD-FAMILY-GALLERY" FILE="src/familiar/instance/gallery.py" STATE="IMPLEMENTED">
@@ -19,8 +20,9 @@
     <INVARIANT REVIEW="engine lead">Reader preview exposes permission-filtered review material without a generation or publication authority.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_private_display_is_independent_of_unreferenced_drafts">Display export and consumption ignore unreferenced record/search edits; adopted input errors and changes still block, including references from saved versions.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The local server verifies a generation and shell once, pins their bytes, and refuses requests after input metadata changes; stable URLs revalidate their ETags.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">Local source links preserve the accumulated document subjects; neither reader mode restores a withheld document through a second route.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">An explicit local host-private reader retains living narrative details, excludes their documents and structured addresses, labels every HTML screen through language-pack strings, and cannot pass ordinary publication or clean release.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Local source links preserve the accumulated document subjects; public source links cannot restore a withheld document through a second route.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">An explicit local host-private reader retains held papers and narrative details across life statuses, excludes structured addresses, labels every HTML screen through language-pack strings, and cannot pass ordinary publication or clean release.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Declared place papers open through the checked family reader, while research traces remain in the corpus and do not count as held papers.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Every distributed reader shell and generated desk carries its engine licence and complete runtime and font notices sealed in the shell manifest.</INVARIANT>
     <INTENT>A family selects titles, languages and authored cards, then reaches a checked offline reader or a print book from independently read chapters; both preserve privacy and local media without runtime dependencies.</INTENT>
     <INVARIANT REVIEW="engine lead">Reader delivery preserves the canonical merged person's imported names and qualified claims instead of restoring a pre-merge snapshot.</INVARIANT>
@@ -51,15 +53,29 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-DOCUMENTS"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-GRAPH"/>
   </MODULE_READER_EXPORT>
-  <MODULE_READER_ASSETS ID="MOD-READER-ASSETS" FILE="src/familiar/reader/assets.py" STATE="IMPLEMENTED"/>
+  <MODULE_READER_ASSETS ID="MOD-READER-ASSETS" FILE="src/familiar/reader/assets.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="scripts/check_demo_visibility.py::check_sign_renditions">A withheld sign cannot travel as alternate bytes, a document rendition or the dependency of a public image.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">Family-only keepsake artwork stays available at home and cannot enter outside attachments or dependencies.</INVARIANT>
+  </MODULE_READER_ASSETS>
   <MODULE_READER_DOCUMENTS ID="MOD-READER-DOCUMENTS" FILE="src/familiar/reader/documents.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only an exact approved photograph receives a portrait reference in the document list.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted">Document pages resolve the approved corpus reference from the projection. A withheld source id cannot recover its page or scan.</INVARIANT>
     <PRD_REF>docs/PRD.md#FORMS</PRD_REF>
+    <INVARIANT REVIEW="engine lead">The private reader opens a marked sheet only while the record and both image digests agree. The public packet has no added sheet routes.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-CROP-MATCH"/>
     <!-- A canonical record keeps its literal local page even when several cut-outs share its source. -->
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-SCANS"/>
   </MODULE_READER_DOCUMENTS>
+  <MODULE_CROP_MATCH ID="MOD-CROP-MATCH" FILE="src/familiar/reader/crop_match.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A distinctive straight cut identifies a rectangle on a declared local raster sheet. Missing or ambiguous evidence leaves the cut usable on its own.</INVARIANT>
+    <PRD_REF>docs/PRD.md#TRUST</PRD_REF>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-SCANS"/>
+  </MODULE_CROP_MATCH>
   <MODULE_READER_SCANS ID="MOD-READER-SCANS" FILE="src/familiar/reader/scans.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Renditions follow the source bytes, rendering parameters, decoder versions and an explicit rendering revision.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A missing mapped copy cannot hide an image that resolves within the family root.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f3_public_name_and_kinship_and_private_address_exclusion">A permitted scan is a local web derivative bound to its original fingerprint.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Held papers already shown as portraits, paired images, covers or chapter pictures are not counted as unplaced.</INVARIANT>
   </MODULE_READER_SCANS>
   <!-- Person adaptation and card serialization run in memory; feeds/documents/media keep checked caches. -->
   <MODULE_READER_GRAPH ID="MOD-READER-GRAPH" FILE="src/familiar/reader/graph.py" STATE="IMPLEMENTED">
@@ -73,8 +89,11 @@
   </MODULE_READER_CLI>
   <MODULE_READER_EXPORT_CONTRACT ID="MOD-READER-EXPORT-CONTRACT" FILE="docs/reader-export.md" STATE="IMPLEMENTED"/>
   <MODULE_READER_SHELL_BUILD ID="MOD-READER-SHELL-BUILD" FILE="reader-src/build.mjs" STATE="IMPLEMENTED"/>
-  <MODULE_READER_SERVER ID="MOD-READER-SERVER" FILE="src/familiar/reader/server.py" STATE="IMPLEMENTED"/>
+  <MODULE_READER_SERVER ID="MOD-READER-SERVER" FILE="src/familiar/reader/server.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="browser walk">The local server supports byte ranges for the films in its verified desk delivery.</INVARIANT>
+  </MODULE_READER_SERVER>
   <MODULE_READER_EXPERIENCES ID="MOD-READER-EXPERIENCES" FILE="src/familiar/reader/experiences.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="scripts/check_demo_visibility.py::check_demo_projection">A public atlas uses attributed tree people, public papers and visible stops; a missing stop cannot create a new route across the gap.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_play_in_flow">A game cannot deliver a route on an image absent from its displayed chapter.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_play_in_flow">A public game is withheld when its text draws from a withheld paper.</INVARIANT>
   </MODULE_READER_EXPERIENCES>
@@ -127,13 +146,20 @@
   </FEATURE_FAMILY_DESK>
   <MODULE_DESK_MODEL ID="MOD-DESK-MODEL" FILE="src/familiar/desk/model.py" STATE="IMPLEMENTED"/>
   <MODULE_DESK_ACCOUNTS ID="MOD-DESK-ACCOUNTS" FILE="src/familiar/desk/accounts.py" STATE="IMPLEMENTED"/>
+  <MODULE_PHOTO_CHOICES ID="MOD-PHOTO-CHOICES" FILE="src/familiar/desk/photo_choices.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A signed person, a keeper acting on their word or a shared entry bound to the subject records an immutable, dated choice for family display.</INVARIANT>
+  </MODULE_PHOTO_CHOICES>
   <MODULE_DESK_ACCESS ID="MOD-DESK-ACCESS" FILE="src/familiar/desk/aws/accounts-access.py" STATE="IMPLEMENTED"/>
   <MODULE_DESK_BUILD ID="MOD-DESK-BUILD" FILE="src/familiar/desk/build.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A shareable film can carry its author's sending line and the title cleared by the outside projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Both signed-in desk modes preserve described frames from the local display.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">A film and its credit rows stay on the family desk. Public demos carry neither.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">The desk checks the MP4 fingerprint and requires every catalogued frame to clear public disclosure and every frame and music credit to clear distribution rights.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Both hosted modes exclude owner receipts from the common feedback projection.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">A public-reader fictional demo wraps the accepted public projection; it never substitutes the host-private reader.</INVARIANT>
+    <INVARIANT TEST="scripts/check_demo_visibility.py::check_public_desk">Both demo modes consume the public projection. An invented teaching copy identifies itself and may precede independent reading.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Every desk language renders the same checked correspondence projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A build from a separate Git checkout names pending family inputs before work starts.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Stories news compares successful desk editions and carries only currently readable destinations until their original expiry.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-EXPORT"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-MODEL"/>
   </MODULE_DESK_BUILD>
@@ -143,8 +169,13 @@
     <INVARIANT REVIEW="engine lead">Shared uploads stage no owner correspondence; sync deletes withdrawn files and waits for completed edge invalidation before opening shared entry.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-AWS-TEMPLATE"/>
   </MODULE_DESK_AWS>
-  <MODULE_DESK_AWS_TEMPLATE ID="MOD-DESK-AWS-TEMPLATE" FILE="src/familiar/desk/aws/stack.yaml" STATE="IMPLEMENTED"/>
-  <MODULE_DESK_CLIENT ID="MOD-DESK-CLIENT" FILE="src/familiar/desk/assets/desk.js" STATE="IMPLEMENTED"/>
+  <MODULE_DESK_AWS_TEMPLATE ID="MOD-DESK-AWS-TEMPLATE" FILE="src/familiar/desk/aws/stack.yaml" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The shared receiver derives the photo choice sender from the published binding and never returns photo choices in ordinary feedback reads.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-PHOTO-CHOICES"/>
+  </MODULE_DESK_AWS_TEMPLATE>
+  <MODULE_DESK_CLIENT ID="MOD-DESK-CLIENT" FILE="src/familiar/desk/assets/desk.js" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="browser walk">Photo choice is edited in settings and submitted only by a separate save.</INVARIANT>
+  </MODULE_DESK_CLIENT>
   <MODULE_DESK_STYLE ID="MOD-DESK-STYLE" FILE="src/familiar/desk/assets/desk.css" STATE="IMPLEMENTED"/>
   <MODULE_DESK_PAGES ID="MOD-DESK-PAGES" FILE="src/familiar/desk/pages.py" STATE="IMPLEMENTED"/>
   <MODULE_DESK_SHOW ID="MOD-DESK-SHOW" FILE="src/familiar/desk/show.py" STATE="IMPLEMENTED">

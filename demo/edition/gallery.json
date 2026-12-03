@@ -1,0 +1,17 @@
+{
+  "family_photographs": {
+    "family-photos/91b34478f6093eb5c134c4177c29fe08.jpg": {
+      "subjects": [
+        "p-daniel"
+      ],
+      "caption": "Daniel Pike, the original family print (fictional)",
+      "when": "",
+      "received_from": "Invented demo family",
+      "original_sha256": "64dc028e39f5d221b4066ffaddfddddcef6a69e6dc3200f9cb80b2fff755b195",
+      "original": "family-photos/91b34478f6093eb5c134c4177c29fe08/original.jpg",
+      "sha256": "64dc028e39f5d221b4066ffaddfddddcef6a69e6dc3200f9cb80b2fff755b195",
+      "show": "card",
+      "received_from_person": "p-daniel"
+    }
+  }
+}

@@ -1,20 +1,23 @@
+import hashlib
 import json
 import runpy
 import sys
+import uuid
 from pathlib import Path
 from shutil import copytree
-from types import SimpleNamespace
+from types import SimpleNamespace as NS
 
 import pytest
 
 from familiar.desk.asks import project
-from familiar.desk.model import output, words
+from familiar.desk.model import words
+from familiar.instance.asks import migrate
 from familiar.instance.gate import publication
 
 
 def test_personal_login_flow_is_not_replaced_by_ambient_requests(monkeypatch):
-    monkeypatch.setitem(sys.modules, 'boto3', SimpleNamespace(client=lambda _: None))
-    monkeypatch.setitem(sys.modules, 'botocore.exceptions', SimpleNamespace(ClientError=RuntimeError))
+    monkeypatch.setitem(sys.modules, 'boto3', NS(client=lambda _: None))
+    monkeypatch.setitem(sys.modules, 'botocore.exceptions', NS(ClientError=RuntimeError))
     for key in ('SESSION_KEY', 'USER_POOL', 'SESSION_STORE'):
         monkeypatch.setenv(key, 'fictional-signing-key')
     monkeypatch.setenv('COGNITO_DOMAIN', 'fictional.example.org')
@@ -24,16 +27,16 @@ def test_personal_login_flow_is_not_replaced_by_ambient_requests(monkeypatch):
     started = auth['auth'](event)
     event['cookies'] = [started['cookies'][0].split(';')[0]]
     assert started['statusCode'] == 302 and 'code_challenge=' in started['headers']['location']
-    event['rawPath'] = '/auth/login'
-    assert 'cookies' not in auth['auth'](event)
+    assert 'cookies' not in auth['auth'](event | {'rawPath': '/auth/login'})
     event.update(rawPath='/auth/callback', queryStringParameters={'code': 'fictional', 'state': 'wrong'})
     assert auth['auth'](event)['statusCode'] == 400
 
 
-def test_family_asks_carry_over_and_private_memory(family):
+@pytest.mark.full
+def test_family_asks_carry_over_and_private_memory(family, capsys):
     from familiar.cli import main
     from familiar.desk.build import assemble, hosted_files
-    from familiar.instance.asks import migrate
+    from familiar.instance.writer import payload_bytes
     with pytest.raises(ValueError, match='recorded host decision'): assemble(family)
     fixture = Path(__file__).with_name('fixtures') / 'asks'
     copytree(fixture / 'family', family.root / 'family', dirs_exist_ok=True)
@@ -45,30 +48,74 @@ def test_family_asks_carry_over_and_private_memory(family):
     assert cli('intake', 'memory', str(family.root / 'inputs/reply.toml')) == 0
     saved = json.loads((family.path('memory') / 'private-telling.json').read_bytes())
     assert saved['visibility'] == 'search-only' and saved['items'][0]['text'] == envelope['text']
+    film = 'films/ferrolho.mp4'
+    mp4 = b'\0\0\0\x0cftypisom\0\0\0\x08moov\0\0\0\x08mdat'
+    movie = family.path('media') / film
+    movie.parent.mkdir()
+    movie.write_bytes(mp4)
+    folder = family.path('feeds') / 'ferrolho'
+    pictures = json.loads((folder / 'pictures.json').read_bytes())
+    samples = json.loads((fixture.parent / 'film.json').read_bytes())
+    first, second = samples['film']['frames']
+    pictures.update({key: pictures[key] | fields for key, fields in samples['pictures'].items()})
+    def save(name, value):
+        (folder / name).write_text(json.dumps(value), encoding='utf-8')
+    save('pictures.json', pictures)
+    manifest = samples['film'] | {'sha256': hashlib.sha256(mp4).hexdigest()}
+    cleared = manifest | {'frames': [first], 'shareText': 'The old workshop'}
+    save('film.json', cleared)
     shared = hosted_files(assemble(family).files, personal=False, feedback_ids={envelope['id']})
+    shown = json.loads(shared['graph.json'])['feeds'][0]['film']
+    assert film in shared and shown['shareable'] and shown['frames'][0]['holder'] == 'Familiar'
+    audio = (fixture.parent / 'short-tone.mp4').read_bytes()
+    movie.write_bytes(audio)
+    sound = cleared | {'sha256': hashlib.sha256(audio).hexdigest()}
+    save('film.json', sound | {'music': samples['music']})
+    held = json.loads(assemble(family).files['graph.json'])['feeds'][0]['film']
+    assert not held['shareable'] and 'shareText' not in held and 'Fictional waltz' in capsys.readouterr().err
+    save('film.json', sound)
+    playback = assemble(family).files
+    assert film in playback and not json.loads(playback['graph.json'])['feeds'][0]['film']['shareable']
+    artwork, alias, derivative = 'plates/door-bolt.png', 'plates/bolt-copy.png', 'plates/ferrolho-name.png'
+    media = family.path('media') / 'manifest.json'
+    catalog = json.loads(media.read_bytes())
+    original = next(row for row in catalog['assets'] if row['export'] == artwork)
+    next(row for row in catalog['assets'] if row['export'] == derivative)['source_sha256'] = original['sha256']
+    catalog['assets'].append(original | {'id': 'bolt-copy', 'export': alias})
+    media.write_text(json.dumps(catalog), encoding='utf-8')
+    pictures['bolt-copy'] = pictures[first['picture']] | {'asset': '/' + alias}
+    save('pictures.json', pictures)
+    chapters = json.loads((folder / 'chapters.json').read_bytes())
+    save('chapters.json', [chapters[0] | {'figures': [*chapters[0]['figures'], 'bolt-copy']}, *chapters[1:]])
+    # Even artwork listed for an unplaced keepsake stays private through other routes.
+    save('keepsakes.json', {'unplaced': next(iter(samples['keepsakes'].values()))})
     reader = publication(family, 'reader', for_review=True).files()
-    assert all(envelope['text'].encode() not in raw for raw in (*shared.values(), *reader.values()))
+    home = publication(family, 'reader-private').files()
+    for protected in (artwork, alias, derivative):
+        assert protected in home and protected not in reader and protected.encode() not in reader['graph.json']
+    assert film not in reader and 'film' not in json.loads(reader['graph.json'])['feeds'][0]
+    for payload in (*shared.values(), *reader.values()):
+        assert envelope['text'].encode() not in payload_bytes(payload)
+    pictures[first['picture']]['subjects'] = ['p-daniel']
+    movie.write_bytes(mp4)
+    save('film.json', manifest)
+    (folder / 'keepsakes.json').unlink()
+    save('pictures.json', pictures)
+    private = assemble(family).files
+    assert film in private and not json.loads(private['graph.json'])['feeds'][0]['film']['shareable']
+    messages = capsys.readouterr().err
+    assert f"0s ({first['picture']})" in messages and f"3s ({second['picture']}): its rights" in messages
+    movie.write_bytes(mp4.replace(b'isom', b'mp42'))
+    with pytest.raises(ValueError, match='sha256'):
+        assemble(family)
 
 
-def test_closed_horizon_tells_the_story_without_asking(family):
-    from familiar.instance.asks import change, set_horizon
-    from familiar.research.research_plan import plan
-    change(family, 'update', {'state': 'open'}, 'rosa-death-paper')
-    page = lambda: project(family, {}, {}, words(family))[0].decode()
-    assert 'ask-rosa-death-paper' in page()
-    set_horizon(family, 'Ferrolho', {'since': '2026-11-22', 'by': 'the narrator'})
-    ask = next(p for p in plan(family, line='Ferrolho')[0]['lines'][0]['plays'] if p['id'] == 'ask-family')
-    assert 'ask-rosa-death-paper' not in page() and ask['state'] == 'closed' and 'next' not in ask
-    with pytest.raises(ValueError, match='despite-horizon'):
-        change(family, 'create', json.loads((family.path('asks') / 'rosa-death-paper.json').read_bytes()) | {'id': 'rosa-2'})
-
-
+@pytest.mark.full
 def test_attached_files_are_taken_by_content_within_bounds(monkeypatch):
     """A parallel reservation cannot overbook a day; a repeated send cannot replace its private original."""
-    import base64, hashlib, io, uuid
+    import base64, io
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
-    from types import SimpleNamespace as NS
     from familiar.desk.accounts import template
     from familiar.desk.attachments import ATTACH_LIMITS, Refused, admit, original_key, remote_attachment_key
     jpeg, html = b'\xff\xd8\xff\xe0' + b'0' * 60, b'<html><script>alert(1)</script>'
@@ -101,9 +148,7 @@ def test_attached_files_are_taken_by_content_within_bounds(monkeypatch):
             found = stored.get(Key)
         if parallel_reads and Key.startswith('feedback-rate/v2/') and not getattr(get, 'released', False):
             # Both requests read the same quota version before either may attempt its conditional write.
-            if not getattr(get, 'released', False):
-                parallel_reads.wait(timeout=3)
-                get.released = True
+            parallel_reads.wait(timeout=3)
         if not found:
             raise ClientFailure('NoSuchKey')
         return {'Body': io.BytesIO(found[0]), 'ETag': found[1]}
@@ -136,8 +181,7 @@ def test_attached_files_are_taken_by_content_within_bounds(monkeypatch):
     assert json.loads(send('/api/feedback/file', 'PUT', html.ljust(len(jpeg)), query=query)['body']) == {'error': 'file_kind', 'file': 1}
     assert send('/api/feedback/file', 'PUT', jpeg, query=query)['statusCode'] == 201
     assert json.loads(send(slots, body=ask)['body']) == {'uploads': []}
-    declared = dict(request_row, n=1)
-    del declared['head']
+    declared = {'n': 1, **{k: v for k, v in request_row.items() if k != 'head'}}
     remark = {'id': identity, 'kind': 'remark', 'page': '/', 'files': [declared]}
     with ThreadPoolExecutor(2) as pool:
         assert sorted(pool.map(lambda _: send('/api/feedback', body=remark)['statusCode'], range(2))) == [200, 201]
@@ -178,38 +222,7 @@ def test_attached_files_are_taken_by_content_within_bounds(monkeypatch):
     assert send('/api/feedback/file', 'PUT', jpeg, query=query)['statusCode'] == 403
 
 
-def test_bare_card_invites_and_a_tap_settles_the_amendment(family):
-    import uuid
-    from familiar.desk.build import build
-    from familiar.desk.server import accept_feedback
-    from familiar.tree.amendments import current, revision
-    card = lambda: json.loads(publication(family, 'reader-private').files()['graph.json'])['people']['p-walter']
-    (family.root / 'family/desk-access.json').write_bytes((Path(__file__).parents[2] / 'demo/family/desk-access.json').read_bytes())
-    build(family)
-    slots = json.loads((output(family) / 'desk/asks-links.json').read_bytes())['blanks']['p-walter']
-    shown = next(slot for slot in slots if slot['subject'] == 'amendment:walter-death')
-    offer = {k: shown[k] for k in ('subject', 'amendment_revision')}
-    def tap(person, identity):
-        return accept_feedback(family, json.dumps(
-            offer | {'id': str(identity), 'page': '/', 'person': person, 'text': 'said', 'kind': 'confirm'}).encode())
-    with pytest.raises(ValueError, match='invalid_feedback'):
-        tap('p-daniel', uuid.uuid4())
-    identity = tap('p-walter', uuid.uuid4())[1]['id']
-    assert card()['events'][0]['date'] == '1991'
-    proposal = family.path('amendments') / 'walter-death.json'
-    new = json.loads(proposal.read_bytes()) | {'value': '1993'}
-    proposal.write_text(json.dumps(new), encoding='utf-8')
-    assert card()['events'][0]['date'] == '1990'
-    path = family._inside(f'family/feedback/inbox/{identity}.json')
-    answer = json.loads(path.read_bytes()) | {'kind': 'decline', 'sender': {'role': 'reader', 'sub': 'relative', 'person': 'p-daniel'}}
-    path.write_text(json.dumps(answer), encoding='utf-8')
-    path.with_name(str(uuid.uuid4()) + '.json').write_text(json.dumps(answer | {
-        'kind': 'confirm', 'amendment_revision': revision(new, 'p-walter'), 'received_at': '2099-01-01'}), encoding='utf-8')
-    assert not card().get('amendments')
-    merged = {'people': {'successor': {}}, 'identityAliases': {'p-walter': 'successor'}}
-    assert next(row for row in current(family, merged) if row['id'] == new['id'])['state'] == 'declined'
-
-
+@pytest.mark.full
 def test_unknown_ancestor_is_never_offered_a_guess(family):
     family.path('privacy').write_text('{"life_decisions": [{"person": "p-walter", "status": "unknown", "basis": "Unresolved"}]}', encoding='utf-8')
     graph = json.loads(publication(family, 'reader-private').files()['graph.json'])

@@ -3,6 +3,7 @@ import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {KinshipExplanation} from '../kinship-words';
 import {SecondWay} from './second-way';
 import {isPerson,NEUTRAL,kinPhrase,relationPhrase,lifeLabel,lineTitle,placeLabel,type Model,type Row} from './model';
+import {ClanSignButton,signForLine,type ClanSign} from './clan-sign';
 import {useZoomPan} from './use-zoom-pan';
 /** How firmly a link or a person holds to the family: 1 records or family memory, 2 probable, 3 our version. */
 export type Hold=1|2|3;
@@ -44,18 +45,18 @@ export function buildOverview(m:Model,opt:{aspect?:number}={}):Overview|null{
  const onSeam=[...side].filter(([,s])=>s===2).map(([id])=>id);
  for(let i=0;i<onSeam.length;i++)m.parents(onSeam[i]).slots.forEach(p=>{if(p&&gen.has(p.id)&&side.get(p.id)!==2){side.set(p.id,2);onSeam.push(p.id)}});
  for(const id of onSeam)at.set(id,.5);
- // 2. everyone else hangs next to the nearest placed relative
+ // 2. everyone else of the family's tree (model.inTree: a possible origin as a line, not the nest it touches) hangs next to the nearest placed relative
  const queue=[...gen.keys()];const from=new Map<string,string>();
  for(let i=0;i<queue.length;i++){const c=queue[i];const g=gen.get(c)!;
   const next:[string,number][]=[...ups(c).map(p=>[p,g+1] as [string,number]),...m.children(c).map(k=>[k,g-1] as [string,number]),...m.spouses(c).map(s=>[s,g] as [string,number])];
-  for(const [n,ng] of next){if(!gen.has(n)&&!m.info[n].placeholder){gen.set(n,ng);at.set(n,at.get(c)!);queue.push(n);from.set(n,c);
+  for(const [n,ng] of next){if(!gen.has(n)&&!m.info[n].placeholder&&m.inTree.has(n)){gen.set(n,ng);at.set(n,at.get(c)!);queue.push(n);from.set(n,c);
    // a child of the couple stands on the seam; everyone else on the side of the relative they hang next to
    side.set(n,two&&m.homes.every(h=>ups(n).includes(h))?2:side.get(c)!)}}}
  const links:[string,string][]=[];const level:Hold[]=[];const factor:number[]=[];const seen=new Set<string>();
  for(const id of queue){const ps=m.parents(id);for(const s of [...ps.slots,...ps.extra]){if(!s||!gen.has(s.id)||seen.has(id+'|'+s.id))continue;seen.add(id+'|'+s.id);links.push([id,s.id]);
   // every link counts by its weight: a line copied link after link from one book fades with its length, a line of records
   // (0.98 a link) stays firm for some thirty generations; a link without a weight by its status
-  const l=m.connectionLevel(s) as Hold;level.push(l);factor.push(linkFactor(s,l))}}
+  const l=m.connectionLevel(s) as Hold;level.push((s.gap||Number(s.link?.missing_max)>0)&&l===1?2:l);factor.push(linkFactor(s,l))}}
  // how firmly each person holds: the best way down to a home person, the weights of its links multiplied
  const adj=new Map<string,{to:string;f:number;link:number}[]>();const edge=(a:string,e:{to:string;f:number;link:number})=>(adj.get(a)||adj.set(a,[]).get(a)!).push(e);
  links.forEach(([c,p],i)=>{edge(c,{to:p,f:factor[i],link:i});edge(p,{to:c,f:factor[i],link:i})});
@@ -69,14 +70,13 @@ export function buildOverview(m:Model,opt:{aspect?:number}={}):Overview|null{
  const years=new Map<string,number>();const estimated=new Set<string>();
  // the engine's guess (tree.first_child_age) places people nobody dated; only those without one are settled here
  const free:string[]=[];
- for(const id of queue){const i=m.info[id];const y=i.birth??i.guess?.exact;if(y)years.set(id,y);if(!i.birth)estimated.add(id);if(!y)free.push(id)}
+ for(const id of queue){const i=m.info[id];const y=i.birth??i.referenceYear??i.guess?.exact;if(y)years.set(id,y);if(!i.birth)estimated.add(id);if(!y)free.push(id)}
  for(let pass=0;pass<40;pass++){let changed=false;
   for(const id of free){const c:number[]=[];m.parents(id).slots.forEach(s=>{const y=s&&years.get(s.id);if(y)c.push(y+STEP*(1+(s.gap||0)))});m.parents(id).extra.forEach(s=>{const y=years.get(s.id);if(y!==undefined)c.push(y+STEP)});m.children(id).forEach(k=>{const y=years.get(k);if(y!==undefined)c.push(y-STEP)});m.spouses(id).forEach(s=>{const y=years.get(s);if(y!==undefined)c.push(y)});
    if(!c.length)continue;const v=Math.round(c.reduce((a,b)=>a+b,0)/c.length);if(years.get(id)!==v){years.set(id,v);changed=true}}
   if(!changed)break}
  const home0=years.get(m.homes[0])??1970;
  for(const id of queue)if(!years.has(id))years.set(id,home0-gen.get(id)!*STEP);
- for(const [id,y] of years)years.set(id,Math.min(2030,Math.max(1600,y)));
  // 4. a band for every line: its ancestors, their brothers, sisters and descendants, and whoever married into them.
  // The home person's own brothers and sisters stand between the father's and the mother's line; the couple's children
  // and an ancestor of both on the seam. A crowded line widens its own band and never lies over its neighbour.
@@ -171,7 +171,7 @@ function HoldLegend({labels}:{labels:Row}){
 export function MiniMap({ov,model,visible,center,onOpen,label,caption}:{ov:Overview;model:Model;visible:Set<string>;center:string;onOpen:()=>void;label:string;caption?:string}){
  return <button className="minimap" onClick={onOpen} aria-label={label} title={label}><svg viewBox={`${-PADL} ${-PAD} ${ov.w+PADL+PAD} ${ov.h+PAD*2}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true"><Dots ov={ov} model={model} visible={visible} center={center} detail={false} k={1} names={new Set()}/></svg>{caption&&<small>{caption}</small>}</button>
 }
-export function OverviewDialog({ov,model,visible,center,go,onClose,labels,language,me}:{ov:Overview;model:Model;visible:Set<string>;center:string;go:(id:string)=>void;onClose:()=>void;labels:Row;language:string;me?:string}){
+export function OverviewDialog({ov,model,visible,center,go,onClose,labels,language,me,signs,openSign}:{ov:Overview;model:Model;visible:Set<string>;center:string;go:(id:string)=>void;onClose:()=>void;labels:Row;language:string;me?:string;signs:ClanSign[];openSign:(sign:ClanSign)=>void}){
  const box=useRef<HTMLDivElement>(null);const cw=ov.w+PAD+PADL+80,ch=ov.h+PAD*2;const content=useRef({w:cw,h:ch});
  const {t,setT,moving,zoomBy}=useZoomPan(box,{min:.3,max:9,content,margin:120});
  const [selected,setSelected]=useState('');
@@ -190,7 +190,10 @@ export function OverviewDialog({ov,model,visible,center,go,onClose,labels,langua
  const when=sel&&!sel.birth&&!sel.death?'≈'+(sel.guess?.year??ov.years.get(selected)):'';
  return <div className="overview" role="dialog" aria-modal="true" aria-label={labels.overviewTitle}>
   <div className="ov-head"><div><h2>{labels.overviewTitle}</h2><p>{labels.overviewHint}</p></div><button className="ov-close" onClick={onClose} aria-label={labels.close}>×</button></div>
-  <div className="ov-lines">{model.lines.filter(l=>isPerson(model.info[l.id])).map(l=><button key={l.id} onClick={()=>focus(l.id)}><i style={{background:l.color}}/><span><b>{model.info[l.id].short}</b><small>{role(l)}</small></span></button>)}<HoldLegend labels={labels}/></div>
+  <div className="ov-lines">{model.lines.filter(l=>isPerson(model.info[l.id])).map(l=>{
+   const sign=signForLine(signs,model,l.id);
+   return <div key={l.id} className="ov-line">{sign&&<ClanSignButton sign={sign} open={openSign}/>}<button onClick={()=>focus(l.id)}><i style={{background:l.color}}/><span><b>{model.info[l.id].short}</b><small>{role(l)}</small></span></button></div>
+  })}<HoldLegend labels={labels}/></div>
   <div ref={box} className={'ov-stage'+(moving?' moving':'')} onClick={e=>{if((e.target as Element).tagName==='svg'||(e.target as Element).classList.contains('ov-stage'))setSelected('')}}>
    <svg width={cw} height={ch} className="ov-svg" style={{transform:`translate(${t.x}px,${t.y}px) scale(${t.k})`}}><g transform={`translate(${PADL},${PAD})`}><Dots ov={ov} model={model} visible={visible} center={center} selected={selected} detail onPick={pick} onHover={setSelected} k={t.k} names={heads}/></g></svg>
    <div className="controls"><button aria-label={labels.zoomIn} onClick={()=>zoomBy(1.4)}>+</button><button aria-label={labels.zoomOut} onClick={()=>zoomBy(1/1.4)}>−</button><button aria-label={labels.recenter} title={labels.recenter} onClick={()=>focusAt(center,1.4)}>⌖</button><button aria-label={labels.showWhole} title={labels.showWhole} onClick={fit}>⤢</button></div>

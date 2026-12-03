@@ -3,6 +3,7 @@
 # PRD_REF: docs/PRD.md#TRUST
 # INVARIANTS:
 # - a merge retains both source sets and its undo record [review: engine lead]
+# - an unspecified merge birth cannot replace a known date on either card [review: engine lead]
 # - disputed decisions retain their conflict and next test [review: engine lead]
 # - final edges have existing endpoints and resolved evidence [review: engine lead]
 # - merged links retain their evidence and existing conflict [review: engine lead]
@@ -268,9 +269,16 @@ def _apply_identities(data, decisions, labels=None):
         if status == "accepted_evidence":
             _carry_weight(data, decision, {target, *(a for a, t in aliases.items() if t == target)}, alias)
         p, other = people[target], people[alias]
-        for field in ('name', 'summary', 'birth'):
+        for field in ('name', 'summary'):
             if not isinstance(decision.get(field), str) or not decision[field]:
                 raise ValueError(f'Identity decision requires {field}; use research form identity.json')
+        from .birth_evidence import from_birth
+        from .birth_guess import birth_date
+        other_card = other.get('cardPresentation') or {}
+        prior_birth = birth_date(p)
+        decided_birth = decision.get('birth')
+        if decided_birth is not None and not isinstance(decided_birth, str):
+            raise ValueError('Identity decision birth must be text')
         # A person may absorb several cards (one per decision): each step keeps its own undo record.
         history = p.pop("identityHistory", [])
         history.append(
@@ -329,12 +337,15 @@ def _apply_identities(data, decisions, labels=None):
                 maidenStatus="verified",
             )
         cp = p.setdefault("cardPresentation", {})
-        cp.update(
-            birth=decision["birth"],
-            birthKind="inferred" if decision["birth"].startswith("ABT ") else "source",
-            dateBasis="",
-        )
-        cp["dateReference"] = {}
+        if from_birth(decided_birth):
+            cp.update(birth=decided_birth,
+                      birthKind='inferred' if decided_birth.startswith('ABT ') else 'source',
+                      dateBasis='', dateReference={})
+        elif not prior_birth and from_birth(other_card.get('birth')):
+            cp.update(birth=other_card['birth'], birthKind=other_card.get('birthKind', 'source'),
+                      dateBasis=other_card.get('dateBasis', ''), dateReference=other_card.get('dateReference', {}))
+        elif not from_birth(cp.get('birth')):
+            cp.pop('birth', None)
         if decision.get("place"):
             cp.update(place=decision["place"], placeRole="birth")
         if decision.get("date_reference"):

@@ -46,7 +46,7 @@ uv pip install --python ./familiar-env/bin/python "familiar[images] @ git+https:
 Use `--language ru --address informal` for Russian ты (`formal` for вы).
 Russian, Polish and English packs are connected automatically
 (`language_packs` at the top of `familiar.toml`). Keep the generated family id
-and engine pin.
+and settings.
 Save `familiar.toml` as UTF-8 without a byte-order mark (BOM).
 Put the family directory under its own **private** version control and back it
 up: it is the only copy of what the family told and what was found.

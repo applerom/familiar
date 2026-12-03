@@ -1,1 +1,51 @@
-{}
+{
+  "schmidt-name-schmidt-forge": {
+    "asset": "/plates/schmidt-forge.png",
+    "caption": {
+      "ru": "Молот и наковальня, схема кузнечного ремесла"
+    },
+    "credit": "Familiar"
+  },
+  "schmidt-name-schmidt-name": {
+    "asset": "/plates/schmidt-name.png",
+    "caption": {
+      "ru": "Немецкое слово, немецкое и русское написания фамилии"
+    },
+    "credit": "Familiar"
+  },
+  "gnadenflur-origins-volga-settlement": {
+    "asset": "/plates/volga-settlement.png",
+    "caption": {
+      "ru": "Как возникла сеть немецких сёл на Волге, схема"
+    },
+    "credit": "Familiar"
+  },
+  "gnadenflur-1941-deportation": {
+    "asset": "/plates/deportation.png",
+    "caption": {
+      "ru": "Волга и Лебяжинский район, схема двух точек дороги"
+    },
+    "credit": "Familiar"
+  },
+  "steppe-meeting-two-roads": {
+    "asset": "/plates/two-roads.png",
+    "caption": {
+      "ru": "Дороги Эммы и Андрея в Казахстан"
+    },
+    "credit": "Familiar"
+  },
+  "steppe-meeting-virgin-lands": {
+    "asset": "/plates/virgin-lands.png",
+    "caption": {
+      "ru": "Что значило поднять целину, схема сельскохозяйственных работ"
+    },
+    "credit": "Familiar"
+  },
+  "gnadenflur-1994-emma-timeline": {
+    "asset": "/plates/emma-timeline.png",
+    "caption": {
+      "ru": "Годы рождения, выселения и реабилитации Эммы"
+    },
+    "credit": "Familiar"
+  }
+}

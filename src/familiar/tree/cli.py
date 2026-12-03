@@ -27,6 +27,7 @@ def register(commands):
                          help='Private working graph (default), or permission-filtered reader graph')
     person = actions.add_parser("person")
     person.add_argument("person")
+    actions.add_parser('duplicates', help='List likely repeats and conflicts for the family editor')
     surname = actions.add_parser('surname', help='One reversible display spelling per clan')
     surname_actions = surname.add_subparsers(dest='surname_action', required=True)
     surname_set = surname_actions.add_parser('set')
@@ -41,6 +42,14 @@ def register(commands):
 
 def run(args):
     instance = Instance(args.root)
+    if args.tree_action == 'duplicates':
+        from .duplicates import audit
+        try:
+            print(json.dumps(audit(instance), ensure_ascii=False, indent=2))
+            return 0
+        except ValueError as exc:
+            print(str(exc))
+            return 1
     if args.tree_action == 'surname':
         from .surnames import set_form
         try:

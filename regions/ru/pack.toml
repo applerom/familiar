@@ -1025,6 +1025,8 @@ field_other="Как было"
 [desk.correspondence]
 title="Письма"
 send_now="Что отправить сейчас"
+pack_title="Письма на вечер"
+other_letters="Остальные письма"
 empty_ready="Пока нечего отправлять."
 line_unknown="Род не указан"
 person_unknown="Человек не указан"

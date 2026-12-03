@@ -47,6 +47,7 @@ def template(*, bootstrap=False):
         return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     code['ZipFile'] = compact(root.joinpath('accounts-inbox.py').read_text(encoding='utf-8') + '\n' +
         files('familiar.desk').joinpath('feedback_offer.py').read_text(encoding='utf-8') + '\n' +
+        files('familiar.desk').joinpath('photo_choices.py').read_text(encoding='utf-8') + '\n' +
         root.joinpath('accounts-auth.py').read_text(encoding='utf-8') + '\n' +
         root.joinpath('accounts-access.py').read_text(encoding='utf-8') + '\n' +
         # Attached scans and photographs: the loopback desk's own table of limits, then the S3 path.

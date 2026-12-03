@@ -212,12 +212,13 @@ def _evaluate(instance, registry=None, *, editorial=False):
                 result['findings'].extend(inspect_text(registry,
                     {k: v for k, v in data.items() if k != 'chapters'},
                     f'feed:{folder.name}', shape='feed', coverage=coverage))
-            # The local desk reads all feeds together. Reuse one host projection
-            # for its advice while still validating each public feed separately.
+            # Advise from the outside view of all feeds, with shared media attribution.
             for row in media_omissions(instance, feeds) if feeds else ():
                 result['findings'].append(dict(certainty='review', rule='TRUST-06', check='media-omitted',
                     scope='feed:' + row['feed'], chapter_id=row['chapter'], location=row['field'],
-                    mode='advise', exception=None, message=f"{row['view']}: {row['field']} {row['item']} withheld: {row['reason']}. Clarify life status; use a deceased-only public picture, or separate a deceased-only excerpt. Full living documents stay excluded.", omission=row))
+                    mode='advise', exception=None, message=f"Outside view withholds {row['field']} {row['item']}: {row['reason']}. For public delivery, use a deceased-only picture or a separately attributed literal excerpt.", omission=row))
+            if editorial:
+                result['editorial_feeds'] = feeds
         except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
             result['blocked'], result['valid'] = True, False
             message = str(exc)
@@ -309,13 +310,15 @@ def publication(instance, kind, feed=None, *, for_review=False, tree_enrich=None
             from familiar.tree.canonical import encode
             graph = _build(active, enrich=tree_enrich)
             for source in graph['sources'].values():
-                source.pop('image', None)  # Only the checked reader document projection writes this field.
+                source.pop('image', None)  # Only the checked reader document projection writes these fields.
+                source.pop('photoAsset', None)
             data = scan(active, restrict_graph(active, graph, paper_words=paper_words), 'graph')
             scan_assets(active, data)
             uses = _output_uses(active, kind, data, feed)
             data = public_references(active, data, graph=data)
             files = {'graph.json': encode(data).encode('utf-8')}
         elif kind in {'reader', 'reader-private'}:
+            from familiar.instance.edition import announcements
             from familiar.reader.assets import catalog, dependencies, used_assets
             from familiar.reader.documents import _local_sources
             from familiar.reader.export import encode, external_links
@@ -328,13 +331,24 @@ def publication(instance, kind, feed=None, *, for_review=False, tree_enrich=None
             if private:
                 # The display snapshot holds no search journals; the host's own instance supplies the coverage block.
                 from familiar.research.coverage_display import attach
-                attach(instance, graph)
-            documents, scan_sources = _local_sources(active, graph, media, host_private=private)
+                attach(instance, graph, inputs=inputs)
+            omitted = paper_words.withheld_assets
+            digests = paper_words.withheld_media_digests
+            # Document rendering can create new URLs after the graph has been projected.
+            # Bind that stage to the same decision before following any asset dependency.
+            media = {name: item for name, item in media.items() if name not in omitted}
+            documents, scan_sources = _local_sources(active, graph, media, host_private=private, withheld=digests)
             paper_attribution(graph)
             if private:
                 show_probable_identities(graph)
             allowed = Registry(method_root() / 'rules', active).resolve_setting('media.external_embeds').value
             graph = external_links(graph, allowed)
+            hidden = list(announcements(active, graph, 'hide_announcements'))
+            if news := [row for row in announcements(active, graph) if row not in hidden
+                        and {'feed': row.get('feed')} not in hidden]:
+                graph['announcements'] = news
+            if private and hidden:
+                graph['hiddenAnnouncements'] = hidden
             graph = scan(active, graph, 'graph', host_private=private)
             family = dict(active.config['family'])
             family.setdefault('fictional', False)
@@ -349,7 +363,7 @@ def publication(instance, kind, feed=None, *, for_review=False, tree_enrich=None
             if clash := sorted(media.keys() & documents.keys()):
                 raise ValueError(f'{len(clash)} registered media rows in media/manifest.json export a document page '
                                  f'the engine now generates ({", ".join(clash[:3])}{", ..." if len(clash) > 3 else ""}); '
-                                 'run `familiar instance upgrade` or remove those rows (the files stay)')
+                                 'remove those rows from the manifest and keep the files')
             faces = {}
             if not private:
                 from .gallery import external_faces, photographs
@@ -362,7 +376,8 @@ def publication(instance, kind, feed=None, *, for_review=False, tree_enrich=None
                 if faces.keys() & (media.keys() | documents.keys()):
                     raise ValueError('A face rendition takes a registered reader asset name')
                 documents.update(faces)
-            used = dependencies(used_assets(graph, media.keys() | documents.keys()), media, documents)
+            used = dependencies(used_assets(graph, media.keys() | documents.keys() | omitted), media, documents,
+                                omitted=omitted)
             if not private:
                 graph = public_references(active, graph, graph=graph)
             files = {'graph.json': encode(graph), 'reader-profile.json': encode(profile),
@@ -378,6 +393,9 @@ def publication(instance, kind, feed=None, *, for_review=False, tree_enrich=None
                                           **({'source_sha256': scan_sources[name]} if name in scan_sources else {}),
                                           **({'id': media[name][0]['id'], 'kind': media[name][0]['kind']} if name in media else {})}
                                   for name, value in sorted(files.items())}}
+            if digests and any(row['sha256'] in digests or row.get('source_sha256') in digests
+                               for row in manifest['files'].values()):
+                raise ValueError('TRUST-06: reader output contains a withheld image or a derivative of its bytes')
             if private:
                 manifest['inputs'] = inputs
             files['bundle.json'] = encode(manifest)

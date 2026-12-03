@@ -212,11 +212,8 @@ with the observed file churn recorded beside it, not a claim its code never move
   evidence, observed churn and incremental cost. A second route or appearance
   variant does not justify another test. UI acceptance is a manual browser walk.
 
-During work run the affected guarantee when its code changes. Before done:
-`uv run pytest -q --full` once, including all fast checks and the one installed
-journey. `uv run pytest -q` is an optional shorter iteration; no redundant replay
-before each commit. Before release, commit and run `scripts/check_release.py`
-with every real family root denied and the wheel output outside the checkout.
+Run `uv run pytest -q` once at hand-in. The scheduled release adds the
+installed journey and the [release check](reader-export.md#release).
 
 `python -X utf8 scripts/validate_why.py` and `uv run ruff check --exit-zero` are
 optional advice. `validate_skills.py` was removed. Shell rebuild reproducibility
@@ -224,7 +221,7 @@ is optional `check_release.py --rebuild-shell`; required wheel files and denied
 family access remain blocking. No new server or UI test is required here.
 
 Test/code nonempty lines: at most 0.03, blocking by the owner's explicit size
-exception. Fast 10 s and full 22 s: advisory targets on every host, quiet or busy;
+exception. Fast 10 s and full 70 s: advisory targets on every host, quiet or busy;
 a time overrun never changes exit status. A failing registered core guarantee or
 the single journey still fails. A failing unregistered test prints its actual
 finding as advice. Register a justified guarantee before using it as acceptance.

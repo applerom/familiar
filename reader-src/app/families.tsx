@@ -1,6 +1,7 @@
 'use client';
 import {useMemo,useState,type ReactNode} from 'react';
 import {isPerson,clanKey,genderForm,lineTitle,placeLabel,type Model,type Row} from './tree/model';
+import {ClanSignButton,signForLine,type ClanSign} from './tree/clan-sign';
 import {plural,type Language} from './i18n';
 import {findPeople,searchKey} from './search';
 type Group={key:string;name:string;variants:string[];people:string[];from?:number;to?:number;places:string[];gen:number;version:number};
@@ -37,7 +38,7 @@ function groupBySurname(m:Model,people:Row,ids:Iterable<string>,gen:(id:string)=
  return [...groups.values()].sort((a,b)=>a.gen-b.gen||b.people.length-a.people.length||a.name.localeCompare(b.name));
 }
 const cap=(s:string)=>s.charAt(0).toLocaleUpperCase()+s.slice(1);
-export default function Families({data,model,connected,group,go,labels,language,row}:{data:Row;model:Model;connected:Set<string>;group:(id:string)=>string;go:(id:string)=>void;labels:Row;language:Language;row:(id:string)=>ReactNode}){
+export default function Families({data,model,connected,group,go,labels,language,row,signs,openSign}:{data:Row;model:Model;connected:Set<string>;group:(id:string)=>string;go:(id:string)=>void;labels:Row;language:Language;row:(id:string)=>ReactNode;signs:ClanSign[];openSign:(sign:ClanSign)=>void}){
  const [open,setOpen]=useState('');const [query,Q]=useState('');const [scope,Scope]=useState('all');const [list,setList]=useState(false);
  // the four ancestor lines: everyone above the line's first person, with the generation and whether a dotted link lies on the way
  const lines=useMemo(()=>model.lines.map((l,idx)=>{const gen=new Map<string,number>(),via=new Map<string,boolean>();const todo:[string,number,boolean][]=[[l.id,1,l.status==='hypothesis']];
@@ -56,9 +57,9 @@ export default function Families({data,model,connected,group,go,labels,language,
  const opened=(gs:Group[],prefix:string)=>{const g=gs.find(x=>prefix+x.key===open);return g?<div className="rows opened">{g.version>0&&g.version<g.people.length&&<p className="note">{labels.viaVersion}</p>}{g.people.map(id=>row(id))}</div>:null};
  return <section className="page families">
   <h1>{labels.familiesTitle}</h1><p className="lead">{labels.familiesIntro}</p>
-  {lines.map(l=>{const i=model.info[l.id];const home=model.info[l.home].short.split(' ')[0];const place=placeLabel(i,labels);
+  {lines.map(l=>{const i=model.info[l.id];const place=placeLabel(i,labels);const sign=signForLine(signs,model,l.id);
    return <section key={l.id} className="line" style={{'--b':l.color} as React.CSSProperties}>
-    <h2><i aria-hidden="true"/>{lineTitle(l,model,labels)}</h2>
+    <h2>{sign&&<ClanSignButton sign={sign} open={openSign}/>}<i aria-hidden="true"/>{lineTitle(l,model,labels)}</h2>
     <p className="line-head"><button className="link" onClick={()=>go(l.id)}>{i.short}</button>{place&&<span> · {place}</span>}<span> · {n(l.members.size)}</span></p>
     {chips(l.groups,l.idx+':')}{opened(l.groups,l.idx+':')}
    </section>})}

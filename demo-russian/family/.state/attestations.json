@@ -2,6 +2,78 @@
   "feed:volga-1941/__feed__@ru": {
     "page": "feed:volga-1941/__feed__",
     "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "ceaf8a8c88453619257f797502b6c66fac573982ef5ca1d9ba72613b4591a0f1",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "811efaa9b3ae381dde9b0818644d2285fd2990b718a8ce493031db47bf71d512",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:reader-profile.json@ru": {
+    "page": "reader:file:reader-profile.json",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "b980762bcd838647afb758cd6f739ec06b93973221455ff4d5ac4e8d67465801",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "9dc5b94a5c0c73467302a0d9b6a925c9b61cbb66638efda76ec221b2a10563ea",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/gnadenflur-1941@ru": {
+    "page": "feed:volga-1941/gnadenflur-1941",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "eb57b992718f7968cbbcfb4b8555acefc316773437366b8b987d71187ad1203d",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "53a8cc1bd1ed74579ad4547b3db7d57e4c13be033718195c38e26a3d06bf98a0",
+    "verdict": "pass",
+    "at": "2026-12-03T16:50:35.551647+00:00",
+    "stage": "reading"
+  },
+  "reader:tree@ru": {
+    "page": "reader:tree",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "88da898f9fa9736e2831345473b91b40972cc52af5fdc74cf9a1b57c2fe44623",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "05ff2f4496c80fb0e825aec0cfb86af98922cffa5cb395810a41e19b3ea826d7",
+    "verdict": "pass",
+    "at": "2026-12-03T17:01:14.561657+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/__feed__@ru:442ddf7b250c36db4d5a7c5f450f8fb28de042066f3620817db1f8ad0ac55c0a:744221837d8262fe487beef171e766ba7436c273fee0f656671085af8067e7c6": {
+    "page": "feed:volga-1941/__feed__",
+    "language": "ru",
     "reviewer": "r25-claude-opus-5-5",
     "author": "u88-codex-gpt-6.2-sol",
     "digest": "442ddf7b250c36db4d5a7c5f450f8fb28de042066f3620817db1f8ad0ac55c0a",
@@ -17,7 +89,7 @@
     "at": "2026-11-28T08:48:10.734634+00:00",
     "stage": "reading"
   },
-  "reader:file:reader-profile.json@ru": {
+  "reader:file:reader-profile.json@ru:b980762bcd838647afb758cd6f739ec06b93973221455ff4d5ac4e8d67465801:744221837d8262fe487beef171e766ba7436c273fee0f656671085af8067e7c6": {
     "page": "reader:file:reader-profile.json",
     "language": "ru",
     "reviewer": "r25-claude-opus-5-5",
@@ -35,7 +107,169 @@
     "at": "2026-11-28T08:48:10.734634+00:00",
     "stage": "reading"
   },
-  "feed:volga-1941/gnadenflur-1941@ru": {
+  "reader:file:plates/deportation.png@ru": {
+    "page": "reader:file:plates/deportation.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "5a9e987f8763ed133583c3d39096dd4fcd4eb04314581eff870587d41ac361af",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "63e29389a7650e9efc1c7497aaa44d511d37e1db71e8200f4dcfc310a78b25fc",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/emma-timeline.png@ru": {
+    "page": "reader:file:plates/emma-timeline.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "2a994900e7dfcd6d3b62d5ccd8c9806e4baf67e9aa723d1475d0bbe6d61ab73f",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "d9da4167197afaddbafb538069196b0ee554c2317f490ba9e5e27c5f88b12bd6",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/schmidt-forge.png@ru": {
+    "page": "reader:file:plates/schmidt-forge.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "941ad3fe28644e86473249d70859e3efc1c9521d9600a0414619728f17a8d49b",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "8aa5e1be13aeb45c4437fe6feafe1fa27beb3f764033245b0240bbb32e54def8",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/schmidt-name.png@ru": {
+    "page": "reader:file:plates/schmidt-name.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "b083696fdb1e39b456b79e4153f37baebc0f2b943be2a888226d69c9acfa6c4d",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "df2ac479e4ff1af615e46e50916edd5bcf840aa7e3ce9d816d6045beede961bd",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/two-roads.png@ru": {
+    "page": "reader:file:plates/two-roads.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "4fdb52b21ee710a34c85bcd7e03e3fefce40e35328bd8aab9d817964f0ff4935",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "acfcd278ea53423d6ade809cd53664b9763c38968bd619cb6f64c2b325490fa1",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/virgin-lands.png@ru": {
+    "page": "reader:file:plates/virgin-lands.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "df9b36379f87a73b29e95ffaf9be66566a8b0de98ddb5b63fa99182e6a2d8492",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "ef42a92b7122ddbf46e6e8e510f0a86eb45c6b194a5c61864557c25e17c6217d",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "reader:file:plates/volga-settlement.png@ru": {
+    "page": "reader:file:plates/volga-settlement.png",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "8f048b8359edccf06dbf1d92d9def6ad7144fb8f42e86f4a350a2107c16a170d",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "e963ed356c4228a4f566da8a82f349a106c892ea3a5004b67cc3dbc041249514",
+    "verdict": "pass",
+    "at": "2026-12-03T16:30:02.685666+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/schmidt-name@ru": {
+    "page": "feed:volga-1941/schmidt-name",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "589f2f1b62c8ac9658ab54016024f9df69dd038b4f9b81c9c07be5254733d96a",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "6a71cb4fee05b113dd711c4cd03c67b67aebed25e84ca81c42ee2aa75e1f07c1",
+    "verdict": "pass",
+    "at": "2026-12-03T16:50:35.551647+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/gnadenflur-origins@ru": {
+    "page": "feed:volga-1941/gnadenflur-origins",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "5dbadf853c7ecda5b5582be865c1cfa27ac528d7d197ddbdba444ec6c961f4e0",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "117e4eccbbe0acb0baf59a0160c9e60440a9325ff84b4dc27c61cc82bce38324",
+    "verdict": "pass",
+    "at": "2026-12-03T16:50:35.551647+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/gnadenflur-1941@ru:3a7b284686403ac4bbc5911ee3a6951c906d223c06298de5bf54ddbc5a33d136:744221837d8262fe487beef171e766ba7436c273fee0f656671085af8067e7c6": {
     "page": "feed:volga-1941/gnadenflur-1941",
     "language": "ru",
     "reviewer": "r25-claude-opus-5-5",
@@ -53,7 +287,43 @@
     "at": "2026-11-28T08:48:10.734634+00:00",
     "stage": "reading"
   },
-  "reader:tree@ru": {
+  "feed:volga-1941/steppe-meeting@ru": {
+    "page": "feed:volga-1941/steppe-meeting",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "b9913c71fdc48aaf800bf0a0299891dfe2997cca7cc3cc7ea50dcc092a92eac5",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "9c12aedcdab2fd26e9213e82da0993f519b2dff3971a30856a732e89501127bd",
+    "verdict": "pass",
+    "at": "2026-12-03T16:50:35.551647+00:00",
+    "stage": "reading"
+  },
+  "feed:volga-1941/gnadenflur-1994@ru": {
+    "page": "feed:volga-1941/gnadenflur-1994",
+    "language": "ru",
+    "reviewer": "u151-codex-gpt-6.2-sol",
+    "author": "gpt-6.2-sol-m7",
+    "digest": "5cd034e0b4a7a3a776812262691cd9d8d67aafec925c33fbab3013c56ec72c0e",
+    "safety_digest": "e26a4e6949cf6ec8454159834eed7c01d594762fdc0ffae9d206e625dd74166d",
+    "rules": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+    ],
+    "inspection_digest": "510619b183abbde7caddb67f7beab98203cf8d0df4b69c084f1e6904508752f4",
+    "verdict": "pass",
+    "at": "2026-12-03T16:50:35.551647+00:00",
+    "stage": "reading"
+  },
+  "reader:tree@ru:58e891c3f0bad08ae0c9376772dc8dae70fb04282adf28992163ba54e9126811:744221837d8262fe487beef171e766ba7436c273fee0f656671085af8067e7c6": {
     "page": "reader:tree",
     "language": "ru",
     "reviewer": "u92-codex-gpt-6.2-sol",

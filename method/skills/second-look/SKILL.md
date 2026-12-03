@@ -62,11 +62,11 @@ references/ex-ussr-locale-guide.md:80,136 (adapted method).
 
 ## Refuter
 
-First form an evidence table from the primary packet, then compare the offered
-versions. Seek the strongest counterexample: a namesake, incompatible spouse,
-dependent sources counted twice, an omitted family observation, or a background
-pattern counted as a personal match. Check that versions share one axis and
-leave room for unknown; candidates and questions must not share a probability sum.
+Build the table from the primary packet first. Apply
+[Research versions](../research-versions/SKILL.md#compare) to the offered
+weights. Look for a located namesake, incompatible spouse, double-counted
+source, omitted observation or a background pattern used as a personal match.
+Check that versions share one axis and leave room for unknown.
 
 Check the inference against its stated grounds. If the role sheet withholds
 the case argument, identify the precise inference supplied in the brief and
@@ -85,7 +85,7 @@ mean supported, contested and erroneous respectively:
 | Verdict | Meaning | Case owner action |
 |---|---|---|
 | holds | evidence supports the claim within the declared scope; objections answered | retain decision with this review linked; no automatic promotion of other links |
-| disputed | plausible claim with an unresolved conflict or missing decisive input | record objection, recompute weights without a floor or guaranteed leader, name the next distinguishing test |
+| disputed | plausible claim with an unresolved conflict or missing decisive input | record the objection and next test, apply the weighting rule to any new evidence |
 | wrong | a located contradiction defeats the reading or inference as stated | withdraw or correct that claim with history; re-evaluate dependent conclusions |
 
 For every objection supply locator, observation, inference, strength and the

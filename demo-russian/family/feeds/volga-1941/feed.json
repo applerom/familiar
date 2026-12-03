@@ -1,28 +1,23 @@
 {
   "id": "volga-1941",
-  "title": "Шмидты: Волга и степь",
-  "lead": "В 1941 году Эмму Шмидт увозят с Волги в казахстанскую степь. Ей десять лет.",
-  "period": "1941-1957",
+  "title": "Шмидт",
+  "lead": "Эмма Шмидт родилась на Волге. Война увела её семью в Казахстан, где в мирные годы сошлись две дороги. Семья в этой ленте вымышлена.",
+  "period": "1941–1994",
   "line": "Шмидт",
   "people": [
     "EMMA",
-    "GOTTLIEB",
-    "MARIA",
-    "FRIEDRICH"
+    "ANDREY"
   ],
   "persons": {
     "EMMA": "irina-2026-11-12-emma",
-    "GOTTLIEB": "irina-2026-11-12-gottlieb",
-    "MARIA": "irina-2026-11-12-maria",
-    "FRIEDRICH": "irina-2026-11-12-friedrich",
-    "LYUDMILA": "irina-2026-11-12-lyudmila"
+    "ANDREY": "irina-2026-11-12-andrey"
   },
   "profile": {
     "anchor": "EMMA",
     "readers": "семья всех возрастов, вслух",
     "kids": "block",
     "pictures": "none",
-    "depth": "page",
+    "depth": "feed",
     "languages": [
       "ru"
     ],
@@ -37,7 +32,7 @@
         "people": [
           "EMMA"
         ],
-        "text": "Шмидты: Волга и степь"
+        "text": "Шмидт"
       }
     ],
     "period": [
@@ -45,7 +40,7 @@
         "people": [
           "EMMA"
         ],
-        "text": "1941-1957"
+        "text": "1941–1994"
       }
     ],
     "line": [
@@ -59,9 +54,15 @@
     "lead": [
       {
         "people": [
-          "EMMA"
+          "EMMA",
+          "ANDREY"
         ],
-        "text": "В 1941 году Эмму Шмидт увозят с Волги в казахстанскую степь. Ей десять лет."
+        "text": "Эмма Шмидт родилась на Волге. Война увела её семью в Казахстан, где в мирные годы сошлись две дороги. Семья в этой ленте вымышлена.",
+        "sources": [
+          "ir-emma-life",
+          "ir-deport",
+          "ir-steppe-meeting"
+        ]
       }
     ]
   }

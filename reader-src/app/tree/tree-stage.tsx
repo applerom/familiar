@@ -5,10 +5,12 @@ import {useZoomPan} from './use-zoom-pan';
 import {isPerson,lifeLabel,type Model,type Row} from './model';
 import {growthWords} from './growth';
 import {Face} from './portrait';
+import {ClanSignButton,type ClanSign} from './clan-sign';
 
 type TileActions = {
   open: (id: string) => void;
   hover: (id: string) => void;
+  sign: (sign: ClanSign) => void;
 };
 const uncertain = (status: string) => status === 'hypothesis' || status === 'probable' || status === 'weak';
 // One of the possible branches (the leading origin below 0.3): fainter than a probable line.
@@ -35,7 +37,10 @@ function smallNames(layout: Layout, model: Model, zoom: number) {
     const mid = (t: Layout['tiles'][number]) => t.x + t.w / 2, cx = mid(tile), gap = 4 / zoom;
     const left = i ? cx - mid(row[i - 1]) - half.get(row[i - 1].id)! - gap : cx;
     const right = i < row.length - 1 ? mid(row[i + 1]) - half.get(row[i + 1].id)! - cx - gap : layout.width - cx;
-    const name = given(tile.id), room = 2 * Math.min(left, right, 90);
+    const room = 2 * Math.min(left, right, 90);
+    const person = model.info[tile.id], year = !person.birth && !person.death && person.referenceYear;
+    const short = given(tile.id), dated = `${short} · ${year}`;
+    const name = year && room >= 10 + dated.length * .64 * 8.5 / zoom ? dated : short;
     const font = Math.min(tile.w * .46, 12 / zoom, (room - 10) / (name.length * .64));
     if (font * zoom < 8.5) continue;
     const w = Math.max(tile.w, Math.ceil(name.length * font * .64 + 10));
@@ -45,9 +50,10 @@ function smallNames(layout: Layout, model: Model, zoom: number) {
   return names;
 }
 
-const TreeTiles = memo(function TreeTiles({layout,model,center,hot,labels,actions,zoom,drawn}: {
+const TreeTiles = memo(function TreeTiles({layout,model,center,hot,labels,actions,zoom,drawn,signs}: {
   layout: Layout; model: Model; center: string; hot: string; labels: Row;
   actions: RefObject<TileActions>; zoom: number; drawn: string;
+  signs: Map<string, ClanSign>;
 }) {
   const lang = labels.languageCode;
   const words = growthWords[lang] || growthWords.en;
@@ -60,6 +66,7 @@ const TreeTiles = memo(function TreeTiles({layout,model,center,hot,labels,action
           style={link.color ? {stroke: `color-mix(in srgb, ${link.color} 58%, var(--tree-paper))`} : undefined}/>
       )}</g>
     </svg>
+    {layout.horizon && <div className={`history-fog${layout.cut ? ' cut' : ''}`} aria-hidden="true"/>}
     {layout.tiles.map(tile => {
       const {id, gen, stackLayers} = tile;
       const distant = tile.compact;
@@ -79,22 +86,25 @@ const TreeTiles = memo(function TreeTiles({layout,model,center,hot,labels,action
       // The generation right below a possible ancestor is a place among the couple's children: haze of a card's size,
       // and a tap on it goes on along the line.
       if (tile.gap) return <div key={id} className={`tile-position tile-gap${tile.place ? ' tile-place' : ''}${weak(tile.status)}`} style={style} data-gen={gen}
-        aria-hidden={tile.hint || tile.opens ? undefined : 'true'}>
+        aria-hidden={tile.hint || tile.opens || tile.yearMark ? undefined : 'true'}>
         {tile.opens ? <button className="tree-gap" title={model.info[tile.opens].short} aria-label={model.info[tile.opens].short} onClick={() => actions.current.open(tile.opens!)}/>
           : <span className="tree-gap"/>}
         {tile.hint && <button className="gap-hint" title={model.info[tile.hint].short} onClick={() => actions.current.open(tile.hint!)}>{model.info[tile.hint].givenName || model.info[tile.hint].short.split(' ')[0]}</button>}
+        {tile.yearMark && <span className="gap-year" style={{'--seal-scale':1/zoom} as CSSProperties}>{tile.yearMark}</span>}
       </div>;
       const person = model.info[id];
       if (person.knot) return <div key={id} className="tile-position" style={style} aria-hidden="true">
         <span className="tree-knot"/>
       </div>;
       const dates = model.tileDates(id);
-      const year = dates.birth || dates.death;
+      const mention = !person.birth && !person.death ? person.referenceYear : undefined;
+      const year = mention || dates.birth || dates.death;
       const life = !person.connector && year ? lifeLabel({...person, birthText: dates.birth, deathText: dates.death}, labels, lang) : '';
       const growth = person.growth;
       const confirmed = growth.confirmed.length > 0;
       const title = [person.fullName, life, dates.possible ? labels.sameAs : '', confirmed ? words.confirmed : growth.treeMemory ? words.tree : growth.memory ? words.memory : growth.found ? words.found : ''].filter(Boolean).join(' · ');
       const portrait = !distant && tile.w * zoom >= FACE_FROM ? person.portrait : undefined;
+      const sign = isPerson(person) && tile.w * zoom >= 76 ? signs.get(id) : undefined;
       return <div key={id} className={`tile-position${distant ? ' tile-distant' : ''}${distant && whole ? ' tile-whole' : ''}${mini ? ' tile-mini' : ''}${label ? ' tile-named' : ''}${portrait ? ' tile-with-face' : ''}`} style={style} data-gen={gen}>
         {tile.assumed && <span className="assumed-haze" aria-hidden="true"/>}
         {Array.from({length: stackLayers}, (_, i) => {
@@ -109,23 +119,26 @@ const TreeTiles = memo(function TreeTiles({layout,model,center,hot,labels,action
           {mini ? tile.w * zoom >= INITIAL && <strong>{(person.givenName || person.treeName).slice(0, 1)}</strong>
             : label ? <strong>{label.name}</strong>
             : <strong>{whole ? person.treeName : person.givenName || person.treeName}</strong>}
-          {mini || label ? null : whole ? life && <small className={person.guess || dates.possible ? 'guess' : undefined}>{life}</small>
-            : year && !person.connector && <small className={person.guess || dates.possible ? 'guess' : undefined}>{year}</small>}
+          {mini || label ? null : whole ? life && <small className={!mention && (person.guess || dates.possible) ? 'guess' : undefined}>{mention && !person.referenceBaptism ? mention : life}</small>
+            : year && !person.connector && <small className={!mention && (person.guess || dates.possible) ? 'guess' : undefined}>{year}</small>}
           {!distant && (confirmed || growth.firmMemory) && <span className="tile-provenance" aria-hidden="true">
             <i className="growth-confirm">✓</i>
             {confirmed && <i>▤</i>}
           </span>}
         </button>
         {portrait && <span className="tile-face" aria-hidden="true"><Face key={portrait.asset} portrait={portrait}/></span>}
+        {sign && <span className="tile-seal" data-pan-ignore style={{'--seal-scale':1/zoom} as CSSProperties}>
+          <ClanSignButton sign={sign} open={actions.current.sign}/>
+        </span>}
       </div>;
     })}
-    {layout.horizon && <div className={`history-fog${layout.cut ? ' cut' : ''}`} aria-hidden="true"/>}
   </>;
 });
 
-export default function TreeStage({model,id,go,labels,onVisible,children}: {
+export default function TreeStage({model,id,go,labels,onVisible,children,signs,openSign}: {
   model: Model; id: string; go: (id: string) => void; labels: Row;
   onVisible: (visible: Set<string>) => void; children?: ReactNode;
+  signs: ClanSign[]; openSign: (sign: ClanSign) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const content = useRef({w: 0, h: 0});
@@ -134,8 +147,9 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
   const [hot, setHot] = useState('');
   // How many generations of ancestors the reader asked for; until they ask, the screen decides.
   const [want, setWant] = useState<number | null>(null);
-  const actions = useRef<TileActions>({open: go, hover: setHot});
-  actions.current = {open: go, hover: setHot};
+  const actions = useRef<TileActions>({open: go, hover: setHot, sign: openSign});
+  actions.current = {open: go, hover: setHot, sign: openSign};
+  const signedCards = useMemo(() => new Map(signs.map(sign => [sign.at, sign])), [signs]);
 
   useLayoutEffect(() => {
     const el = stage.current;
@@ -156,9 +170,10 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
   }, []);
 
   const room = size.h - (size.w < 560 ? 72 : 90);
-  const range = useMemo(() => size.w ? levelRange(model,id,size.w,room) : {max: 1, auto: 1}, [model,id,size.w,room]);
+  const range = useMemo(() => size.w ? levelRange(model,id,size.w,room) : {max: 1, auto: 1, turns: []}, [model,id,size.w,room]);
   const level = Math.min(range.max, Math.max(1, want ?? range.auto));
   const layout = useMemo(() => size.w ? layoutTree(model,id,size.w,level,room) : null, [model,id,size.w,level,room]);
+  const depth = layout?.depth ?? 1;
   content.current = layout ? {w: layout.width, h: layout.height} : {w: 0, h: 0};
   useEffect(() => {
     if (layout) onVisible(layout.visible);
@@ -172,10 +187,10 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
   const fit = useCallback(() => {
     if (!layout || !size.h) return;
     // Every generation fills the stage; a row of children wider than the screen pans sideways instead of shrinking it.
-    const {k, x, y} = fitView(layout, size.w, room);
+    const {k, x, y} = fitView(layout, size.w, room, level > range.auto);
     base.current = k;
     setT({k,x,y});
-  }, [layout,size,room,setT]);
+  }, [layout,size,room,setT,level,range.auto]);
   useLayoutEffect(fit, [fit]);
 
   // Zooming like a map, in people instead of pixels: one turn of the wheel, one pinch or one press of a round
@@ -217,7 +232,7 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
   }, [go]);
   const [bumped, setBumped] = useState(0);
   const farther = useCallback(() => {
-    if (level < range.max) return setWant(level + 1);
+    if (level < range.max) return setWant(range.turns.find(turn => turn > level) ?? range.max);
     const back = trail.current.pop();
     if (back) return move(back.id, back.want);
     let home = homeward.get(id);
@@ -234,9 +249,9 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
     if (hit && isPerson(model.info[hit.id]) && hit.gen !== 0) {
       trail.current.push({id, want});
       move(hit.id, hit.gen > 0 ? level - hit.gen : level);
-    } else if (level > 1) setWant(level - 1);
+    } else if (level > 1) setWant(range.turns.findLast(turn => turn < level) ?? 1);
     else setBumped(n => n + 1);
-  }, [layout,t,id,want,level,move,model]);
+  }, [layout,t,id,want,level,move,model,range]);
   const canWiden = level < range.max || trail.current.length > 0 || homeward.has(id);
   wheel.current = (direction, at) => direction > 0 ? farther() : closer(at);
   // A pinch scales the picture under the fingers; past a fair stretch it becomes the same single step.
@@ -279,12 +294,12 @@ export default function TreeStage({model,id,go,labels,onVisible,children}: {
       <div ref={stage} className={`stage${moving ? ' moving' : ''}${resizing ? ' resizing' : ''}`}
         role="group" aria-label={labels.graph}>
         {layout && <div className="world" style={{width:layout.width, height:layout.height, transform:`translate(${t.x}px,${t.y}px) scale(${t.k})`}}>
-          <TreeTiles layout={layout} model={model} center={id} hot={hot} labels={labels} actions={actions} zoom={zoom}
+          <TreeTiles layout={layout} model={model} center={id} hot={hot} labels={labels} actions={actions} zoom={zoom} signs={signedCards}
             drawn={`${id}:${level}:${layout.width}`}/>
         </div>}
         <div className="controls" data-pan-ignore>
           <button aria-label={labels.farther} title={labels.farther} onClick={farther} disabled={!canWiden}>−</button>
-          <span key={bumped} className={`lvl${bumped ? ' bump' : ''}`} title={labels.levelTitle} aria-label={`${labels.levelTitle}: ${level}`}><b>{level}</b><i>↑</i></span>
+          <span key={bumped} className={`lvl${bumped ? ' bump' : ''}`} title={labels.levelTitle} aria-label={`${labels.levelTitle}: ${depth}`}><b>{depth}</b><i>↑</i></span>
           <button aria-label={labels.closer} title={labels.closer} onClick={() => closer()} disabled={level <= 1}>+</button>
           <button aria-label={labels.recenter} title={labels.recenter} onClick={fit}>⌖</button>
         </div>

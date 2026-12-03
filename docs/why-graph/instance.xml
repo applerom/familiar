@@ -4,7 +4,6 @@
 
   <FEATURE_INSTANCE ID="FEAT-INSTANCE" STATE="STARTED">
     <INVARIANT REVIEW="engine lead">Instance checks report every differing paternal clan display without a saved surname decision as an actionable, nonblocking invitation to name the clan form.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">New instances pin an exact engine release; checks and desk builds explain drift, and a separate work record binds the installed wheel to a declared source commit.</INVARIANT>
     <INTENT>One family root from which every path is read; the engine is installed, the instance is opened.</INTENT>
     <PRD_REF>docs/PRD.md#ARCH</PRD_REF>
     <PRD_REF>docs/PRD.md#INSTANCE</PRD_REF>
@@ -14,7 +13,6 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-CLI"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-MODEL"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-CLI"/>
-    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-UPGRADE"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-VALIDATION"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-FAMILY-WRITER"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-DISPLAY-INPUTS"/>
@@ -24,8 +22,11 @@
   </FEATURE_INSTANCE>
 
   <MODULE_INSTANCE_VALIDATION ID="MOD-INSTANCE-VALIDATION" FILE="src/familiar/instance/validation.py" STATE="IMPLEMENTED">
-      <INVARIANT REVIEW="engine lead">Life conflicts advise with merged participants, their independent death evidence and the canonical life decision or undo needed; protected output stays available.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Whole-instance checks compare live disposable storage with family papers and images, counting each hard-linked file once.</INVARIANT>
+    <INVARIANT TEST="scripts/check_demo_visibility.py::check_siblings_and_card">A single-parent branch with one known union advises checking the second link or recording its absence. Advice never inserts a parent.</INVARIANT>
+      <INVARIANT REVIEW="engine lead">Life conflicts name merged participants and their evidence. Own dates and explicit protection take priority over a death decision for the combined card.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Image kinds distinguish a real-photo treatment from a generated drawing.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">An index reading resolves its corpus record and can omit image snippets.</INVARIANT>
     <INVARIANT REVIEW="engine lead">All person references resolve applied contributions and identity successors; invalid ids name the working-tree commands.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A correspondence aim resolves its people and linked research version.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-TEMP-CITATIONS"/>
@@ -40,11 +41,14 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_TEMP_CITATIONS>
   <MODULE_DISPLAY_INPUTS ID="MOD-DISPLAY-INPUTS" FILE="src/familiar/instance/display.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_clan_sign.py::test_clan_sign_obeys_picture_and_card_disclosure">A referenced image adopts the registered corpus origin across alternate exports of its bytes.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost">The display snapshot includes the declared association file and its source references.</INVARIANT>
     <!-- Shared adoption closure selects records and referenced search files recursively for validation, life assessment and every output dependency watch. Unknown journal numeric metadata is allowed; stored finite probabilities, source references and adoption closure remain core data guarantees. -->
     <!-- Writer-owned build-local reference indexes bind input metadata. Each
          check resolves shared directories once and rechecks final reparse points. -->
     <!-- Desk input digests reuse writer-verified hashes only while file identity,
          size and timestamps match. Explicit reader verify retains full byte checks. -->
+    <INVARIANT REVIEW="engine lead">A marked sheet that differs from the record's first held capture still binds the bytes in the private reader snapshot.</INVARIANT>
     <!-- Display selection shares document delivery's host-mapped originals boundary; record file inputs are typed top-level saved index results. A referenced research original the reader only tests for existence binds by name, size and time, not bytes (pilot: 3.1 GiB snapshot became 0.26 GiB). -->
   </MODULE_DISPLAY_INPUTS>
   <MODULE_ARCHIVE_RIGHTS ID="MOD-ARCHIVE-RIGHTS" FILE="src/familiar/instance/archive.py" STATE="IMPLEMENTED"/>
@@ -76,16 +80,15 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-ENGINE-VERSION"/>
   </MODULE_CLI>
   <MODULE_ENGINE_VERSION ID="MOD-ENGINE-VERSION" FILE="src/familiar/__init__.py" STATE="IMPLEMENTED">
-    <!-- One engine number (pyproject, AGENTS.md rule, CHANGELOG.md) shown by the CLI, desk and private reader and recorded per desk build. -->
+    <!-- One engine number (pyproject or installed package metadata) shown by the CLI, desk and private reader and recorded per desk build. -->
   </MODULE_ENGINE_VERSION>
   <MODULE_INSTANCE_MODEL ID="MOD-INSTANCE-MODEL" FILE="src/familiar/instance/model.py" STATE="IMPLEMENTED">
   </MODULE_INSTANCE_MODEL>
   <MODULE_INSTANCE_CLI ID="MOD-INSTANCE-CLI" FILE="src/familiar/instance/cli.py" STATE="IMPLEMENTED">
   </MODULE_INSTANCE_CLI>
-  <MODULE_INSTANCE_UPGRADE ID="MOD-INSTANCE-UPGRADE" FILE="src/familiar/instance/upgrade.py" STATE="IMPLEMENTED">
-    <INVARIANT TEST="tests/journeys/test_installed_engine.py::test_installed_engine">One command carries every older stored form over through the family writer or names the file and decision; it never deletes a file.</INVARIANT>
-  </MODULE_INSTANCE_UPGRADE>
-  <MODULE_INSTANCE_PACKS ID="MOD-INSTANCE-PACKS" FILE="src/familiar/instance/packs.py" STATE="IMPLEMENTED"/>
+  <MODULE_INSTANCE_PACKS ID="MOD-INSTANCE-PACKS" FILE="src/familiar/instance/packs.py" STATE="IMPLEMENTED">
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-REGION-CONTRACT"/>
+  </MODULE_INSTANCE_PACKS>
   <MODULE_INTAKE_TABLE_REVIEW ID="MOD-INTAKE-TABLE-REVIEW" FILE="src/familiar/intake/table_review.py" STATE="IMPLEMENTED"/>
   <MODULE_INTAKE_FEEDBACK ID="MOD-INTAKE-FEEDBACK" FILE="src/familiar/intake/feedback.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">Feedback anchors include research people and resolve identity successors.</INVARIANT>
@@ -131,7 +134,12 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-SUBJECT-CLOSURE"/>
   </MODULE_FAMILY_GATE>
   <MODULE_FAMILY_WRITER ID="MOD-FAMILY-WRITER" FILE="src/familiar/instance/writer.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/journeys/test_installed_engine.py::test_installed_engine">A successful desk build keeps the cache used for its delivery. A failed delivery leaves previous entries in place.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_chapters_keeps_pictures_named_elsewhere">Studio keeps the catalogue rows named by independently authored records and reports unused rows when it removes them.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Single-file correspondence edits validate under a lock and replace only the letter.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Own-item index edits bind the presence of their saved results even before the records are adopted.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Studio imports bind the selected feed and the dependencies of its catalogues through the atomic save.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Studio imports and one-unit translation saves share a lock. A translation save atomically replaces just its table.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The relative-letter move verifies the source in the staged family and restores both sides if the write fails.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Generation exclusions resolve merged person references.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The public payload directory is separate from host input and review metadata.</INVARIANT>
@@ -148,11 +156,15 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-PAPER-DATES"/>
     <INVARIANT REVIEW="engine lead">The owner correspondence seal declares ranked fields; stored aims and migrated letter originals have no reader field.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Spouse union weights reach the reader unchanged.</INVARIANT>
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject">Restorations refuse living or unknown subjects everywhere and require original frames and version recipes; deceased pairs reach both views.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_living_portrait_stays_in_family_view">A registered family original stays in family display with its permitted versions. Public output excludes both for protected subjects.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A portrait and its original are projected together. Feed posters obey the chapter image exclusions. A clan sign follows the visibility of its poster or arms keepsake.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">A keepsake and its source stay together within the permitted audience.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject">Living photo treatments stay in the family display; public generations track dead-only treatment uses.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">Family display includes living and unknown people; public output retains only names and kinship.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Family display includes the papers of living and unknown people; public output retains only names and kinship for them.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The instance report measures paper reachability independently of unrelated form errors.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_play_in_flow">Removing an attachment from a chapter preserves each surviving cut at its own place in the flow.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_life_decision_scope">Public reader references to protected people and closed sources use opaque bundle-local identifiers.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">A card fact linked to a canonical record follows that document's protection in both reader modes.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A public card fact linked to a canonical record follows that document's protection.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_visible_amendments_leave_the_inbox">Amendment text is projected only for visible proposals and visible sources. Literal answers remain inbox data.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted">An attributed literal field has its own subjects; the full sheet and globally restricted records keep their protection.</INVARIANT>
     <!-- Plain card serialization is cheaper than reading and checking hundreds
@@ -170,6 +182,8 @@
     <INVARIANT REVIEW="engine lead">Full calendar dates have numeric and reader-language forms.</INVARIANT>
   </MODULE_PAPER_DATES>
   <MODULE_NARRATIVE_DISCLOSURE ID="MOD-NARRATIVE-DISCLOSURE" FILE="src/familiar/instance/narrative.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_edited_paragraph_keeps_page_scope">Exact passages carry their scope across pages. Changed passages inherit their destination and possible source pages. An empty paragraph scope cannot override the page in public output.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The public cast of a protected merge carries only names and kinship.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Public prose blocks and games inherit restrictions from their declared papers.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Public exclusions follow the active person’s life classification; remaining papers stay visible when paragraphs are removed.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Instance check locates prose with disclosure cues and missing paragraph attribution; the author reviews its meaning.</INVARIANT>
@@ -178,16 +192,21 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-PHOTO-RESTORATIONS"/>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted">Declared cut-out subjects agree with corpus subjects; chapter context is only a fallback, while protected shared scans retain their full closure.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted">A complete corpus list separates inferred relatives from participants. Public census and annex papers require complete attribution.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">A dated historical paper in a home chapter uses its actual subjects in place of the chapter cast.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A paper with identified participants in a family chapter uses its own subjects.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject">Colour treatment matches its original's subjects and record in either authored shape. Chapter attribution cannot change the comparison.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A card portrait names its canonical subject. The reader reuses it for the exact original photograph. Cuts of a shared sheet retain their depicted subjects while the sheet still governs disclosure.</INVARIANT>
     <!-- Structured gallery, chapter and fact attachments accumulate across shared document identities before either reader projection. -->
   </MODULE_SUBJECT_CLOSURE>
   <MODULE_PHOTO_RESTORATIONS ID="MOD-PHOTO-RESTORATIONS" FILE="src/familiar/instance/restorations.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Portrait framing can change the output ratio while the recipe retains the actual rectangular source crop.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Every generated restoration binds a real frame and append-only version recipes; original and alternative versions remain reachable.</INVARIANT>
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_photo_treatment_stays_local_for_living_subject">Named subjects must be dead everywhere. A period frame with unidentified people needs a corpus capture date beyond the privacy horizon.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Protected subjects require a registered family original and archive processing rights. An explicit subject or provider refusal retains the original alone in family display.</INVARIANT>
   </MODULE_PHOTO_RESTORATIONS>
   <MODULE_OUTPUT_REVIEW ID="MOD-OUTPUT-REVIEW" FILE="src/familiar/instance/review.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/journeys/test_installed_engine.py::test_installed_engine">A reviewed public reader verifies when a protected person's permitted tree-card wording uses their name.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Media uses follow displayed records and pictures rather than withheld authoring dependencies.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Review safety inputs and their digests include merged person references.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes">A feed acceptance preserves the reader mark for the same chapter in a different projection.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-SUBJECT-CLOSURE"/>
   </MODULE_OUTPUT_REVIEW>
   <MODULE_METHOD_VOCABULARY ID="MOD-METHOD-VOCABULARY" FILE="method/vocabulary.toml" STATE="IMPLEMENTED"/>
@@ -226,18 +245,20 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-CORRESPONDENCE-VIEW"/>
   </FEATURE_CORRESPONDENCE>
   <MODULE_CORRESPONDENCE ID="MOD-CORRESPONDENCE" FILE="src/familiar/instance/correspondence.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Letter edits and feedback that touches letters share one lock; writes involving reply originals or feedback receipts keep their family transaction.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Planning metadata and not-needed state can change without rewriting sent text or replies.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Letters without a destination retain text and literal reply history.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f5_undeclared_reader_fields_stay_private">Reply references select original bytes in private snapshots; inapplicable actions retain bytes and a processed reason without blocking later feedback; repeated sent is a no-op.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_CORRESPONDENCE>
   <MODULE_CORRESPONDENCE_VIEW ID="MOD-CORRESPONDENCE-VIEW" FILE="src/familiar/instance/correspondence_view.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The owner's active evening pack follows its declared order and step before the ranked letters.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A missing destination projects no send link or address line.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Rank follows the current version weights, and authored relevance takes precedence over automatic explanations.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-PUBLICATION"/>
   </MODULE_CORRESPONDENCE_VIEW>
   <MODULE_FAMILY_BLANKS ID="MOD-FAMILY-BLANKS" FILE="src/familiar/instance/blanks.py" STATE="IMPLEMENTED">
-    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_bare_card_invites_and_a_tap_settles_the_amendment">Only a direct ancestor within the witness horizon is offered to the family, with our leading guess beside the empty field; a field a relative spoke to is not offered again.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Only a direct ancestor within the witness horizon is offered to the family, with our leading guess beside the empty field; a field a relative spoke to is not offered again.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-ASKS"/>
   </MODULE_FAMILY_BLANKS>
   <MODULE_FAMILY_ASKS ID="MOD-FAMILY-ASKS" FILE="src/familiar/instance/asks.py" STATE="IMPLEMENTED">

@@ -74,7 +74,7 @@ ask, not from files.
 | Q5 | Which fields did a certificate or register entry carry in each decade? | data | `custody.toml` (`form`) |
 | Q6 | Which calendar, border, administration and language of records applied in this year? | data | `chronology.toml` |
 | Q7 | How were names, surnames and places written here in each alphabet and period? | data (dictionary) | `variants.toml` (queued) |
-| Q8 | What did a house, a road, a uniform, a church look like here in this decade? | text for the agent, with sources and licences | `reference/` (queued) |
+| Q8 | How did people live here in this decade, and what can we show of it? | everyday-life cards with sources and picture rights | `reference/` |
 | Q9 | The numbered questions of engine skills (RP-1 ...) | text for the agent, every line with a status | `answers.md` |
 
 Kinds: **data** is read by code and by agents; **text for the agent** is read
@@ -99,7 +99,7 @@ geography stays unknown; these aliases do not establish a person's birthplace.
   answers.md       one section per skill question id: Q9
   variants.toml    shared name and place forms (queued)
   recipes/         one file per site recipe (queued)
-  reference/       daily-life reference by place and decade (queued)
+  reference/       index.toml and everyday-life sheets by land and decade: Q8
 ```
 
 Only `pack.toml` is required. A missing file is a gap and is declared in
@@ -313,3 +313,59 @@ use the same registered ids, statuses and `answers.md` shape.
 
 Calendar conversion requires an explicit input style; pack prose is context,
 not an automatic decision about a register. Church seasons need pack data.
+
+## Everyday-life bank (Q8)
+
+In `pack.toml`, set `pack.files.reference` to `reference/index.toml`. The index
+names the present-day countries and stable slug of each historical land, with
+its Markdown sheets. Sheet paths start at the pack root.
+
+```toml
+[[land]]
+id = "example-coast"
+countries = ["PT"]
+files = ["reference/example-coast/post.md"]
+```
+
+An indexed land can lie beyond the pack's records territory. Add the
+neighbouring land with its own sheets and country codes. The pack's main
+passport still defines coverage for sources, calendars and numbered answers.
+For Q8, the last selected region pack providing a land for the requested
+country supplies that land's sheets. Keep land and card IDs when moving
+sheets to another pack.
+
+Keep one card under each third-level heading. Write the six collector fields
+as gathered. Add a stable slug and inclusive years for lookup, and tag any
+questions the card answers directly. Use a single year or `YYYY-YYYY`; keep
+the fuller qualification in `holds`.
+
+```markdown
+### <short title>
+- id: <slug unique within the land>
+- years: <YYYY or YYYY-YYYY>
+- fact: <one or two plain sentences with a concrete number, object or act>
+- holds: <place, years and whose life: estate, faith, sex or age as relevant>
+- today: <the fact said straight in the reader's own day, ready to stand in a text without the old number: "it was as if…" in things a child of today knows and whose price is about one for everybody — an ice cream, a pizza, a cinema ticket, counted for larger sums, or an ordinary pay of today; the way to school, a football field; our estimate, with the arithmetic in brackets>
+- theme: <one word, such as money, dress, post, work or wedding>
+- show: <period image or object, holder, link and rights if known, or drawing>
+- basis: <source and page or link; verified, reported or unverified>
+- questions: <optional space-separated RP-31 to RP-38 ids>
+```
+
+Use `verified` for a primary source of the time or two independent sources
+and note the date seen. Use `reported` for one good later source and
+`unverified` for a lead that still needs checking. Keep historic terms in
+their original wording. A keeper reviews the scope, basis and picture rights
+before accepting a card. Gather specific things people did, used, wore, paid
+or owed. Generalizations, undated customs, tragedies offered as curiosities
+and claims about a person or family belong in other research.
+
+`familiar pack everyday --country PT --from 1890 --to 1909 --theme post`
+returns cards whose years overlap the inclusive interval. Omit `--to` for
+one year. Use `--land` to narrow a country and `--question RP-32` (for example)
+to read the same bank for a shot. `RP-22` covers all themes. The default output
+keeps sources and picture rights. Add `--brief` for the fact and its `today`
+line together, with its scope and `land/fact` ID for the family's allocation
+table. Use `--themes` for a list
+of themes and card counts with the same filters. With `--themes`, omitting
+`--from` and `--to` counts all years. An empty result is a coverage gap.

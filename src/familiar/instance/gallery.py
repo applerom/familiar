@@ -74,6 +74,8 @@ def photographs(instance):
             raise ValueError('family photograph crop and faces are regions of named people: ' + asset) from None
         if not isinstance(row.get('when', ''), str):
             raise ValueError('family photograph date or era must be text: ' + asset)
+        if 'received_from_person' in row and not isinstance(row['received_from_person'], str):
+            raise ValueError('family photograph provider person must be a canonical ID: ' + asset)
         if not re.fullmatch(r'family-photos/' + match[1] + r'/original\.[a-z0-9]{1,8}', row['original']):
             raise ValueError('invalid original family photograph path: ' + asset)
     if immutable:
@@ -103,7 +105,10 @@ def files(instance, asset, row):
 def asset_file(instance, asset, row):
     from .writer import input_digest
     original, rendition = files(instance, asset, row)
-    if not original.is_file() or input_digest(original) != row['original_sha256']:
+    if not original.is_file():
+        raise ValueError(f"family photograph original missing: {row['original']}; "
+                         'map the originals archive or restore the registered file')
+    if input_digest(original) != row['original_sha256']:
         raise ValueError('family photograph original checksum mismatch: ' + asset)
     if not rendition.is_file() or input_digest(rendition) != row['sha256']:
         raise ValueError('family photograph display checksum mismatch: ' + asset)
@@ -134,19 +139,23 @@ def attach(instance, graph):
                 media.append(dict(image, face=faces[pid]) if pid in faces else image)
 
 
-def external_faces(graph, photos, read):
+def outside_originals(photos):
+    return {asset for asset, photo in photos.items() if photo.get('unnamed_faces') or photo.get('show') == 'private'
+            or photo.get('faces') or len(photo['subjects']) > 1}
+
+
+def external_faces(graph, photos, read, *, hidden=()):
     """Project a checked gallery to face files and remove the protected originals."""
-    blocked = {asset: photo for asset, photo in photos.items()
-               if photo.get('unnamed_faces') or photo.get('show') == 'private'
-               or photo.get('faces') or len(photo['subjects']) > 1}
-    if not blocked:
+    blocked = {asset: photos[asset] for asset in outside_originals(photos)}
+    hidden = set(hidden)
+    if not blocked and not hidden:
         return graph, {}, set()
     derived, crops = {}, {}
 
     def portrait(image):
         original = image['asset'][1:]
         photo, box = blocked[original], image.get('face')
-        if (photo.get('unnamed_faces') or photo.get('show') == 'private'
+        if (original in hidden or photo.get('unnamed_faces') or photo.get('show') == 'private'
                 or image.get('kind') != KIND or box not in photo.get('faces', {}).values()):
             return None
         key = original, tuple(box)
@@ -163,7 +172,7 @@ def external_faces(graph, photos, read):
                     } | {'asset': '/' + name, 'sid': name, 'cardOnly': True, 'is_portrait': True}
         return None
 
-    originals = {'/' + name for name in blocked}
+    originals = {'/' + name for name in blocked.keys() | hidden}
     refs = re.compile('(?:' + '|'.join(re.escape(name) for name in sorted(originals)) + r')(?![\w./-])')
 
     def clean(value):
@@ -175,7 +184,7 @@ def external_faces(graph, photos, read):
         if isinstance(value, list):
             return [safe for child in value if (safe := clean(child)) is not None or child is None]
         if isinstance(value, str):
-            return None if value in originals or value in blocked else refs.sub('', value)
+            return None if value in originals or value in blocked or value in hidden else refs.sub('', value)
         return value
 
     people = {}
@@ -185,8 +194,8 @@ def external_faces(graph, photos, read):
             continue
         people[pid] = dict(person, media=[
             picked for img in person['media'] if (picked := portrait(img)
-                if isinstance(img.get('asset'), str) and img['asset'] in originals else img) is not None])
-    return clean(dict(graph, people=people)), derived, set(blocked)
+                if isinstance(img.get('asset'), str) and img['asset'].removeprefix('/') in blocked else img) is not None])
+    return clean(dict(graph, people=people)), derived, blocked.keys() | hidden
 
 
 def _face_bytes(raw, box):

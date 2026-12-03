@@ -3,7 +3,9 @@
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
 # - document intake preserves literal reading and registers checksummed media with every named subject [review: engine lead]
+# - registered cuts name their corpus record and bind any matched sheet to its exact bytes [review: engine lead]
 # - an existing contribution or record is never silently replaced [review: engine lead]
+# - incoming people receive private duplicate advice without affecting acceptance [review: engine lead]
 # - document subjects resolve against working people, including merged research ids [review: engine lead]
 # CHANGES_WITH:
 # - MOD-TREE-REVISIONS (contribution revision fields)
@@ -28,8 +30,8 @@ def token(value):
 def contribute(instance, data):
     data = copy.deepcopy(data)
     target = instance.path('contributions') / token(data['author']) / (token(data.pop('id')) + '.json')
-    mutate(instance, {target: data}, exclusive=[target])
-    return {'contribution': str(target.relative_to(instance.root))}
+    candidates = mutate(instance, {target: data}, exclusive=[target])
+    return {'contribution': str(target.relative_to(instance.root)), 'duplicate_candidates': candidates}
 
 
 def document(instance, data, input_path, author):
@@ -50,6 +52,15 @@ def document(instance, data, input_path, author):
             raise ValueError('Document subjects must name working people; inspect ids with tree build --view working or tree person')
         subjects = list(dict.fromkeys(people[p]['id'] for p in subjects))
     record['subjects'] = list(record.get('subjects', [])) + list(subjects)
+    # Keep the new reading attributed to the same working id used on intake.
+    for field in ('sheet_readings', 'observations'):
+        for item in record.get(field, []) if isinstance(record.get(field), list) else []:
+            if subjects and isinstance(item, dict) and isinstance(item.get('person'), str) and item['person'] in people:
+                item['person'] = people[item['person']]['id']
+    if 'sheet_readings' in record or 'observations' in record:
+        from .paper_reading import sheet_errors
+        if errors := list(sheet_errors(record)):
+            raise ValueError('\n'.join(errors))
     if scope:
         record['place_scope'] = scope
     if not subjects:
@@ -65,6 +76,8 @@ def document(instance, data, input_path, author):
     snippets = data.get('snippets', [])
     manifest_raw = manifest_path.read_bytes() if subjects and snippets and manifest_path.exists() else None
     manifest = json.loads(manifest_raw) if manifest_raw is not None else {'schema_version': 1, 'assets': []}
+    from familiar.reader.crop_match import CropMatcher
+    matcher = CropMatcher(instance) if snippets else None
     exclusive = [record_path]
     for index, snippet in enumerate(snippets, 1):
         if not snippet.get('caption') or not snippet.get('read'):
@@ -82,15 +95,18 @@ def document(instance, data, input_path, author):
         media_path = instance.path('media') / name if subjects else instance.path('records') / 'crops' / rid / (str(index) + path.suffix.lower())
         if media_path.exists():
             raise ValueError('Document media already exists: ' + name)
+        placement, _ = matcher.locate(record, raw)
         changes[media_path] = raw
         exclusive.append(media_path)
         if not subjects:
             record.setdefault('crops', []).append({'image': media_path.relative_to(instance.root).as_posix(),
-                'caption': snippet['caption'], 'reading': snippet['read'], 'sha256': hashlib.sha256(raw).hexdigest()})
+                'caption': snippet['caption'], 'reading': snippet['read'], 'sha256': hashlib.sha256(raw).hexdigest(),
+                **({'cut_placement': placement} if placement else {})})
             continue
         manifest['assets'].append({'id': asset_id, 'file': name, 'export': name,
             'sha256': hashlib.sha256(raw).hexdigest(), 'kind': 'document-scan',
-            'origin': 'research', 'subjects': subjects})
+            'origin': {'record': rid}, 'subjects': subjects,
+            **({'cut_placements': {rid: placement}} if placement else {})})
         for pid in subjects:
             package['media'].setdefault(pid, []).append({'sid': asset_id, 'sourceSid': rid, 'record': rid,
                 'asset': '/' + name, 'title': snippet['caption'], 'caption': snippet['caption'],

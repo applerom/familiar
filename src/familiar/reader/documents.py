@@ -5,14 +5,17 @@
 # - document pages render only corpus references approved by the reader projection [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
 # - document pages render nested literal fields without losing keys, escape text and contain no research hyperlinks [review: engine lead]
 # - a preserved document derivative cannot outlive its source checksum [review: engine lead]
+# - a held image cannot become an approved capture just by entering the renderer under another source id [test: scripts/check_demo_visibility.py::check_sign_renditions]
 # - arbitrary local JSON cannot substitute for a canonical record [review: engine lead]
 # - feed document provenance and local page links follow the canonical record; excerpts never gain full links [review: engine lead]
 # - document pages retain the record title, a local return link and the fictional-family notice [review: engine lead]
 # - local source delivery retains inferred subjects and cannot restore an excluded document [review: engine lead]
-# - delivering a local asset preserves its evidentiary source kind [review: engine lead]
+# - delivering a local asset preserves its evidentiary source kind; only an exact approved photograph gets a portrait display reference [review: engine lead]
 # - private memory captions identify the telling without acquiring a document delivery route [review: engine lead]
+# - declared place papers use the same checked document delivery as card papers, in the family reader only [review: engine lead]
+# - a marked sheet is family-only and must still match the record, crop and sheet bytes [review: engine lead]
 # CHANGES_WITH:
-# - MOD-PUBLICATION (declared reader surfaces, including private document exclusion)
+# - MOD-PUBLICATION (declared reader surfaces and outside document exclusion)
 # - MOD-FAMILY-WRITER (the sole filesystem and generation boundary)
 # - docs/reader-export.md
 # :END_MODULE_CONTRACT
@@ -20,10 +23,12 @@ import hashlib
 import html
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
 
 from .assets import publication_bytes, sha256
-from .scans import derivative, first_page, selected_capture
+from .crop_match import bound_reference
+from .scans import WEB_SIDE, CaptureReference, capture_path, derivative, first_page, paper_place, registered_papers, selected_capture
 
 BACK_SCRIPT = 'sources/document-back.js'
 _BACK = b"""document.getElementById('document-back').addEventListener('click', (event) => {
@@ -42,9 +47,10 @@ _BACK = b"""document.getElementById('document-back').addEventListener('click', (
 
 
 def record_page(record, title='', language='en', fictional_family=False, *, scan=None, others=()):
+    from .export import omit_external_references
+
     esc = lambda value: html.escape(str(value))
-    # An address inside a literal field remains text, never an active link.
-    clean = lambda value: re.sub(r'https?://[^\s<>"\']+', '[reference retained in research]', str(value))
+    clean = lambda value: omit_external_references(str(value))
     def literal(value):
         if isinstance(value, dict):
             return '<table>' + ''.join(f'<tr><th>{esc(k)}</th><td>{literal(v)}</td></tr>'
@@ -75,8 +81,6 @@ def record_page(record, title='', language='en', fictional_family=False, *, scan
         visual = (f'<p><a href="{url}">{pdf}</a></p>' if scan.endswith('.pdf') else
                   f'<a class="document-scan" href="{url}" aria-label="{enlarge}"><img src="{url}" alt="{esc(title)}"></a>')
     reading = record.get('reading')
-    if isinstance(reading, dict):
-        reading = reading.get(language) or next(iter(reading.values()), '')
     content = (f'<p>{literal(reading)}</p>' if reading else '')
     content += f'<table>{rows}</table>' if rows else ''
     content += f'<ul>{events}</ul>' if events else ''
@@ -122,19 +126,33 @@ def _translated_record(record, texts):
     return record
 
 
-def _rendition(file, reference, record, name, generated, bindings, rendered):
+def _rendition(file, reference, record, name, generated, bindings, rendered, *, expected=None,
+               max_side=WEB_SIDE, withheld=()):
+    from familiar.instance.writer import cached_rendition, content_digest
+
     suffix = Path(name).suffix.lower()
     if suffix not in {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.tif', '.tiff', '.bmp', '.pdf'}:
         return None
     selector = reference.page if reference else None
-    key = file, selector
+    extension = 'pdf' if suffix == '.pdf' else 'jpg'
+    # Several graph entries can use the same checked scan in one projection.
+    key = file, selector, extension, max_side
     if key not in rendered:
-        raw = file.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != sha256(file):
-            raise ValueError('record capture changed during read')
-        rendered[key] = digest, derivative(raw, pdf=suffix == '.pdf', page=selector)
+        digest = sha256(file)
+        # A registered entry and a capture locator can point at the same bytes.
+        if digest in withheld or expected and digest != expected:
+            return None
+        def render():
+            raw = file.read_bytes()
+            if content_digest(raw) != digest:
+                raise ValueError('record capture changed during read')
+            return derivative(raw, pdf=extension == 'pdf', page=selector, max_side=max_side)
+        validate = (lambda raw: publication_bytes(raw, 'scan.jpg')) if extension == 'jpg' else None
+        parameters = [digest, selector, WEB_SIDE] if extension == 'pdf' else [digest, max_side]
+        rendered[key] = digest, cached_rendition(extension, parameters, render, validate=validate)
     digest, content = rendered[key]
+    if expected and digest != expected:
+        return None
     if reference:
         note = record.get('collector_note')
         checks = note.get('frame_sha256') if isinstance(note, dict) else None
@@ -143,33 +161,128 @@ def _rendition(file, reference, record, name, generated, bindings, rendered):
             return None
     if content is None:
         return None
-    extension = 'pdf' if suffix == '.pdf' else 'jpg'
-    derivative_digest = hashlib.sha256(content).hexdigest()
+    derivative_digest = content_digest(content)
+    if derivative_digest in withheld or digest in withheld:
+        return None
     name = f'sources/scans/{digest[:20]}-{derivative_digest}.{extension}'
-    if extension == 'jpg':
-        publication_bytes(content, name)
     generated[name] = content
     bindings[name] = digest
     return '/' + name
 
 
-def _local_sources(instance, graph, media, *, host_private=False):
+def _marked_sheets(instance, graph, records, media, generated, bindings, rendered):
+    """Use attributed, already restricted cuts to select an exact family-only rendition."""
+    from familiar.instance.publication import event_kind
+    from familiar.instance.subjects import protected_record
+    from familiar.research.coverage_evidence import RESEARCH_TRACE
+
+    positions, readings, attached = defaultdict(dict), {}, defaultdict(list)
+    for name, (row, _) in media.items():
+        if isinstance(placements := row.get('cut_placements'), dict):
+            for rid, placement in placements.items():
+                positions[rid]['/' + name] = (placement, row['sha256'])
+
+    def show(rid, spec):
+        record = records.get(rid)
+        if not record or protected_record(record) or record.get('excerpt') or record.get('record_role') == RESEARCH_TRACE:
+            return None
+        if any(event_kind(event) == 'address' for event in record.get('events', [])):
+            return None
+        placement, digest = spec
+        ref = bound_reference(record, placement, digest)
+        path = capture_path(instance, ref) if ref else None
+        if path and path.is_file():
+            image = _rendition(path, ref, record, ref.locator, generated, bindings, rendered,
+                               expected=placement['sheet_sha256'], max_side=3000)
+            if image:
+                return {'asset': image, 'box': placement['box']}
+        return None
+
+    chapter_sheets = defaultdict(dict)
+
+    def chapters(node):
+        if isinstance(node, list):
+            for child in node:
+                chapters(child)
+        elif isinstance(node, dict):
+            rid = node.get('record')
+            if rid in positions and not node.get('excerpt') and ('read' in node or 'parts' in node):
+                for part in [node, *node.get('parts', [])]:
+                    asset = part.get('asset')
+                    if spec := positions[rid].get(asset):
+                        sheet = chapter_sheets.get(rid, {}).get(asset) or show(rid, spec)
+                        if sheet:
+                            chapter_sheets[rid][asset] = sheet
+                            readings.setdefault((rid, asset), part.get('read'))
+            for child in node.values():
+                chapters(child)
+
+    chapters(graph.get('feeds', []))
+    sources = graph['sources']
+    for person in graph.get('people', {}).values():
+        for image in person.get('media', []):
+            sid = image.get('sourceSid') or image.get('sid')
+            rid = image.get('record') or sources.get(sid, {}).get('record')
+            asset = image.get('asset')
+            if not image.get('photo') and asset in positions.get(rid, {}):
+                attached[sid].append(asset)
+                if isinstance(image.get('description'), str):
+                    readings[(rid, asset)] = image['description']
+
+    card_sheets = {}
+    for sid, source in sources.items():
+        rid = source.get('record')
+        record = records.get(rid)
+        if not record or not source.get('asset') or source.get('excerpt'):
+            continue
+        for asset in dict.fromkeys([*attached[sid], *chapter_sheets.get(rid, ()), *positions.get(rid, ())]):
+            spec = positions.get(rid, {}).get(asset)
+            sheet = chapter_sheets.get(rid, {}).get(asset) or (show(rid, spec) if spec else None)
+            if sheet:
+                read = readings.get((rid, asset))
+                card_sheets[sid] = dict(sheet, read=read) if read else sheet
+                break
+        if sid not in card_sheets and isinstance(crops := record.get('crops'), list):
+            for crop in crops:
+                if not isinstance(crop, dict) or not crop.get('cut_placement') or not isinstance(crop.get('image'), str):
+                    continue
+                cut = capture_path(instance, CaptureReference(crop['image']))
+                if cut and cut.is_file() and sha256(cut) == crop.get('sha256'):
+                    if sheet := show(rid, (crop['cut_placement'], crop['sha256'])):
+                        card_sheets[sid] = sheet
+                        break
+    if chapter_sheets or card_sheets:
+        graph['markedSheets'] = {
+            'records': {rid: {asset.lstrip('/'): sheet for asset, sheet in cuts.items()}
+                        for rid, cuts in chapter_sheets.items()},
+            'sources': card_sheets,
+        }
+
+
+def _local_sources(instance, graph, media, *, host_private=False, withheld=()):
     """Return document pages, their web derivatives, and original-byte digests."""
     generated, bindings, rendered = {}, {}, {}
     records = {}
     from familiar.checks.engine import _known_people, life_status
-    from familiar.instance.subjects import closure, fileless_memory, protected_record
+    from familiar.instance.subjects import _excerpt, closure, fileless_memory, protected_record
+    from familiar.instance.writer import cached, cached_rendition, content_digest, payload_bytes, semantic_digest
     from familiar.tree.builder import read_json
     privacy = read_json(instance.path('privacy'), {})
-    known = _known_people(instance, family_display=host_private)
+    privacy_digest = semantic_digest(privacy)
+    known = _known_people(instance) if not host_private else {}
     from .graph import card_memory
     memory = card_memory(instance)
+    memory_digests = {lang: semantic_digest(texts) for lang, texts in memory.items()}
     registered = {}
     for name, (row, _) in media.items():
         if row.get('source_id'):
             registered.setdefault(row['source_id'], name)
-    attached = {}
+    attached, photographed = {}, {}
     for person in graph.get('people', {}).values():
+        portrait = person.get('portrait', {})
+        original = portrait.get('asset', '').lstrip('/')
+        if original in media and (portrait.get('ours') or {}).get('kind') == 'photo-restoration':
+            photographed.setdefault(media[original][1], set()).add((original, portrait.get('record')))
         for image in person.get('media', []) + person.get('illustrations', []):
             asset = image.get('asset', '').lstrip('/')
             if asset in media:
@@ -180,10 +293,35 @@ def _local_sources(instance, graph, media, *, host_private=False):
         value = json.loads(file.read_text(encoding='utf-8-sig'))
         if value.get('id'):
             records[value['id']] = value
-    for sid, source in graph.get('sources', {}).items():
+    sources = graph.get('sources', {})
+    graph.pop('markedSheets', None)
+    if host_private:
+        for source in sources.values():
+            source.pop('paperPlace', None)
+        full_sources = {source['record']: source for source in sources.values()
+                        if source.get('record') and 'excerpt' not in source}
+        cut_by_record = {}
+        for asset, rid in registered_papers((row for row, _ in media.values()),
+                                            {sid: source.get('record') or sid for sid, source in sources.items()}):
+            cut_by_record.setdefault(rid, asset)
+        for rid, record in records.items():
+            if place := paper_place(record):
+                source = full_sources.get(rid)
+                if source is None:
+                    sid = rid
+                    while sid in sources:
+                        sid = 'record:' + sid
+                    source = sources[sid] = {'id': sid, 'record': rid, 'kind': record['kind']}
+                source['paperPlace'] = place
+                if rid in cut_by_record:
+                    source.setdefault('asset', cut_by_record[rid])
+    for sid, source in sources.items():
+        if source.pop('_research_trace', False):
+            continue
         telling = host_private and fileless_memory(source)
         source.pop('url', None)
         source.pop('image', None)  # Output-only reference, never an authored delivery path.
+        source.pop('photoAsset', None)
         local = source.pop('local', None)
         # A withheld source is an id/kind stub. Resolving its id again would
         # reopen the corpus record without its contextual subjects.
@@ -204,16 +342,21 @@ def _local_sources(instance, graph, media, *, host_private=False):
                         raise ValueError('source local path escapes its declared root') from None
             if file.is_file():
                 source_file = file
-        subjects = closure(instance, source, shape='source', people=known).people
-        living_document = any(life_status(known.get(pid, {'id': pid}), privacy) != 'dead' for pid in subjects if pid)
         entry = registered.get(sid)
         if telling and not record and not source_file and not entry and sid not in attached:
-            continue  # An attributed telling is not a living person's document.
-        if living_document or (record and protected_record(record)) or not subjects:
-            for key in list(source):
-                if key not in {'id', 'kind'}:
-                    source.pop(key)
-            continue
+            continue  # A telling without a file has no document page.
+        if not host_private:
+            subjects = closure(instance, source, shape='source', people=known).people
+            living_document = any(life_status(known.get(pid, {'id': pid}), privacy) != 'dead' for pid in subjects if pid)
+            if living_document or (record and protected_record(record)) or not subjects:
+                for key in list(source):
+                    if key not in {'id', 'kind'}:
+                        source.pop(key)
+                continue
+        if host_private and record and 'excerpt' in source:
+            record = _excerpt(record, source['excerpt'])
+            # The page contains the selected fields and has its own source identity.
+            source.pop('record')
         capture_ref, capture = selected_capture(instance, record) if record and 'excerpt' not in source else (None, None)
         if entry and (original := source_file or capture) and media[entry][0].get('source_sha256') != sha256(original):
             raise ValueError('preserved document derivative is stale; regenerate and register it')
@@ -223,13 +366,19 @@ def _local_sources(instance, graph, media, *, host_private=False):
         image = None
         # The source's own registered picture (a cut-out) comes before the whole sheet its record names.
         if entry and 'excerpt' not in source:
-            image = _rendition(media[entry][1], None, None, entry, generated, bindings, rendered)
+            image = _rendition(media[entry][1], None, None, entry, generated, bindings, rendered, withheld=withheld)
         elif capture:
-            image = _rendition(capture, capture_ref, record, capture_ref.locator, generated, bindings, rendered)
+            image = _rendition(capture, capture_ref, record, capture_ref.locator, generated, bindings, rendered,
+                               withheld=withheld)
+        if image and 'excerpt' not in source and source.get('kind') not in {'home-paper', 'document-scan'}:
+            file = media[entry][1] if entry else capture
+            matches = {asset for asset, rid in photographed.get(file, ())
+                       if source.get('record') in (None, rid) and (not entry or asset == entry)}
+            if len(matches) == 1:
+                source['photoAsset'] = '/' + matches.pop()
         if record or image:
             name = 'sources/' + hashlib.sha256(sid.encode()).hexdigest()[:20] + '.html'
             from familiar.instance.publication import scan
-            from familiar.instance.writer import cached
             title = source.get('title') or (record or {}).get('title') or sid
             fictional = instance.config['family'].get('fictional', False)
             pages = {instance.source_language: name} | {lang: name[:-5] + f'.{lang}.html' for lang in memory}
@@ -241,9 +390,9 @@ def _local_sources(instance, graph, media, *, host_private=False):
                         sealed = _translated_record(sealed, memory[lang])
                     return record_page(sealed, title, lang, fictional, scan=image, others=others).decode('utf-8')
                 generated[page] = cached('documents', sid if lang == instance.source_language else f'{sid}:{lang}',
-                    [record, title, instance.source_language, instance.languages, fictional, privacy,
+                    [record, title, instance.source_language, instance.languages, fictional, privacy_digest,
                      instance.config.get('settings'), image, lang, others,
-                     memory.get(lang, {}) if lang != instance.source_language else None], render).encode('utf-8')
+                     memory_digests.get(lang) if lang != instance.source_language else None], render).encode('utf-8')
             if len(pages) > 1:
                 source['assetIn'] = {lang: '/' + page for lang, page in pages.items() if lang != instance.source_language}
             generated[BACK_SCRIPT] = _BACK
@@ -252,9 +401,14 @@ def _local_sources(instance, graph, media, *, host_private=False):
                 thumbnail = image
                 if image.endswith('.pdf'):
                     preview = image[1:].removesuffix('.pdf') + '-thumb.jpg'
-                    if preview not in generated and (pixels := first_page(generated[image[1:]])):
-                        generated[preview] = publication_bytes(pixels, preview)
-                        bindings[preview] = bindings[image[1:]]
+                    if preview not in generated:
+                        pdf = generated[image[1:]]
+                        pixels = cached_rendition('thumbnail', [content_digest(pdf), WEB_SIDE],
+                                                  lambda: first_page(payload_bytes(pdf)),
+                                                  validate=lambda raw: publication_bytes(raw, preview))
+                        if pixels and content_digest(pixels) not in withheld:
+                            generated[preview] = pixels
+                            bindings[preview] = bindings[image[1:]]
                     thumbnail = '/' + preview if preview in generated else None
                 if thumbnail:
                     source['image'] = thumbnail
@@ -270,17 +424,21 @@ def _local_sources(instance, graph, media, *, host_private=False):
             rid = node.get('record')
             if rid in records and ('read' in node or 'parts' in node):
                 record = records[rid]
-                if record.get('kind') == 'home-paper':
-                    node['kind'] = 'home-paper'
-                elif record.get('kind') == 'index-entry':
-                    node['kind'] = 'index'
-                elif node.get('asset'):
-                    node['kind'] = 'archive-scan'
+                if node.get('kind') not in {'derived-paper', 'document-scan', 'family-photograph', 'period-picture'}:
+                    if record.get('kind') == 'home-paper':
+                        node['kind'] = 'home-paper'
+                    elif record.get('kind') == 'index-entry':
+                        node['kind'] = 'index'
+                    elif node.get('asset'):
+                        node['kind'] = 'archive-scan'
                 source = next((s for sid, s in graph.get('sources', {}).items()
-                               if s.get('record', sid) == rid and s.get('asset')), {})
+                               if s.get('record', sid) == rid and s.get('asset')
+                               and (not host_private or 'excerpt' not in s)), {})
                 if 'excerpt' not in node and source.get('asset'):
                     node.setdefault('full', source['asset'])
             for child in node.values():
                 link_documents(child)
     link_documents(graph.get('feeds', []))
+    if host_private:
+        _marked_sheets(instance, graph, records, media, generated, bindings, rendered)
     return generated, bindings

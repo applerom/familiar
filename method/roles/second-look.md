@@ -34,8 +34,8 @@ weight belongs to the link, never to whether the person lived.
 1. `uv run familiar rules for second-look` — your rules for this family.
 2. Read the brief: what to check, the materials, where to write.
 3. Open skill `second-look`. Refuter: use `familiar research packet --case <id> --mode second-look`.
-   Save your own primary evidence table first, then open the owner argument
-   with `--stage argument` and test each inference.
+   Save your evidence table, then open `--stage argument`. Weigh objections
+   by [Research versions](../skills/research-versions/SKILL.md#compare).
 4. Reader mode: look at the image yourself first. A placeholder, an empty
    tool answer or an error means the frame was not read; say so.
 

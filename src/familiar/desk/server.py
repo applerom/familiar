@@ -32,6 +32,7 @@ from .attachments import (LEGACY_PART_BYTES, PART_BYTES, UPLOAD_SECONDS, Refused
                           part_sizes, quota_ledger, reserve, reserve_file, slot_request)
 from .build import CheckedDesk
 from .feedback import matches, preserve_tender, receipt, received, research_feedback, validate
+from .photo_choices import PHOTO_CHOICE, choice_allowed, choice_files, choice_inbox, choice_state
 
 USERS_PAGE = '/desk/local-users.html'
 USERS_API = '/api/local-users'
@@ -125,6 +126,8 @@ def upload_slots(instance, body):
 def accept_feedback(instance, body, *, desk=None):
     from .feedback_offer import amendment_offered, amendment_reply
     data = validate(body)
+    if data['kind'] == PHOTO_CHOICE:
+        return accept_choice(instance, desk, data)
     identity = data['id']
     path = message_path(instance, identity)
     content = path.read_bytes() if path.is_file() else None
@@ -176,6 +179,40 @@ def accept_feedback(instance, body, *, desk=None):
         content = encode(envelope)
     desk_feedback(instance, identity, content, local=True, attachments=attachments)
     return 201, {'id': identity}
+
+
+def choice_person(desk, subject):
+    graph = json.loads(desk.resource('graph.json')[0])
+    return (person := graph['people'].get(subject)) is not None and person.get('living') is not False
+
+
+def accept_choice(instance, desk, data):
+    from .build import build
+    from .model import decision
+
+    host = json.loads(decision(instance)[1])['host']
+    keeper = {'role': 'owner', 'username': host, 'loopback': True}
+    if desk is None or not choice_allowed(data, keeper):
+        raise ValueError('invalid_feedback')
+    identity = data['id']
+    with desk.lock:
+        if not choice_person(desk, data['subject']):
+            raise ValueError('invalid_feedback')
+        path = message_path(instance, identity)
+        if path.is_file():
+            previous = json.loads(path.read_bytes())
+            if previous.get('kind') != PHOTO_CHOICE or not choice_allowed(previous, keeper) or any(
+                    previous.get(key) != data[key] for key in ('subject', 'photo_choice_allowed', 'photo_choice_mode')):
+                raise ValueError('invalid_feedback')
+            return 200, {'id': identity, 'duplicate': True, 'applied': True}
+        desk_feedback(instance, identity, encode(received(data) | {'sender': keeper}), local=True)
+        desk.invalid = True
+        try:
+            build(instance)
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f'Desk photo choice saved; rebuild failed: {error}', flush=True)
+            return 201, {'id': identity, 'applied': False}
+    return 201, {'id': identity, 'applied': True}
 
 
 class DeskHTTPServer(ThreadingHTTPServer):
@@ -253,6 +290,13 @@ def server(instance, port=0):
                     return self.reply(409, encode({'error': 'desk_changed_rebuild'}))
                 query = parse_qs(parsed.query)
                 subject = query.get('subject', [''])[0]
+                if query.get('photo_choice') == ['1']:
+                    if not choice_person(desk, subject):
+                        return self.reply(404, encode({'error': 'subject_required'}))
+                    index = json.loads(desk.resource('desk/photo-people.json')[0])
+                    choices = choice_state(choice_files(choice_inbox(instance)).values(), index['people'])
+                    return self.reply(200, encode({'mode': 'by_word', 'choice': choices.get(subject),
+                                                   'default': index['default']}))
                 identities = set(query.get('ids', [''])[0].split(',')) - {''}
                 if not identities and (not subject or len(subject) > 200):
                     return self.reply(400, encode({'error': 'subject_required'}))

@@ -211,10 +211,11 @@ def _inspect(ctx, chapter, documents, pictures, instance, people):
     elif check == 'generated-not-portrait':
         for pic in pics:
             if generated(pic):
-                if pic.get('role') in {'portrait', 'document'} or pic.get('is_portrait'):
+                if pic.get('role') == 'document' or (pic.get('kind') != 'photo-restoration' and
+                        (pic.get('role') == 'portrait' or pic.get('is_portrait'))):
                     yield 'picture', 'A reconstruction is presented as a portrait or document.'
                 marker = pic.get('reconstruction') is True
-                if not marker:
+                if not marker and pic.get('kind') != 'photo-restoration':
                     yield 'picture', 'Generated image lacks explicit reconstruction metadata/disclosure.'
         for ref in refs:
             doc = documents.get(ref.get('doc'), {})
@@ -277,10 +278,12 @@ def _inspect_family(registry, feed_ids=None):
                          'checks_run': 0, 'checks_skipped': {}})
         # Feed cover and generation-strip people participate in the same checks.
         cover = pictures.get(feed.get('cover'))
-        if isinstance(cover, dict):
-            chapters = [*chapters, {'id': '__cover__', 'title': feed.get('title', ''),
-                                    'text': feed.get('lead', ''), 'picture': cover,
-                                    'people': feed.get('people', []), 'more': 'Cover'}]
+        for cover_id, image in (('__cover__', cover), ('__poster__', feed.get('poster'))):
+            if not isinstance(image, dict):
+                continue
+            chapters = [*chapters, {'id': cover_id, 'title': feed.get('title', ''),
+                                    'text': feed.get('lead', ''), 'picture': image,
+                                    'people': feed.get('people', []) if cover_id == '__cover__' else [], 'more': 'Cover'}]
         for i, chapter in enumerate(chapters):
             scope = f'feed:{folder.name}/chapter:{i}'
             for rule in registry.rules.values():

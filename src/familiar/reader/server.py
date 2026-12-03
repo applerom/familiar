@@ -7,6 +7,7 @@
 # - shell resources match the packaged digest and size manifest before delivery [review: engine lead]
 # - the engine licence accompanies the shell without duplicating its source copyright text [review: engine lead]
 # - the host-private label and engine version live at the lower edge and in delivered HTML [review: engine lead]
+# - local films answer byte-range requests from phone video players [review: browser walk]
 # CHANGES_WITH:
 # - MOD-FAMILY-WRITER (checked generation consumption)
 # - docs/reader-export.md
@@ -14,6 +15,7 @@
 import hashlib
 import json
 import mimetypes
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files as package_files
 from pathlib import Path, PurePosixPath
@@ -46,10 +48,27 @@ class LocalHandler(BaseHTTPRequestHandler):
         tags = [tag.strip().removeprefix('W/')
                 for tag in self.headers.get('If-None-Match', '').split(',')]
         unchanged = etag in tags or '*' in tags
-        self.send_response(304 if unchanged else 200)
+        status, content_range = (304 if unchanged else 200), None
+        film = path.startswith('films/') and path.endswith('.mp4')
+        if film and status == 200 and self.headers.get('If-Range', etag) == etag:
+            match = re.fullmatch(r'bytes=([0-9]{0,12})-([0-9]{0,12})', self.headers.get('Range', ''))
+            if match and (match[1] or match[2]):
+                size = len(data)
+                first = int(match[1]) if match[1] else max(size - int(match[2]), 0)
+                last = min(int(match[2]), size - 1) if match[1] and match[2] else size - 1
+                if first <= last:
+                    status, content_range = 206, f'bytes {first}-{last}/{size}'
+                    data = data[first:last + 1]
+                else:
+                    status, content_range, data = 416, f'bytes */{size}', b''
+        self.send_response(status)
         mime = mimetypes.guess_type(path)[0] or 'application/octet-stream'
         self.send_header('Content-Type', 'text/javascript' if path.endswith('.js') else mime)
         self.send_header('Content-Length', str(len(data)))
+        if film:
+            self.send_header('Accept-Ranges', 'bytes')
+        if content_range:
+            self.send_header('Content-Range', content_range)
         immutable = ((immutable or etag.strip('"') in PurePosixPath(path).name)
                      and not path.endswith('.html'))
         self.send_header('Cache-Control', 'private, max-age=31536000, immutable'

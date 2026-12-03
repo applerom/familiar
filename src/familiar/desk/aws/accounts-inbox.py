@@ -57,6 +57,15 @@ def owner_only(data):
             or data.get('screen', '').lower() == 'correspondence'
             or page.startswith('/desk/correspondence'))
 
+
+def choice_person(subject, principal):
+    if not subject or len(subject) > 200 or principal.get('role') not in {'owner', 'reader'}:
+        return {}, principal, False
+    index, _ = object_json('site/desk/photo-people.json')
+    people = index['people']
+    return people, principal | {'person': people.get(principal.get('person'), '')}, index['default']
+
+
 def feedback_handler(event, context):
     principal = unsign(next((c.split('=', 1)[1] for c in event.get('cookies', []) if c.startswith('__Host-familiar=')), ''))
     if not principal.get('sub') or principal['sub'] != event.get('headers', {}).get('x-familiar-user'):
@@ -95,6 +104,11 @@ def feedback_handler(event, context):
         query = event.get('queryStringParameters') or {}
         subject = query.get('subject', '')
         identities = set(query.get('ids', '').split(',')) - {''}
+        choosing = query.get('photo_choice') == '1'
+        people, sender, default = choice_person(subject, principal) if choosing else ({}, principal, False)
+        mode = choice_capacity(subject, sender) if subject in people and people[subject] == subject else None
+        if choosing and (not mode or files_signed_out(principal)):
+            return reply(403, {'error': 'principal'})
         if not identities and (not subject or len(subject) > 200):
             return reply(400, {'error': 'subject_required'})
         items = []
@@ -110,11 +124,15 @@ def feedback_handler(event, context):
                         continue
                 except (ValueError, ClientError):
                     continue
-                if item.get('kind') in {'ask_answer', 'ask_state'} or amendment_reply(item) or (principal['role'] != 'owner' and (owner_only(item) or item.get('sender', {}).get('sub') != principal['sub'])):
+                if choosing:
+                    if item.get('kind') == PHOTO_CHOICE and people.get(item.get('subject')) == subject:
+                        items.append(item)
+                    continue
+                if item.get('kind') in {'ask_answer', 'ask_state', PHOTO_CHOICE} or amendment_reply(item) or (principal['role'] != 'owner' and (owner_only(item) or item.get('sender', {}).get('sub') != principal['sub'])):
                     continue
                 if item.get('id') in identities or subject and any(item.get(k) == subject for k in ('subject', 'anchor', 'question', 'ask_id', 'person')):
                     items.append({k: v for k, v in item.items() if k not in {'status', 'reply'}} | marks.get(item['id'], {}))
-        return reply(200, {'items': items})
+        return reply(200, {'mode': mode, 'choice': choice_state(items, people).get(subject), 'default': default} if choosing else {'items': items})
     headers = event.get('headers', {})
     if headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
         return reply(415, {'error': 'json_required'})
@@ -154,6 +172,14 @@ def feedback_handler(event, context):
         return reply(400, {'error': 'invalid_feedback'})
     if (owner_only(data)) and (principal['role'] != 'owner' or not data.get('subject')):
         return reply(403, {'error': 'owner_required'})
+    if data['kind'] == PHOTO_CHOICE:
+        subject = data.get('subject', '')
+        people, sender, _ = choice_person(subject, principal)
+        if (subject not in people or people[subject] != subject or files
+                or not choice_allowed(data, sender) or files_signed_out(principal)):
+            return reply(403, {'error': 'principal'})
+        principal = sender
+        allowed += ['photo_choice_mode', 'photo_choice_allowed']
     data = {k: v for k, v in data.items() if k in allowed or k == 'new_person' or k in ASK_FIELDS}
     if amendment_reply(data):
         if files or not (principal['role'] == 'owner' or principal['role'] == 'reader' and principal.get('person')):

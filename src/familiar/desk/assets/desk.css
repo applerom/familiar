@@ -30,6 +30,7 @@ body:has(#desk-footer) .shell .tabs-top, body:has(#desk-footer) .shell .tabs-bot
 #desk-nav a[aria-current] { color: var(--act); border-top-color: var(--ember); }
 #desk-nav svg { flex: none; }
 #desk-more { display: contents; }
+.shell.v-tree > .page-top:has(.page-more-btn[aria-expanded="true"]) { z-index: 40; }
 #desk-more .desk-more-remark { order: -1; }
 #desk-more .desk-colophon { order: 9; }
 #desk-more a, #desk-more button, .page-more-panel > a { display: flex; align-items: center; gap: 10px; min-height: 52px; box-sizing: border-box; width: 100%; margin: 0; padding: 6px 20px; border: 0; background: none; color: var(--ink); font: 500 18px/1.25 var(--font-ui,system-ui); text-align: left; text-decoration: none; cursor: pointer; }
@@ -86,3 +87,13 @@ body:has(#desk-footer) .shell .tabs-top, body:has(#desk-footer) .shell .tabs-bot
 .document-page { font-size: 18px; line-height: 1.55; }
 .document-page th, .document-page td { font-size: 18px; }
 #document-back { display: inline-flex; align-items: center; min-height: 48px; padding: 4px 18px 4px 12px; border: 1px solid var(--rule,#ddd3c1); border-radius: 14px; background: var(--sheet,#fffdf8); color: var(--ink,#1f2a26); font-weight: 600; text-decoration: none; }
+.photo-choice label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.photo-choice input { appearance: none; position: relative; width: 38px; height: 23px; margin: 0; flex: none; border: 1px solid var(--ink-mute); border-radius: 14px; background: var(--paper); cursor: pointer; }
+.photo-choice input::before { content: ''; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--ink-mute); }
+.photo-choice input:checked { background: var(--act); }
+.photo-choice input:checked::before { left: 18px; background: var(--sheet); }
+.photo-choice input:disabled { opacity: .55; cursor: default; }
+.photo-choice small { display: block; color: var(--ink-soft); }
+.photo-settings-person select { display: block; box-sizing: border-box; width: 100%; max-width: 28rem; min-height: 48px; font: inherit; }
+.photo-choice { margin-top: 20px; }
+.photo-choice button:disabled { opacity: .55; cursor: default; }

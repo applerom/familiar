@@ -12,6 +12,7 @@ export type Tile = {
   place?: boolean;
   /** Where a tap on the haze leads: along the line, to the person at its other end. */
   opens?: string;
+  yearMark?: number;
   /** On the family's main line, reached by an assumption rather than a document: a light haze behind the card. */
   assumed?: boolean;
 };
@@ -23,13 +24,12 @@ export type Layout = {
    * that runs past the edges and pans sideways; it never shrinks the parents to initials. */
   frame: Box;
   axis: number; rootBottom: number; familyBottom: number; horizon: boolean; cut: boolean; linkOffset: number;
-  visible: Set<string>; peopleCount: number; tightest: number;
+  visible: Set<string>; peopleCount: number; tightest: number; depth: number;
 };
-type Ancestor = {id: string; gen: number; status: string; x: number; weight: number; parents: Ancestor[]; gap?: boolean; hint?: string; color?: string; main?: boolean; assumed?: boolean; place?: boolean; opens?: string};
+type Ancestor = {id: string; gen: number; depth: number; status: string; x: number; weight: number; parents: Ancestor[]; gap?: boolean; hint?: string; color?: string; main?: boolean; assumed?: boolean; place?: boolean; opens?: string; yearMark?: number};
 const DOUBT: Record<string, number> = {probable: 1, hypothesis: 2, weak: 3};
 /** A branch is as firm as its weakest link below: ancestors above a probable link stay probable. */
 const weaker = (a: string, b: string) => (DOUBT[a] || 0) >= (DOUBT[b] || 0) ? a : b;
-const MAX_LEVEL = 9;
 const HISTORY_LEVEL = 3; // The centre is generation one.
 const HORIZON_Y = 14;
 const PAD = 14;
@@ -38,7 +38,29 @@ const RING = 5;
 const BASE = 106; // The width a compact tile's scale is measured against.
 const GAP_W = 26; // A missing generation is a narrow band of haze.
 const PERSPECTIVE = [.8, .66, .55, .47, .41, .36, .32];
-const scaleFor = (gen: number) => gen < HISTORY_LEVEL ? 1 : PERSPECTIVE[gen - HISTORY_LEVEL];
+const scaleFor = (gen: number) => gen < HISTORY_LEVEL ? 1 : PERSPECTIVE[Math.min(gen - HISTORY_LEVEL, PERSPECTIVE.length - 1)];
+function gapYears(m: Model, older: string, younger: string, gap: number) {
+  const marks = new Map<number, number>();
+  if (gap < 6) return marks;
+  const year = (id: string) => m.info[id]?.birth ?? m.info[id]?.referenceYear ?? m.info[id]?.guess?.exact ?? m.info[id]?.death;
+  const from = year(older), to = year(younger);
+  if (from === undefined || to === undefined || from >= to) return marks;
+  const start = (Math.floor(from / 100) + 1) * 100;
+  const count = Math.max(0, Math.ceil((to - start) / 100));
+  const step = Math.ceil(count / Math.min(gap, 4)) * 100;
+  for (let mark = start; mark < to; mark += step) {
+    const band = Math.max(1, Math.min(gap, Math.round((mark - from) / (to - from) * (gap + 1))));
+    marks.set(band, mark);
+  }
+  return marks;
+}
+function linkStatus(m: Model, slot: Slot, main: boolean) {
+  const status = m.connectionStatus(slot);
+  const acrossGap = slot.gap || Number(slot.link?.missing_max) > 0;
+  if (slot.main && (acrossGap || m.connectionLevel(slot) !== 1)) return 'probable';
+  if (slot.weak) return main ? 'probable' : 'weak';
+  return acrossGap ? weaker(status, 'probable') : status;
+}
 const curve = (x1: number, y1: number, x2: number, y2: number) =>
   `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}`;
 
@@ -60,8 +82,8 @@ function rootsFor(m: Model, center: string) {
 
 /** Draw a shared ancestor once, at the closest generation; retain each child's link. */
 function ancestorRows(m: Model, roots: string[], level: number) {
-  const person = (id: string, gen: number, status: string): Ancestor =>
-    ({id, gen, status, x: 0, weight: 1, parents: []});
+  const person = (id: string, gen: number, status: string, depth = gen): Ancestor =>
+    ({id, gen, depth, status, x: 0, weight: 1, parents: []});
   const rows = [roots.map(id => person(id, 0, 'export'))];
   const people = new Map(rows[0].map(n => [n.id, n]));
   const links: {child: Ancestor; parent: Ancestor; status: string}[] = [];
@@ -75,8 +97,7 @@ function ancestorRows(m: Model, roots: string[], level: number) {
         // A weak branch (the leading origin below 0.3) is 'weak' all the way up.
         // On the family's main line every link keeps its own form: a document solid, an assumption dotted.
         const main = !!(child.main || slot.main);
-        const own = slot.main ? m.connectionLevel(slot) === 1 ? m.connectionStatus(slot) : 'probable'
-          : slot.weak ? main ? 'probable' : 'weak' : m.connectionStatus(slot);
+        const own = linkStatus(m, slot, main);
         const status = gen && !main ? weaker(child.status, own) : own;
         const existing = people.get(slot.id);
         const gap = existing ? 0 : slot.gap || 0;
@@ -84,18 +105,21 @@ function ancestorRows(m: Model, roots: string[], level: number) {
         if (gap && gen + 1 + gap > level) continue;
         // Missing generations keep their rows, so the ancestor and everyone above stand at their own generation.
         let below = child;
-        const second = m.secondWay(child.id);
+        const marks = gapYears(m, slot.id, child.id, gap);
+        const second = gap ? m.secondWay(child.id) : undefined;
         const hint = second?.kind === 'between' && second.above === slot.id ? second.via : undefined;
         for (let i = 1; i <= gap; i++) {
           // The generation right below the possible ancestor is one of the couple's children, nobody knows which.
           const haze: Ancestor = {...person(`gap:${child.id}:${slot.id}:${i}`, gen + i, status), gap: true, color: m.tone(slot.id)?.color, main,
-            hint: i === gap ? hint : undefined, place: i === gap, opens: i === gap ? slot.id : undefined};
+            hint: i === gap ? hint : undefined, place: i === gap, opens: i === gap ? slot.id : undefined,
+            yearMark: marks.get(gap + 1 - i)};
           links.push({child: below, parent: haze, status});
           below.parents.push(haze);
           row(gen + i).push(haze);
           below = haze;
         }
-        const parent = existing || {...person(slot.id, gen + 1 + gap, status), main, assumed: main && !gap && own !== 'export' && own !== 'verified'};
+        const depth = child.depth + 1 + gap;
+        const parent = existing || {...person(slot.id, gen + 1 + gap, status, depth), main, assumed: main && !gap && own !== 'export' && own !== 'verified'};
         links.push({child: below, parent, status});
         if (existing) continue;
         below.parents.push(parent);
@@ -107,7 +131,7 @@ function ancestorRows(m: Model, roots: string[], level: number) {
         if (!mate) continue;
         const other = people.get(mate);
         if (other) { links.push({child: below, parent: other, status}); continue; }
-        const partner = {...person(mate, gen + 1 + gap, status), main};
+        const partner = {...person(mate, gen + 1 + gap, status, depth), main};
         links.push({child: below, parent: partner, status});
         below.parents[m.husbands.has(mate) ? 'unshift' : 'push'](partner);
         row(gen + 1 + gap).push(partner);
@@ -131,21 +155,21 @@ function place(node: Ancestor, a: number, b: number) {
 }
 
 export function depthFor(m: Model, center: string) {
-  const deepest = rootsFor(m, center).reduce((depth, id) =>
-    Math.max(depth, ...Array.from(m.ancestorsOf(id).values(), a => a.n)), 0);
-  return Math.min(MAX_LEVEL, deepest + 1);
+  return ancestorRows(m, rootsFor(m, center), Infinity).rows.length;
 }
 
 /** How many generations of ancestors can be drawn, and how many the screen shows comfortably at first. */
 export function levelRange(m: Model, center: string, viewport: number, room: number) {
-  const max = Math.max(1, depthFor(m, center) - 1);
+  const rows = ancestorRows(m, rootsFor(m, center), Infinity).rows;
+  const turns = rows.flatMap((row, gen) => gen && row.some(tile => !tile.gap) ? [gen] : []);
+  const max = turns.at(-1) || 1;
   // The first picture keeps every drawn row readable: names, not initials.
   let auto = 1;
   for (let level = Math.min(max, 5); level > 1; level--) {
     const drawn = layoutTree(m, center, viewport, level, room);
     if (drawn.tightest >= 44 && drawn.height * .7 <= room) { auto = level; break; }
   }
-  return {max, auto: Math.max(auto, Math.min(2, max))};
+  return {max, auto: Math.max(auto, Math.min(2, max)), turns};
 }
 
 /** Project older rows towards the horizon, then give overlapping tiles room horizontally. */
@@ -255,7 +279,7 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
         const tile = card(n.gap ? '' : n.id, gen, n.status, w, gen >= HISTORY_LEVEL || fit < 1);
         if (n.assumed) tile.assumed = true;
         return n.gap ? {...tile, id: n.id, w: n.place ? w : Math.min(w, Math.max(10, Math.round(GAP_W * Math.min(1, depth)))), stackLayers: 0, color: n.color,
-          gap: true, hint: n.hint, place: n.place, opens: n.opens} : tile;
+          gap: true, hint: n.hint, place: n.place, opens: n.opens, yearMark: n.yearMark} : tile;
       });
       // A couple whose parents are drawn stands apart, each under the own parents, so the branches rise evenly;
       // with nobody above, the two stand close.
@@ -391,8 +415,7 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
   // A possible child with no missing generation between is a child: it stands in the row beside the others.
   const children = new Set(roots.flatMap(id => [...m.children(id), ...m.descendantsBelow(id).filter(({slot}) => !slot.gap).map(({id}) => id)]));
   // The form of a child's link, as for a parent's: the main line an assumption at most probable, a weak origin weak.
-  const own = (slot: Slot) => slot.main ? m.connectionLevel(slot) === 1 ? m.connectionStatus(slot) : 'probable'
-    : slot.weak ? 'weak' : m.connectionStatus(slot);
+  const own = (slot: Slot) => linkStatus(m, slot, false);
   let lower = rootBottom + (narrow ? 30 : 40);
   let familyBottom = rootBottom;
   // Keep the closer part of each row readable on a phone; wider families can pan to the remaining children.
@@ -432,19 +455,21 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
       shift = Math.max(shift, axis - budget / 2 - first);
     }
     const wideChildren = new Map<string, {x: number; y: number; status: string; stops: number[]}>();
-    const places: {way: typeof ways[number]; haze: Tile}[] = [];
+    const places: {way: typeof ways[number]; haze: Tile; marks: Map<number, number>}[] = [];
     order.forEach((id, i) => {
       const way = ways.find(way => way.id === id);
       if (way) {
         const status = own(way.slot), color = m.tone(id)?.color, anchor = tileById.get(way.anchor)!;
         const from = roots.length === 2 && rootJoint ? rootJoint : {x: midX(anchor), y: anchor.y + anchor.h, bottom: anchor.y + anchor.h};
-        const haze: Tile = {...card('', -1, status, w), id: `gap-down:${id}:1`, x: slotAt(i) + shift, y: lower, color, gap: true, place: true, hint: way.hint, opens: id};
+        const marks = gapYears(m, way.anchor, id, way.slot.gap || 0);
+        const haze: Tile = {...card('', -1, status, w), id: `gap-down:${id}:1`, x: slotAt(i) + shift, y: lower, color, gap: true, place: true, hint: way.hint, opens: id,
+          yearMark: marks.get(1)};
         // Out of the ring straight down past the couple's cards first, so a place off to the side never runs along them.
         const stem = Math.min(lower - 12, from.bottom + 6), mid = (stem + lower) / 2;
         links.push({key: haze.id, d: `M${from.x},${from.y} V${stem} C${from.x},${mid} ${midX(haze)},${mid} ${midX(haze)},${lower}`,
           gen: 1, status, kind: 'child', color, ids: [id, ...roots]});
         tiles.push(haze);
-        places.push({way, haze});
+        places.push({way, haze, marks});
         familyBottom = Math.max(familyBottom, haze.y + haze.h);
         return;
       }
@@ -485,11 +510,13 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     }
     // Below each place, straight down its own column: further missing generations as bands of haze, then the person.
     const rowBottom = familyBottom;
-    for (const {way, haze} of places) {
+    for (const {way, haze, marks} of places) {
       const {id} = way, status = own(way.slot), color = haze.color, x = midX(haze);
       let from = haze.y + haze.h, y = rowBottom + 26;
-      for (let i = 2; i <= (way.slot.gap || 0); i++) {
+      const gap = way.slot.gap || 0;
+      for (let i = 2; i <= gap; i++) {
         const band: Tile = {id: `gap-down:${id}:${i}`, gen: -1, status, w: GAP_W, h: 34, scale: 1, compact: true, fade: 1, x: x - GAP_W / 2, y, stackLayers: 0, color, gap: true};
+        band.yearMark = marks.get(i);
         links.push({key: band.id, d: `M${x},${from} V${y}`, gen: 1, status, kind: 'child', color, ids: [id, ...roots]});
         tiles.push(band);
         from = y + band.h;
@@ -521,10 +548,11 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     for (const tile of tiles) tile.x += offset;
     for (const b of [box, near, frame]) { b.x0 += offset; b.x1 += offset; }
   }
-  const peopleCount = m.familyPeople.has(center) ? m.familyPeople.size : [...m.connectedFrom([center])].filter(id => isPerson(m.info[id])).length;
+  const peopleCount = m.familyPeople.has(center) ? m.familyPeople.size : [...m.treeOf([center])].filter(id => isPerson(m.info[id])).length;
   return {
     tiles, links, width: Math.max(viewport + offset, box.x1 + PAD), height: box.y1 + PAD,
     box, near, frame, axis: axis + offset, rootBottom, familyBottom, horizon, cut: cut.length > 0, linkOffset: offset, visible, peopleCount, tightest,
+    depth: Math.max(1, ...rows.flatMap(row => row.filter(node => !node.gap).map(node => node.depth))),
   };
 }
 
@@ -534,7 +562,7 @@ const READABLE = .75; // A full card's words stay legible down to this zoom.
 
 /** The first picture: the whole drawn tree, unless that shrinks the centre and the ancestors past their names; then the
  * smallest zoom that keeps them, and the frame (centre, spouse, ancestors) in the middle. */
-export function fitView(layout: Layout, w: number, room: number) {
+export function fitView(layout: Layout, w: number, room: number, showOlder = false) {
   const oldest = layout.horizon ? 0 : layout.box.y0;
   const height = layout.box.y1 - oldest;
   const most = Math.min(w < 560 ? 1.25 : 1.45, (room - 12) / height);
@@ -546,7 +574,8 @@ export function fitView(layout: Layout, w: number, room: number) {
   const box = k === all ? layout.box : layout.frame;
   const x = w / 2 - (box.x0 + box.x1) / 2 * k;
   const y = Math.min(Math.max(4, (room - height * k) / 2) - oldest * k, room - layout.familyBottom * k);
-  return {k, x, y};
+  const centerTop = Math.min(...layout.tiles.filter(tile => tile.gen === 0).map(tile => tile.y));
+  return {k, x, y: Math.max(y, showOlder ? 8 - oldest * k : 28 - centerTop * k)};
 }
 
 export {HISTORY_LEVEL, HORIZON_Y, STACK_STEP};

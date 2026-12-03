@@ -8,6 +8,5 @@ export function localizeGraph(data:any,lang:string){
   probableIdentities:p.probableIdentities?.map((m:any)=>({...m,card:m.card&&{...m.card,facts:m.card.facts?.map(fact)}})),
   cardPresentation:p.cardPresentation&&{...p.cardPresentation,place:t(p.cardPresentation.place)}}]));
  const sources=Object.fromEntries(Object.entries<any>(data.sources||{}).map(([id,s])=>[id,{...s,title:t(s.title),asset:s.assetIn?.[lang]||s.asset}]));
- const research=data.research&&{...data.research,updates:data.research.updates?.map(fact),highlights:data.research.highlights?.map(fact)};
- return {...data,people,sources,...(research?{research}:{})};
+ return {...data,people,sources};
 }

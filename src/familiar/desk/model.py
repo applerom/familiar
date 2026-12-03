@@ -130,11 +130,19 @@ SWEDISH_ATTACH = {'attach': 'Bifoga ett foto eller en skanning', 'attach_remove'
 def words(instance, language=None):
     language = language or instance.source_language
     pack = instance.language_pack_data.get(language, {}).get('data', {})
-    if not pack and language == 'en':
-        pack = read(bundled_root() / 'demo-english' / 'pack.toml')
+    return _desk_words(pack.get('desk', {}), language)
+
+
+def bundled_words(language):
+    # Only the checked language selects a public pack. Family and host pack
+    # mappings are inputs to the signed-in desk.
+    local = read(bundled_root() / language / 'pack.toml')['desk'] if language in {'pl', 'ru'} else {}
+    return _desk_words(local, language)
+
+
+def _desk_words(local, language):
     base = read(bundled_root() / 'demo-english' / 'pack.toml')['desk']
-    local = pack.get('desk', {})
-    result = base | local | {'show': base['show'] | local.get('show', {}),
+    result = base | local | {'nav_settings': 'Настройки', 'show': base['show'] | local.get('show', {}),
                             'correspondence': base['correspondence'] | local.get('correspondence', {}),
                             'asks': base['asks'] | local.get('asks', {}),
                             'blanks': base['blanks'] | local.get('blanks', {}),

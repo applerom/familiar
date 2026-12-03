@@ -4,12 +4,16 @@
 # INVARIANTS:
 # - draft frames and photographs with unnamed faces have no public reader path [review: engine lead]
 # - publication asset failures retain each unique URL across feeds [review: engine lead]
-# - both reader modes exclude protected documents and their record-linked card details [review: engine lead]
+# - family display retains held documents and record-linked details regardless of life status [review: engine lead]
 # - public packet bytes are checked for text from withheld papers before sealing [review: engine lead]
 # - photo treatments inherit original privacy [review: engine lead]
 # - living name parts inferred by researchers are omitted from canonical names; reported kin wording remains permissible kinship [review: engine lead]
+# - chapter attachments keep their own flow positions after disclosure filters [test: tests/gate/test_data_guarantees.py::test_play_in_flow]
 # - the delivered public graph has only bundle-local references for protected people and closed sources [test: tests/gate/test_data_guarantees.py::test_life_decision_scope]
 # - the person's `coverage` (where it was looked for) and `amendments` (what was told beside what we propose) are declared for the host-private reader only and are dropped from every public projection [review: engine lead]
+# - exact-frame portraits and their originals are projected together; a poster follows the same image exclusions as a chapter [review: engine lead]
+# - clan signs use the image and paper closure and outside placement never anchors to a protected card [test: tests/gate/test_clan_sign.py::test_clan_sign_obeys_picture_and_card_disclosure]
+# - marked sheets and place associations for family papers are private reader fields, and research traces are withheld as papers in both views [review: engine lead]
 # - undeclared nested fields have no publication path [test: tests/gate/test_data_guarantees.py::test_f5_undeclared_reader_fields_stay_private]
 # - declared strings remain literal NFC text; only restricted-list data shape is checked, not text style [review: engine lead]
 # - spouse union weights reach the reader unchanged [review: engine lead]
@@ -59,12 +63,17 @@ SCHEMAS['note'] = fields('text plain') | fields('provenance', ['reference'])
 SCHEMAS['fact'] = fields('text label basis decision') | fields('record eventKey', 'reference') | fields('status accepted weight confidence derived testimony', 'scalar') | fields('sources', ['reference'])
 SCHEMAS['fact'] |= fields('uncertainty eventType detailOnly', 'scalar')
 SCHEMAS['snippet'] = fields('asset', 'reference') | fields('field read')
-SCHEMAS['document'] = fields('kind caption source where read title field') | fields('asset full record', 'reference') | fields('fictional image_seen kids', 'scalar') | fields('subjects excerpt', ['reference']) | fields('parts snippets', ['snippet'])
+SCHEMAS['document'] = fields('kind caption source where read title field') | fields('asset full record', 'reference') | fields('fictional image_seen kids moreOnly', 'scalar') | fields('subjects excerpt', ['reference']) | fields('parts snippets', ['snippet'])
 SCHEMAS['image'] = fields('caption alt title description source credit holder license url disclosure') | fields('asset full record', 'reference') | fields('generated kind role is_portrait reconstruction subject_living subject_child fictional', 'scalar') | fields('subjects', ['reference']) | fields('orig ours', 'image')
 SCHEMAS['restoration-comparison'] = fields('attempts chosen_attempt reduced_width_px blur_radius_px mean_absolute_error', 'scalar')
-SCHEMAS['restoration-recipe'] = fields('model date prompt original_sha256 sha256') | fields('original_asset', 'reference') | fields('version', 'scalar') | fields('invented', ['text']) | fields('crop', ['scalar']) | fields('comparison', 'restoration-comparison')
+SCHEMAS['restoration-recipe'] = fields('model date prompt original_sha256 sha256') | fields('framing colourisation', 'scalar') | fields('original_asset', 'reference') | fields('version', 'scalar') | fields('invented', ['text']) | fields('crop', ['scalar']) | fields('straighten_deg', 'scalar') | fields('comparison', 'restoration-comparison')
 SCHEMAS['restoration-version'] = fields('id', 'scalar') | fields('asset', 'reference') | fields('caption disclosure label') | fields('recipe', 'restoration-recipe')
-SCHEMAS['image'] |= fields('id primary unidentified_people', 'scalar') | fields('versions', ['restoration-version'])
+SCHEMAS['image'] |= fields('id primary unidentified_people', 'scalar') | fields('versions', ['restoration-version']) | fields('portraits', ['image'])
+for image_shape in ('image', 'restoration-version', 'document', 'snippet'):
+    SCHEMAS[image_shape] |= fields('width height', 'scalar')
+SCHEMAS['image'] |= fields('small', 'scalar')
+SCHEMAS['image'] |= fields('owners', ['reference']) | fields('family_only', 'scalar')
+SCHEMAS['image']['sign'] = Field('image')
 SCHEMAS['link'] = fields('label title text') | fields('url kind', 'scalar')
 SCHEMAS['place'] = fields('name note') | fields('url', 'scalar')
 SCHEMAS['variant'] = fields('title text more') | fields('version', 'scalar')
@@ -72,6 +81,8 @@ SCHEMAS['kids'] = fields('title text')
 SCHEMAS['hardship'] = fields('kind description') | fields('people', ['reference'])
 SCHEMAS['flow'] = fields('after record figure', 'scalar')
 SCHEMAS['flow']['placeholder'] = Field('placeholder')
+SCHEMAS['flow']['timeline'] = Field(['timeline-stop'])
+SCHEMAS['timeline-stop'] = fields('year label') | fields('picture', 'image')
 SCHEMAS['placeholder'] = fields('kind', 'scalar') | fields('ratio', ['scalar']) | fields('says')
 SCHEMAS['node'] = fields('name year') | fields('id', 'reference')
 SCHEMAS['small-tree'] = fields('parents children', ['node']) | fields('highlight', ['reference'])
@@ -95,7 +106,10 @@ SCHEMAS['game'] = (fields('title intro kids reward') | fields('steps', ['game-st
 SCHEMAS['image'] |= fields('spots', ['spot']) | fields('pano', 'pano')
 SCHEMAS['chapter']['game'] = Field('game')
 SCHEMAS['flow']['do'] = Field('activity')
-SCHEMAS['activity'] = fields('kind key', 'scalar') | fields('game', 'game') | fields('picture', 'image')
+SCHEMAS['activity'] = fields('kind key', 'scalar') | fields('game', 'game') | fields('picture', 'image') | fields('assembly', 'assembly')
+SCHEMAS['assembly'] = fields('title ask after compare difference') | fields('ground', 'image') | fields('parts', ['assembly-part'])
+SCHEMAS['assembly-part'] = (fields('label place') | fields('rect at', ['scalar'])
+                            | fields('group', 'scalar') | fields('picture alternate', 'image'))
 SCHEMAS['world-person'] = fields('id person_id', 'reference') | fields('name kin') | fields('card_status', 'scalar')
 SCHEMAS['world-home'] = fields('id', 'reference') | fields('place') | fields('lat lon group', 'scalar')
 SCHEMAS['world-chapter'] = fields('feed id', 'reference')
@@ -105,7 +119,9 @@ SCHEMAS['world-path'] = fields('id person', 'reference') | fields('stops', ['ref
 SCHEMAS['world'] = fields('schema_version', 'scalar') | fields('homes', ['world-home']) | fields('people', ('map', 'world-person')) | fields('places', ['world-place']) | fields('paths', ['world-path']) | fields('unlocated', ['world-person'])
 SCHEMAS['names'] = fields('short', 'text')
 SCHEMAS['chapter']['hardships'] = Field(['hardship'])
-SCHEMAS['feed'] = fields('title lead period line') | fields('id cover', 'reference') | fields('people', ['reference']) | fields('gens', ['gen']) | fields('chapters', ['chapter']) | fields('names', ('map', 'name-row'))
+SCHEMAS['chapter']['keepsakes'] = Field(['image'])
+SCHEMAS['feed'] = fields('title lead period line') | fields('id cover', 'reference') | fields('poster', 'image') | fields('people', ['reference']) | fields('gens', ['gen']) | fields('chapters', ['chapter']) | fields('names', ('map', 'name-row'))
+SCHEMAS['feed']['sign_at'] = Field('reference')
 SCHEMAS['person'] = fields('id', 'reference') | fields('sex living origin', 'scalar') | fields('name placeholder') | fields('names', ['name']) | fields('events', ['event']) | fields('notes', ['note']) | fields('facts', ['fact']) | fields('summary', 'text') | fields('media', ['image']) | fields('cardPresentation', 'card')
 SCHEMAS['reported-kinship'] = fields('viewer', 'reference') | fields('text') | fields('sources', ['reference'])
 SCHEMAS['person']['reportedKinship'] = Field(['reported-kinship'])
@@ -115,7 +131,7 @@ SCHEMAS['person']['surnameDisplay'] = Field('surname-display')
 SCHEMAS['person'] |= fields('namePresentation', 'name-presentation') | fields('confirmation', 'confirmation') | fields('retiredFacts', ['retired-fact']) | fields('public_fact status') | fields('identityAliases', ['reference']) | fields('living_basis author imported_context', policy='never')
 SCHEMAS['birth-guess-anchor'] = fields('id', 'reference') | fields('year guessed age offset', 'scalar')
 SCHEMAS['birth-guess-told'] = fields('year kind latest before', 'scalar')
-SCHEMAS['birth-guess'] = fields('year exact relation', 'scalar') | fields('anchors', ['birth-guess-anchor']) | fields('told', 'birth-guess-told')
+SCHEMAS['birth-guess'] = fields('year exact relation kind', 'scalar') | fields('anchors', ['birth-guess-anchor']) | fields('told', 'birth-guess-told')
 SCHEMAS['person']['birthGuess'] = Field('birth-guess')
 SCHEMAS['probable-identity'] = fields('alias', 'reference') | fields('weight', 'scalar') | fields('name basis') | fields('sources', ['reference'])
 SCHEMAS['person']['probableIdentities'] = Field(['probable-identity'])
@@ -131,6 +147,7 @@ SCHEMAS['person']['coverage'] = Field('coverage', 'host-private')
 SCHEMAS['amendment'] = fields('original value basis') | fields('id', 'reference') | fields('field origin state weight leading revision', 'scalar') | fields('sources', ['reference'])
 SCHEMAS['person']['amendments'] = Field(['amendment'], 'host-private')
 SCHEMAS['person'] |= fields('story storyMore') | fields('illustrations', ['image']) | fields('relationshipUncertain', 'scalar')
+SCHEMAS['person'] |= fields('portrait', 'image')
 SCHEMAS['image'] |= fields('sid sourceSid originalAsset', 'reference') | fields('photo cardOnly', 'scalar') | fields('mentionRole basis') | fields('crop face', ['scalar'])
 SCHEMAS['name-presentation'] = fields('display full sourceName note patronymic maidenSurname byLanguage') | fields('isWoman isWife surnameUnknown maidenStatus', 'scalar') | fields('maidenSources', ['reference'])
 SCHEMAS['confirmation'] = fields('basis') | fields('level research identityAccepted', 'scalar') | fields('sources', ['reference'])
@@ -138,36 +155,46 @@ SCHEMAS['retired-fact'] = SCHEMAS['fact'] | fields('retiredBecause')
 SCHEMAS['card'] = fields('birth death place placeRole birthKind deathKind connectionNote connectionShort dateBasis dateReference')
 SCHEMAS['family'] = fields('id husband wife', 'reference') | fields('children provenance', ['reference']) | fields('events', ['event']) | fields('status derived weight', 'scalar') | fields('basis')
 SCHEMAS['edge'] = fields('from to parent child family identity', 'reference') | fields('type status role confidence weight missing missing_max main_line', 'scalar') | fields('sources', ['reference']) | fields('text note basis') | fields('derived', 'scalar')
-SCHEMAS['source'] = fields('excerpt subjects', ['reference']) | fields('title description text') | fields('id record asset image', 'reference') | fields('kind', 'scalar') | fields('assetIn', ('map', 'reference'))
+SCHEMAS['source'] = fields('excerpt subjects', ['reference']) | fields('title description text') | fields('id record asset image photoAsset', 'reference') | fields('kind', 'scalar') | fields('assetIn', ('map', 'reference'))
+SCHEMAS['source']['paperPlace'] = Field('text', 'host-private')
 SCHEMAS['contribution-status'] = fields('applied errors warnings', ['text'])
 SCHEMAS['research'] = fields('updates highlights', ['fact']) | fields('contributions', 'contribution-status')
 SCHEMAS['badge'] = fields('text title') | fields('kind', 'scalar')
 SCHEMAS['card-review'] = fields('text') | fields('kind likelihood', 'scalar') | fields('replaces', ['reference']) | fields('sources', ['reference'])
 SCHEMAS['card-status'] = fields('origin in_original_tree in_current_ancestry family_memory', 'scalar') | fields('badges', ['badge']) | fields('review', 'card-review') | fields('confirmed', ['fact']) | fields('documented_relationships candidate_relationships', ['edge'])
 SCHEMAS['graph'] = fields('people', ('map', 'person')) | fields('sources', ('map', 'source')) | fields('edges associations', ['edge']) | fields('families', ['family']) | fields('feeds', ['feed']) | fields('research', 'research') | fields('root narrator defaultViewer', 'reference') | fields('readerLabels', ('map', 'text')) | fields('identityAliases', ('map', 'reference')) | fields('cardStatuses', ('map', 'card-status'))
+SCHEMAS['sheet'] = fields('asset', 'reference') | fields('box', ['scalar']) | fields('read')
+SCHEMAS['marked-sheets'] = (
+    fields('records', ('map', ('map', 'sheet'))) | fields('sources', ('map', 'sheet')))
+SCHEMAS['graph']['markedSheets'] = Field('marked-sheets', 'host-private')
 SCHEMAS['graph']['worldMap'] = Field('world')
 SCHEMAS['graph']['presentationAliases'] = Field(('map', 'reference'), 'host-private')
+SCHEMAS['announcement'] = fields('person paper feed chapter', 'reference') | fields('expires', 'scalar')
+SCHEMAS['graph']['announcements'] = Field(['announcement'])
+SCHEMAS['graph']['hiddenAnnouncements'] = Field(['announcement'], 'host-private')
 SCHEMAS['profile-family'] = fields('id', 'reference') | fields('source_language fictional', 'scalar') | fields('title') | fields('languages', ['reference'])
 SCHEMAS['profile'] = fields('schema_version', 'scalar') | fields('data', 'reference') | fields('family', 'profile-family') | fields('reader_names', ('map', 'name-row'))
 SCHEMAS['host-text'] = fields('text') | fields('people', ['reference'])
 # A separate working seal: these fields are never added to graph/feed schemas.
 SCHEMAS['correspondence-reply'] = fields('text by at meaning') | fields('feedback', 'reference')
 SCHEMAS['correspondence-person'] = fields('name') | fields('id', 'reference')
+SCHEMAS['correspondence-pack'] = fields('order step', 'scalar') | fields('title settles cost manual')
 SCHEMAS['correspondence-item'] = (fields('title subject recipient text sender context sent_by sent_at how relevance cost_note destination')
     | fields('id state language destination_link follow_up cost kind', 'reference')
     | fields('line settles why_now')
     | fields('people', ['correspondence-person'])
     | fields('has_aim score shelved free_first', 'scalar')
+    | fields('pack', 'correspondence-pack')
     | fields('replies', ['correspondence-reply']))
 SCHEMAS['correspondence-view'] = fields('text') | fields('items', ['correspondence-item'])
 SCHEMAS['record'] = fields('interest', policy='never') | fields('id', 'reference') | fields('kind fictional privacy', 'scalar') | fields('title reading') | fields('fields', 'literal') | fields('events', ['event'])
 # Storage-only forms have explicit never rules; diagnostics are not reader outputs.
 STORAGE_ONLY = {
-    'archive-rights': 'schema_version kind holder declared_by declared_at effective_from permissions living_subject_consent',
+    'archive-rights': 'schema_version kind holder declared_by declared_at effective_from permissions',
     'memory': 'id told_by date narrator items visibility blanks', 'version': 'interest id title line people status unknown_weight versions tests updated summary advice',
     'case': 'id question state waiting_on story_level basis narrative outcome waiting budget second_looks',
     'search': 'interest id at by source question query hits coverage meaning strict control saved result result_state provenance candidate_forms',
-    'correspondence': 'id title subject recipient channel destination follow_up language text people question request sender state sent replies closed_at priority cost cost_note kind how relevance aim',
+    'correspondence': 'id title subject recipient channel destination follow_up language text people question request sender state sent replies closed_at priority cost cost_note kind how relevance aim pack',
     'answer': 'id request by at text', 'scenario': 'level basis through_object rows hardship_map not_taken',
     'privacy': 'closed_topics living living_rule people life_decisions',
     'attestation': 'page language reviewer author digest safety_digest inspection_digest rules verdict at stage',
@@ -274,6 +301,10 @@ def restrict_graph(instance, graph, *, host_private=False, paper_words=None):
     surname_display(instance, graph, read_json(instance.path('tree_metadata'), {}))
     from .subjects import attribute_documents
     withheld = attribute_documents(instance, graph, family_display=host_private)
+    if host_private:
+        from .restorations import hide_refused
+        graph, refused = hide_refused(instance, graph)
+        withheld.update(refused)
     graph = private_graph(instance, graph, host_private=host_private, withheld=withheld, amendments=True,
                           disclosed=paper_words)
     if host_private:
@@ -345,18 +376,19 @@ def restrict_feed(instance, feed, *, paper_words=None):
     graph = _clone(base)
     graph['feeds'] = [copy.deepcopy(feed)]
     withheld = attribute_documents(instance, graph)
-    return private_graph(instance, graph, host_private=False, withheld=withheld, disclosed=paper_words)['feeds'][0]
+    return private_graph(instance, graph, host_private=False, withheld=withheld, disclosed=paper_words,
+                         feeds_only=paper_words is None)['feeds'][0]
 
 
 def public_references(instance, value, *, graph=None):
     """Replace storage ids after checks have bound the canonical references."""
     from familiar.checks.engine import _known_people, life_status
-    from familiar.tree.life import _participants
 
     known = _known_people(instance)
     graph = graph or {}
     sources = graph.get('sources', {})
-    aliases = graph.get('identityAliases', {})
+    aliases = graph.get('identityAliases', {}) | {
+        pid: row['id'] for pid, row in known.items() if pid != row['id']}
     reserved = known.keys() | sources.keys() | aliases.keys()
     replacements = {}
 
@@ -372,9 +404,7 @@ def public_references(instance, value, *, graph=None):
 
     people = {row['id']: row for row in known.values() if life_status(row, {}) != 'dead'}
     assign(sorted(people, key=lambda pid: ((confirmed_name(people[pid]) or '').casefold(), pid)), 'person')
-    absorbed = {row['id']: row for target in set(aliases.values()) if target in known
-                for row in _participants(known[target])}
-    assign((pid for pid in sorted(aliases) if life_status(absorbed.get(pid, {}), {}) != 'dead'), 'alias')
+    assign((pid for pid in sorted(aliases) if aliases[pid] in people or aliases[pid] not in known), 'alias')
     assign((sid for sid, source in sources.items() if source.keys() <= {'id', 'kind'}), 'source')
 
     def rewrite(node):
@@ -396,6 +426,8 @@ def scan(instance, value, shape, *, host_private=False, paper_words=None):
     from familiar.rules.roles import method_root
     if shape == 'feed':
         value = restrict_feed(instance, value, paper_words=paper_words)
+    if shape == 'graph' and not host_private and 'markedSheets' in value:
+        value = {key: child for key, child in value.items() if key != 'markedSheets'}
     surfaces = []
     projected = project(value, shape, instance.languages, surfaces)
     # Recheck pairs on the exact declared bytes, including the local host projection.
@@ -406,6 +438,8 @@ def scan(instance, value, shape, *, host_private=False, paper_words=None):
     if shape == 'graph' and not host_private:
         projected.pop('presentationAliases', None)
         projected.get('research', {}).pop('contributions', None)
+        for source in projected.get('sources', {}).values():
+            source.pop('paperPlace', None)
         from .subjects import protected_record
         for person in projected.get('people', {}).values():
             person.pop('probableIdentities', None)
@@ -427,7 +461,8 @@ def scan(instance, value, shape, *, host_private=False, paper_words=None):
             if image_subjects.records and (any(life_status(known[pid], privacy) != 'dead' for pid in subjects) or
                     any(map(protected_record, image_subjects.records.values()))):
                 raise ValueError('TRUST-06: living person document cannot be shown as a tree image')
-            if generated(image) and (image.get('role') in {'portrait', 'document'} or image.get('is_portrait') or
+            if generated(image) and (image.get('role') == 'document' or
+                    (image.get('kind') != 'photo-restoration' and (image.get('role') == 'portrait' or image.get('is_portrait'))) or
                     image.get('subject_living') or image.get('subject_child') or
                     any(life_status(known[pid], privacy) != 'dead' for pid in subjects)):
                 raise ValueError('TRUST-08: generated image has an excluded role or living/child subject')
@@ -540,6 +575,8 @@ class PaperWords:
     withheld_labels: set[str] = field(default_factory=set)
     open_words: set[str] = field(default_factory=set)
     published_dates: set[str] = field(default_factory=set)
+    withheld_assets: set[str] = field(default_factory=set)
+    withheld_media_digests: set[str] = field(default_factory=set)
 
     def withhold(self, *nodes):
         self.withheld.update(paper_text(*nodes))
@@ -663,12 +700,13 @@ def check_public_files(instance, files, words):
             raise ValueError(f'TRUST-06: {name} contains wording from a withheld paper; review the public material')
 
 
-def private_graph(instance, graph, *, host_private=True, withheld=(), amendments=False, disclosed=None):
-    """Exclude protected documents and addresses from every family display."""
+def private_graph(instance, graph, *, host_private=True, withheld=(), amendments=False, disclosed=None,
+                  feeds_only=False):
+    """Project documents for the audience and remove structured addresses."""
     from familiar.checks.engine import _known_people, life_status, load, record_path, strings
 
     from .restorations import period_pair
-    from .subjects import closure, fileless_memory, historical_records, protected_record
+    from .subjects import closure, protected_record
     known = _known_people(instance, family_display=host_private)
     privacy = load(instance.path('privacy'), {})
     statuses = {pid: life_status(person, privacy) for pid, person in known.items()}
@@ -691,13 +729,17 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         return ('source', ref) in withheld or ('record', ref) in withheld
 
     literal_readings = {}
+    image_fields = {'media', 'illustrations', 'figures', 'picture', 'portrait', 'portraits', 'poster', 'keepsakes', 'sign'}
 
-    def unsafe_document(node, shape, *, chapter=False):
+    def unsafe_document(node, shape):
+        if node.get('_research_trace'):
+            return True
+        if host_private:
+            return False
         if node.get('_document_private') or (not node.get('excerpt') and ('record', node.get('record')) in withheld):
             return True
         resolved = closure(instance, node, shape=shape, people=known)
-        attributed = (resolved.people or shape == 'image' and period_pair(node)
-                      or host_private and chapter and historical_records(instance, resolved))
+        attributed = resolved.people or shape == 'image' and period_pair(node, kinds=('photo-restoration',))
         unsafe = (not attributed or any(not dead(p) for p in resolved.people)
                   or any(map(protected_record, resolved.records.values())))
         if not unsafe and shape == 'document' and node.get('excerpt'):
@@ -719,17 +761,24 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
 
     sources = graph.get('sources', {})
     dropped_sources = {sid for sid, source in sources.items()
-                       if blocked_id(sid) or not (host_private and fileless_memory(source) and not source.get('_document_attributed'))
-                       and unsafe_document(source, 'source')}
+                       if blocked_id(sid) or unsafe_document(source, 'source')}
     blocked_papers = {sid for sid in dropped_sources if (
         sources[sid].get('record') or sources[sid].get('asset') or sources[sid].get('kind') in
         {'document', 'document-scan', 'archive-record', 'home-paper', 'index-entry'})}
     paper_ids = {sid: sources[sid].get('record') or sid for sid in dropped_sources}
     blocked_assets = {ref for kind, ref in withheld if kind == 'asset'}
     if not host_private:
+        from familiar.reader.assets import image_restrictions, private_keepsakes
         from .gallery import photographs
+        blocked_assets.update('/' + name for name in private_keepsakes(instance))
         blocked_assets.update('/' + name for name, photo in photographs(instance).items()
                               if photo.get('unnamed_faces') or photo.get('show') == 'private')
+        if blocked_assets:
+            names, digests = image_restrictions(instance, {name.lstrip('/') for name in blocked_assets})
+            blocked_assets = {'/' + name for name in names}
+            if disclosed is not None:
+                disclosed.withheld_assets.update(names)
+                disclosed.withheld_media_digests.update(digests)
     # Literal copies carried to a different narrative field have the same
     # protection as a typed citation. Short common field values are handled
     # through the citation, where their meaning is known.
@@ -752,10 +801,10 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
                     labels = shared(instance, ('open-paper-labels', rid), lambda: set(label_words(load(path, {}))))
                     disclosed.open_words.update(labels)
     quotes_record = quotation_filter(instance, records)
-    inline_assets = re.compile(r'''(?:src=["']|href=["']|\]\()(/[^"'\s)<>]+)''')
+    inline_assets = re.compile(r'''(?:src=["']|href=["']|\]\()(/[^"'\s)<>?#]+)''')
 
     def safe_text(text, cited=()):
-        if text in blocked_assets:
+        if text.partition('?')[0].partition('#')[0] in blocked_assets:
             return ''
         if blocked_assets and '/' in text:
             text = inline_assets.sub(lambda match: match[0].replace(match[1], '#') if match[1] in blocked_assets else match[0], text)
@@ -776,22 +825,46 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         return any(('record', s) in withheld or s in blocked_papers
                    for s in [*(node.get('sources') or []), *(node.get('provenance') or [])])
 
-    def walk(node, key='', cited=()):
+    def walk(node, key='', cited=(), *, rewrite=True):
         if isinstance(node, list):
-            return [walk(v, key, cited) for v in node if not isinstance(v, dict) or not excluded(v, key)]
+            return [walk(v, key, cited, rewrite=rewrite) for v in node if not isinstance(v, dict) or not excluded(v, key)]
         if isinstance(node, dict):
+            if key == 'chapters' and node.get('flow'):
+                return walk_chapter(node, cited, rewrite=rewrite)
             withhold_basis = key in {'facts', 'retiredFacts', 'events', 'names'} and cites_withheld(node)
             if withhold_basis:
                 cited = [paper_ids.get(sid, sid) for sid in
                          [*(node.get('sources') or []), *(node.get('provenance') or [])] if blocked_id(sid) or sid in blocked_papers]
-            return {k: literal_readings[id(node)] if k == 'read' and id(node) in literal_readings else walk(v, k, cited)
+            return {k: literal_readings[id(node)] if k == 'read' and id(node) in literal_readings else
+                    walk(v, k, cited, rewrite=rewrite)
                     for k, v in node.items() if k.casefold() not in {'address', 'addr', 'адрес'}
                     and not (key == 'flow' and k == 'placeholder' and not host_private)
                     and not (withhold_basis and k in {'basis', 'source_text', 'note', 'cause'})
                     and not (isinstance(v, dict) and excluded(v, k))}
         if isinstance(node, str) and key in {'id', 'record', 'sources', 'provenance', 'sid', 'sourceSid'} and node in sources:
             return node
-        return safe_text(node, cited) if isinstance(node, str) else node
+        return safe_text(node, cited) if rewrite and isinstance(node, str) else node
+
+    def walk_chapter(chapter, cited, *, rewrite):
+        selected, indexes = {}, {}
+        for field, slot in (('records', 'record'), ('figures', 'figure')):
+            if field not in chapter:
+                continue
+            selected[field], indexes[slot] = [], {}
+            for old_index, item in enumerate(chapter[field]):
+                if not excluded(item, field):
+                    indexes[slot][old_index] = len(selected[field])
+                    selected[field].append(walk(item, field, cited, rewrite=rewrite))
+        flow = []
+        for beat in walk(chapter['flow'], 'flow', cited, rewrite=rewrite):
+            placed = {k: indexes[k][v] if k in indexes else v for k, v in beat.items()
+                      if k not in {'record', 'figure'} or v in indexes.get(k, {})}
+            if len(placed) == len(beat) or placed.keys() - {'after'}:
+                flow.append(placed)
+        selected['flow'] = flow
+        return {k: selected[k] if k in selected else walk(v, k, cited, rewrite=rewrite)
+                for k, v in chapter.items() if k.casefold() not in {'address', 'addr', 'адрес'}
+                and not (isinstance(v, dict) and excluded(v, k))}
 
     # Where a dead person lived is family history, not an address: the locality stays.
     # Explicit address events, and every residence of a living or unknown person, remain excluded.
@@ -809,10 +882,24 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         return omit
 
     def exclude(node, key):
+        if node.get('kind') == 'keepsake':
+            original = node.get('orig', {})
+            if excluded(original, 'picture') or (not host_private and (
+                    node.get('family_only') or original.get('record') and unsafe_document(node, 'image'))):
+                return True
+        if key == 'do' and (assembly := node.get('assembly')):
+            from familiar.feeds.assembly import images
+
+            return any(excluded(image, 'picture') for image in images(assembly))
         if key == 'truth' and ('asset', node.get('record')) in withheld:
             return True
         if any(node.get(k) in blocked_assets for k in ('asset', 'full', 'originalAsset', 'url')
                if isinstance(node.get(k), str)):
+            return True
+        pair = node.get('ours') or node
+        if blocked_assets and isinstance(pair, dict) and pair.get('kind') == 'photo-restoration' and any(
+                image.get('asset') in blocked_assets
+                for image in [pair.get('orig') or {}, *pair.get('versions', [])]):
             return True
         if event_kind(node) == 'address':
             if id(node) in localities:
@@ -820,12 +907,13 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
             addresses.update(str(node[k]) for k in ('place', 'value', 'text', 'note') if node.get(k))
             return True
         treatment = node if node.get('kind') == 'photo-treatment' else node.get('ours', {})
-        if treatment.get('kind') == 'photo-treatment':
+        if not host_private and treatment.get('kind') == 'photo-treatment':
             resolved = closure(instance, node, shape='image', people=known)
-            living = [p for p in resolved.people if not dead(p)]
-            if living and not host_private:
+            if any(not dead(p) for p in resolved.people):
                 return True
-        if not host_private and key in {'media', 'illustrations', 'figures', 'picture'}:
+        if not host_private and key in image_fields:
+            if node.get('family_only'):
+                return True
             resolved = closure(instance, node, shape='image', people=known)
             if any(not dead(p) for p in resolved.people):
                 return True
@@ -833,21 +921,26 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
             return True
         if key in {'facts', 'retiredFacts'} and node.get('record'):
             return unsafe_document(node, 'fact')
-        if key == 'records' or node.get('kind') == 'document-scan' or (key in {'media', 'illustrations', 'figures', 'picture'} and (node.get('record') or node.get('photo') is False)):
-            return unsafe_document(node, 'document' if key == 'records' else 'image', chapter=key in {'records', 'figures', 'picture'})
+        if key == 'records' or node.get('kind') == 'document-scan' or (key in image_fields and (
+                node.get('record') or node.get('_image_records') or node.get('photo') is False)):
+            return unsafe_document(node, 'document' if key == 'records' else 'image')
         return False
+
+    @cache
+    def withheld_source(ref):
+        if blocked_id(ref) or ref in dropped_sources or ref in blocked_assets:
+            return True
+        return (ref not in sources and record_path(instance, ref).is_file()
+                and unsafe_document({'record': ref}, 'source'))
 
     if 'feeds' in graph:
         from .narrative import restrict_feed
-
-        @cache
-        def withheld_source(ref):
-            if blocked_id(ref) or ref in dropped_sources or ref in blocked_assets:
-                return True
-            return (ref not in sources and record_path(instance, ref).is_file()
-                    and unsafe_document({'record': ref}, 'source'))
         graph['feeds'] = [restrict_feed(instance, feed, host_private=host_private, withheld=withheld_source)
                           for feed in graph['feeds']]
+    if atlas := graph.get('worldMap'):
+        from familiar.reader.experiences import project_world
+        graph['worldMap'] = project_world(atlas, graph['people'], host_private=host_private, dead=dead,
+                                          withheld=withheld_source)
     if amendments and instance.path('amendments').is_dir():
         from familiar.tree.amendments import apply
         from .memory_visibility import require_displayable, select
@@ -862,7 +955,7 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
             return sid in tellings or sid in graph['sources'] and sid not in dropped_sources
 
         def visible(row):
-            if not dead(row['person']) or not all(safe_source(s) for s in (row['original']['source'], *row.get('sources', []))):
+            if (not host_private and not dead(row['person'])) or not all(safe_source(s) for s in (row['original']['source'], *row.get('sources', []))):
                 return False
             try:
                 require_displayable(instance, row, selection=memory)
@@ -872,8 +965,29 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
 
         apply(instance, graph, visible=visible, shown=host_private)
     for sid in dropped_sources:
-        graph['sources'][sid] = {k: v for k, v in graph['sources'][sid].items() if k in {'id', 'kind'}}
-    graph = walk(graph)
+        graph['sources'][sid] = {k: v for k, v in graph['sources'][sid].items()
+                                 if k in {'id', 'kind', '_research_trace'}}
+    if feeds_only:
+        # The rest of the graph still contributes private address strings to
+        # the feed scan. Its prose is discarded, so skip quotation rewriting.
+        for key, value in graph.items():
+            if (key != 'feeds' and key.casefold() not in {'address', 'addr', 'адрес'}
+                    and (not isinstance(value, dict) or not excluded(value, key))):
+                walk(value, key, rewrite=False)
+        graph = {'feeds': walk(graph['feeds'], 'feeds')}
+    else:
+        graph = walk(graph)
+    if not host_private:
+        for feed in graph.get('feeds', []):
+            if 'sign_at' not in feed:
+                continue
+            placements = [feed.get('poster', {}), *(image for chapter in feed['chapters']
+                          for image in chapter.get('keepsakes', []))]
+            if not dead(feed['sign_at']):
+                for image in placements:
+                    image.pop('sign', None)
+            if not any(image.get('sign') for image in placements):
+                feed.pop('sign_at')
     if disclosed is not None:
         disclosed.published_literals.update(paper_text({'read': list(literal_readings.values())}))
     from familiar.reader.experiences import protect_game_media
@@ -895,22 +1009,23 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
 
 
 def media_omissions(instance, feeds):
-    """Private advice from the same projections that remove chapter media and games."""
+    """Report chapter media and games omitted from the outside projection."""
     from familiar.checks.engine import _known_people, life_status, load
     from familiar.tree.builder import read_graph
     from familiar.tree.contributions import _clone
     from familiar.reader.experiences import play
-    from .subjects import attribute_documents, closure
-    graph = _clone(read_graph(instance))
+    from .subjects import attribute_documents, closure, historical_subjects
+    from .edition import apply
+    graph = apply(instance, _clone(read_graph(instance)))
     graph['feeds'] = copy.deepcopy(feeds)
     play(instance, graph)
     withheld = attribute_documents(instance, graph)
     known, privacy = _known_people(instance), load(instance.path('privacy'), {})
     rows = []
-    shown = private_graph(instance, _clone(graph), withheld=withheld)
+    shown = private_graph(instance, _clone(graph), host_private=False, withheld=withheld, feeds_only=True)
     for feed, visible_feed in zip(graph['feeds'], shown['feeds']):
         def chapter_media(chapter, visible, cid):
-            for field in ('records', 'picture', 'figures'):
+            for field in ('records', 'picture', 'figures', 'keepsakes'):
                 items = chapter.get(field, [])
                 items = items if isinstance(items, list) else [items]
                 kept = visible.get(field, [])
@@ -919,9 +1034,11 @@ def media_omissions(instance, feeds):
                     if not item or any(all(item.get(k) == v.get(k) for k in ('asset', 'record', 'subjects', 'ours')) for v in kept):
                         continue
                     resolved = closure(instance, item, shape='document' if field == 'records' else 'image', people=known)
-                    subjects = [known[p].get('name', p) + ' (' + life_status(known[p], privacy) + ')'
-                                for p in sorted(resolved.people) if life_status(known[p], privacy) != 'dead']
-                    rows.append({'feed': feed['id'], 'chapter': cid, 'view': 'host',
+                    historical = historical_subjects(instance, resolved.records.values(), known)
+                    subjects = [known[p].get('name', p) + ' (' + status + ')'
+                                for p in sorted(resolved.people - historical)
+                                if (status := life_status(known[p], privacy)) != 'dead']
+                    rows.append({'feed': feed['id'], 'chapter': cid, 'view': 'outside',
                         'field': field, 'item': item.get('record') or item.get('asset') or str(index + 1),
                         'label': item.get('title') or item.get('caption') or str(index + 1),
                         'reason': ', '.join(subjects) or 'protected document or undeclared subjects',
@@ -929,8 +1046,8 @@ def media_omissions(instance, feeds):
             truth = chapter.get('game', {}).get('truth', {}).get('record')
             if truth and truth != visible.get('game', {}).get('truth', {}).get('record'):
                 cause = next((r for r in reversed(rows)
-                              if r['feed'] == feed['id'] and r['chapter'] == cid and r['view'] == 'host'), {})
-                rows.append(dict(cause, feed=feed['id'], chapter=cid, view='host',
+                              if r['feed'] == feed['id'] and r['chapter'] == cid), {})
+                rows.append(dict(cause, feed=feed['id'], chapter=cid, view='outside',
                                  field='game', item=truth, label=cause.get('label', truth), reason=cause.get('reason', 'withheld document'), action='document'))
             for index, extra in enumerate(chapter.get('extras', [])):
                 chapter_media(extra, visible.get('extras', [])[index] if index < len(visible.get('extras', [])) else {}, cid)
@@ -944,9 +1061,11 @@ def scan_assets(instance, value, *, errors=None, seen=None):
     from familiar.reader.assets import publication_bytes
     collected = [] if errors is None else errors
     seen = set() if seen is None else seen
-    def walk(node):
+    def walk(node, field=None):
         if isinstance(node, dict):
             for key, child in node.items():
+                if field == 'namePresentation' and key == 'full':
+                    continue  # This field contains the person's full name.
                 if key in {'asset', 'full', 'cover', 'orig', 'originalAsset'} and isinstance(child, str) and child and child not in seen:
                     seen.add(child)
                     try:
@@ -957,10 +1076,10 @@ def scan_assets(instance, value, *, errors=None, seen=None):
                     except (ValueError, OSError) as exc:
                         collected.append({'location': child, 'message': str(exc)})
                 else:
-                    walk(child)
+                    walk(child, key)
         elif isinstance(node, list):
             for child in node:
-                walk(child)
+                walk(child, field)
     walk(value)
     if errors is None and collected:
         raise ValueError(f'{len(collected)} asset violations:\n' + '\n'.join(

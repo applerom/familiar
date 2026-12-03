@@ -27,6 +27,25 @@ def execute(args):
         if args.feed_command == 'restorations':
             from familiar.instance.restorations import inventory
             print(json.dumps(inventory(instance), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'maps':
+            from .maps import inventory
+            print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'measures':
+            from .measures import inventory
+            print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'pictures':
+            from .pictures import inventory
+            print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'blind':
+            from .studio import blind_files
+            for path in blind_files(instance, args.feed, all_pictures=args.all):
+                print(path)
+        elif args.feed_command == 'gens':
+            from .gens import inventory
+            print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'everyday':
+            from .everyday import ledger
+            print(json.dumps(ledger(instance), ensure_ascii=False, indent=2))
         elif args.feed_command == 'pages':
             if args.text:
                 from familiar.instance.host_cli import deliver
@@ -57,11 +76,16 @@ def execute(args):
                 from familiar.instance.publication import PUBLIC_SCAN_SCOPE
                 print(PUBLIC_SCAN_SCOPE, file=sys.stderr)
         elif args.feed_command == 'status':
-            from .service import refresh_output
-            output = refresh_output(instance)
-            from familiar.instance.gate import evaluate
-            verdict = evaluate(instance)
-            print(json.dumps({p.name: dict({'next': 'blocked'} if verdict['blocked'] else inspect(instance, p), output=output, trust=verdict) for p in folders(instance, args.feed)}, ensure_ascii=False, indent=2))
+            from familiar.instance.gate import fixed_inputs
+            with fixed_inputs():
+                result = {folder.name: inspect(instance, folder) for folder in folders(instance, args.feed)}
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        elif args.feed_command == 'translate':
+            from .translations import save
+            folder, = folders(instance, args.feed)
+            save(instance, folder, args.unit, args.language, args.text, expected=args.source,
+                 checked_others=args.checked_other_languages)
+            print(args.unit)
         elif args.feed_command == 'read':
             from .service import read_output
             print(json.dumps(read_output(instance, args.out), ensure_ascii=False))
@@ -96,8 +120,10 @@ def execute(args):
     except ImportError as exc:
         print(f'feed {args.feed_command}: missing optional image dependency; run with Pillow: {exc}', file=sys.stderr)
         return 2
-    except (ValueError, OSError, KeyError) as exc:
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
         print(f'feed {args.feed_command}: {exc}', file=sys.stderr)
+        if args.feed_command == 'pages' and not (args.preview or args.text):
+            print('Use feed pages [ID] --preview for private editorial work.', file=sys.stderr)
         return 2
 
 
@@ -156,9 +182,11 @@ def new(instance, feed):
         raise ValueError('invalid or existing feed id')
     meta = {'id': feed, 'title': feed, 'lead': 'Draft introduction', 'period': '', 'line': '',
             'persons': {}, 'people': [], 'profile': {'pictures': 'none', 'languages': list(instance.languages)}}
-    mutate(instance, {folder / (name + '.json'): data for name, data in
-           (('feed', meta), ('chapters', []), ('documents', {}), ('pictures', {}), ('translations', {}))})
-    print('Draft feed created; author the introduction, people and chapters before publication.')
+    # A feed is written in its studio; `feed chapters` compiles the strips into the catalogs.
+    plan = f'# {feed}\n\n## Lead\n\nDraft introduction\n'.encode('utf-8')
+    mutate(instance, {folder / 'feed.json': meta, folder / 'translations.json': {},
+                      folder / 'studio' / 'plan.md': plan})
+    print('Draft feed created; write studio/plan.md and studio/chapters/NN-slug.md, then run feed chapters.')
 
 
 def register(commands):
@@ -169,7 +197,7 @@ def register(commands):
         command = sub.add_parser(name)
         command.add_argument('feed', nargs=None if name == 'new' else '?')
         if name == 'pages':
-            command.add_argument('--preview', action='store_true', help='Unvalidated work preview; never export')
+            command.add_argument('--preview', action='store_true', help='Private work JSON, available when public checks refuse')
             command.add_argument('--text', action='store_true', help='Read aloud: title, story, children and support')
             command.add_argument('--page', help='Select a chapter for plain-text reading')
         if name in {'build', 'read'}:
@@ -178,6 +206,33 @@ def register(commands):
             command.add_argument('--out', required=True, help='New directory for exact private review bytes and ticket')
             command.add_argument('--kind', choices=('feeds', 'tree', 'reader', 'reader-private'), default='feeds')
         command.set_defaults(run=execute)
+    maps = sub.add_parser('maps', help='List maps, plans and schemes among feed pictures and draft frames')
+    maps.add_argument('feed', nargs='?')
+    maps.set_defaults(run=execute)
+    measures = sub.add_parser('measures', help='List historical amounts in the telling for editorial review')
+    measures.add_argument('feed', nargs='?')
+    measures.set_defaults(run=execute)
+    pictures = sub.add_parser('pictures', help='Review chapter openings, family portraits and uncoloured period pictures')
+    pictures.add_argument('feed', nargs='?')
+    pictures.set_defaults(run=execute)
+    blind = sub.add_parser('blind', help='Print local image paths in chapter order for blind review')
+    blind.add_argument('feed')
+    blind.add_argument('--all', action='store_true', help='Include inline and box pictures')
+    blind.set_defaults(run=execute)
+    translate = sub.add_parser('translate', help='Save one translation unit to its feed table')
+    translate.add_argument('feed')
+    translate.add_argument('language')
+    translate.add_argument('unit')
+    translate.add_argument('text')
+    translate.add_argument('--source', help='Refuse the save if the current source differs from this text')
+    translate.add_argument('--checked-other-languages', action='store_true',
+                           help='Advance the shared snapshot after reviewing every populated target')
+    translate.set_defaults(run=execute)
+    gens = sub.add_parser('gens', help='List feeds and chapters that show no line of generations')
+    gens.add_argument('feed', nargs='?')
+    gens.set_defaults(run=execute)
+    everyday = sub.add_parser('everyday', help='List everyday-life ledger rows whose card is missing from the bank')
+    everyday.set_defaults(run=execute)
     for name, help_text in (
             ('chapters', 'Import studio chapter files as feed data'),
             ('storyboard', 'Render a private phone-width draft from studio chapter files')):

@@ -37,8 +37,18 @@ reads = ["host.correspondence_voice"]
 [[rule]]
 id = "CRAFT-RESEARCH-BEFORE-TEXT"
 kind = "craft"
-statement = "Before the plan of a feed, gather the cast: who the feed follows, each life as dated events with the paper under each and the link's weight once, the turns (what the person wanted, what stood in the way, what he did), each person's age at each event, how such a step was actually done there and then under each scene a turn needs (papers, fares, prices, conscription), the people of the family's records left outside the cast, each cut cropped to its line, the neighbours who did the same that year, and the holes with where their paper should lie. Then the place as what these people saw: its names under every authority with distances and sources, and its wonders by decade against the cast's years, firm or still to check, peaceful ones well ahead of wars. Written against: a place, a river of records and a list of wonders handed to the writer with no people in them, from which only the place could be told."
+statement = "Keep studio/who.md and studio/parallels.md current from the first search. Give the scenario-maker the canvas before the papers: local and regional changes by period, people with ages even without papers, and ten to twenty turns where a force reached a life. A packet arranged by person and paper makes the writer begin with records instead of the world that moved the family."
 roles = ["researcher", "lead"]
+serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-SCENARIO-ORDERS-SEARCH"
+kind = "craft"
+statement = "The scenario-maker names the missing discovery that would change a turn, where and when to look, and what the answer would change. The researcher gives the answer with its grounds or a zero with coverage. A search ordered from the plot can uncover the connection that neither the first paper nor a broad hunt would have shown."
+roles = ["researcher", "feed-author", "lead"]
 serves = "UC-STORY"
 check = ""
 mode = "advise"
@@ -57,22 +67,12 @@ reads = []
 [[rule]]
 id = "CRAFT-FACT-PLUS-NORM"
 kind = "craft"
-statement = "A family fact comes alive next to the norm of its place: show whether it was the fate of the whole area or the family's own. Tell the norm as a scene of who left and who stayed, not in the voice of statistics ('as a rule', 'most families')."
+statement = "Put a family fact beside what happened locally and say how the shared change reached this household. A dated support point cannot by itself tell a life, and a paragraph that could be about anyone teaches the family little about its own."
 roles = ["researcher", "feed-author"]
 serves = "UC-STORY"
 check = "check:statistics-voice"
 mode = "advise"
 reads = ["lang.lexicon"]
-
-[[rule]]
-id = "CRAFT-VERSION-SCENES"
-kind = "craft"
-statement = "Ask 'why?' of every data point and propose two or three version-scenes, each with what would confirm it and what would kill it; leave a version-scene without basis or interest out of the story without regret, while the version itself keeps its weight in the versions file. Where documents do not decide, tell the strongest version as it was and keep the alternatives in 'More'; a few days' difference is not a fork."
-roles = ["researcher", "feed-author"]
-serves = "UC-STORY"
-check = ""
-mode = "advise"
-reads = ["voice.parallel_versions"]
 
 [[rule]]
 id = "CRAFT-PROBABILISTIC"
@@ -105,6 +105,16 @@ mode = "advise"
 reads = []
 
 [[rule]]
+id = "CRAFT-IN-UKRAINE"
+kind = "craft"
+statement = "In Russian the families' texts say «в Украине», «в Украину», «из Украины» — never «на Украине», «на Украину», «с Украины»: the house writes of a country as of a country, and its readers notice. Polish keeps its own «na Ukrainie»."
+roles = ["researcher", "feed-author", "reviewer", "translator", "lead"]
+serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
 id = "CRAFT-FAMILY-WORD-WEIGHT"
 kind = "craft"
 statement = "Firm family memory is firm testimony: it is not asked again and stands until a document contradicts it; a hearsay impression is a lead that research verifies before it reaches a feed. The host's views on regional history, custom and faith are doubts to check; the last word there belongs to research."
@@ -127,7 +137,7 @@ reads = []
 [[rule]]
 id = "CRAFT-EVENT-FIT"
 kind = "craft"
-statement = "A wonder of the big world enters a chapter in the same scene as the family moment: the same people, the same evening, the same road; one that only stands beside the moment goes to 'More'. A hero meets a great event only where the table of ages and places allows it; no links of fates by stretch. A sky event (comet, eclipse, aurora) enters with a visibility verdict for the place and its date in the record's calendar, at most one per chapter. A wonder still to be checked is not stated as a fact: the chapter is written to stand without it. Written against: the world's wonders set beside the family as textbook inserts."
+statement = "Bring in a wider event where time, place, age and the evidence connect it to the person. A sky event needs a visibility verdict for the right place and calendar, at most one per chapter. Keep an untested tie in the research notes. A checked coincidence alone does not show what a person saw or did."
 roles = ["researcher", "feed-author"]
 serves = "UC-STORY"
 check = ""
@@ -137,7 +147,7 @@ reads = []
 [[rule]]
 id = "CRAFT-SURNAME-ORIGIN"
 kind = "craft"
-statement = "The origin of a surname is told as several real versions with arguments and a choice, not as 'most likely' plus one guess; pronunciation is not claimed when it is unknown."
+statement = "Give page one to the meaning and origin of the surname. Check the root in a dictionary and with the line's researcher, keep real alternatives and grounds in More, and leave the founding bearer open when unknown. The reader came to learn what this name means."
 roles = ["researcher", "feed-author"]
 serves = "UC-STORY"
 check = ""
@@ -199,50 +209,40 @@ mode = "advise"
 reads = ["reader.default_age"]
 
 [[rule]]
-id = "CRAFT-ARC"
+id = "CRAFT-RECONSTRUCT-LIVES"
 kind = "craft"
-statement = "Every page has a hero, a set-up, a turn, a resolution and a hook into the next; a page without a hero is rebuilt around one thing a family member holds. Do not run ahead (no spoilers in text, titles or trees) and do not end tension on a doubt. A feed may carry one object that opens and closes it."
-roles = ["feed-author", "reviewer"]
+statement = "Take the established points as true and reconstruct the most probable course from the place and time. Tell it in the past tense with grounds, weights and open kinship in More. Invented speech, private thoughts, one-time gestures and narrator aphorisms make the family doubt the true lines too."
+roles = ["researcher", "feed-author", "reviewer", "lead"]
+serves = "UC-STORY"
+check = "review:reviewer"
+mode = "advise"
+reads = ["voice.parallel_versions"]
+
+[[rule]]
+id = "CRAFT-FEED-FORM"
+kind = "craft"
+statement = "Title the feed with the surname alone. Explain it on page one and follow the clan to this place on page two. Then follow generations and years. Use four to seven short paragraphs, about 1200 characters, with a medium after one to three paragraphs and a closing sentence that leads on. Put ordinary life between hard chapters. The alternation lets a reader look and listen, and the real turns give a child reason to ask what happened next."
+roles = ["feed-author", "reviewer", "lead"]
 serves = "UC-READ"
-check = "check:spoilers"
+check = "review:reviewer"
 mode = "advise"
 reads = []
 
 [[rule]]
-id = "CRAFT-HOOKS-FAMILIAR"
+id = "CRAFT-VERIFIED-ECHOES"
 kind = "craft"
-statement = "Each part of a feed holds at least one hook the reader already knows: a school book, a film, a song, a famous name, a place to see today."
-roles = ["feed-author"]
-serves = "UC-READ"
-check = ""
+statement = "Bring a familiar ship, battle, place or person into the chapter after checking dates, places and the actual connection in parallels.md. Keep an open or false echo in the research notes. One recognizable error casts doubt on the true family story beside it."
+roles = ["researcher", "feed-author", "reviewer"]
+serves = "UC-STORY"
+check = "review:reviewer"
 mode = "advise"
 reads = []
 
 [[rule]]
 id = "CRAFT-WORLD-THROUGH-PEOPLE"
 kind = "craft"
-statement = "Regional history appears as what a person saw, heard, held and paid. Double test per paragraph: remove the person and it still stands - it is a reference; remove the world and a form remains - it is a biography. One or two windows on the world per chapter, different in neighbouring chapters. Written against: the region's history in good prose with the family in the background (the family: a history textbook about other people), and its opposite, a fate retold as the list of its papers."
+statement = "Show how borders, wars, work and belief reached named people and what changed for them. In hard chapters name what happened and who acted, with care for the people who lived through it. A history paragraph about nobody in this family belongs in the reference notes."
 roles = ["feed-author", "reviewer"]
-serves = "UC-STORY"
-check = ""
-mode = "advise"
-reads = []
-
-[[rule]]
-id = "CRAFT-SIDE-AND-LENGTH"
-kind = "craft"
-statement = "A chapter without a story is merged, not dropped; famous hooks survive in a chapter or a tab. Side material goes into a fold-out or a branch of two to four pages that returns to the main line; a vivid documented branch is not shortened for symmetry."
-roles = ["feed-author", "lead"]
-serves = "UC-STORY"
-check = ""
-mode = "advise"
-reads = []
-
-[[rule]]
-id = "CRAFT-FATES-OF-OUR-PEOPLE"
-kind = "craft"
-statement = "The hero of a chapter is a real, named person of the line: an ancestor, his wife, his brother, a neighbour of the yard from a version. A link held by a probability is said once; the person is told as one who lived, what he wanted, what stood in the way, why he may have acted so (our guess, resting on what the neighbours did that year), with his paper in the chapter. The plan of a feed begins with the cast. Before showing, count the chapters a person of the family opens and the chapters his paper stands in (feed rhythm). Written against: feeds in which the place was the hero and the people left with the papers; not against a short chapter of the place where nobody of the family is known yet."
-roles = ["feed-author", "reviewer", "researcher", "lead"]
 serves = "UC-STORY"
 check = ""
 mode = "advise"
@@ -259,11 +259,71 @@ mode = "advise"
 reads = []
 
 [[rule]]
+id = "CRAFT-TODAYS-MEASURE"
+kind = "craft"
+statement = "Say an old measure in the reader's own day, directly, in things a child of today knows and wants. The yardstick is something very popular whose price is about one for everybody, whatever the family's means and country: an ice cream, a pizza, a cinema ticket, a hamburger, a bus ticket; for larger sums count them ('as thirty cinema tickets') or say it in an ordinary pay of today ('a week's pay', 'half a year's pay'); for the rest, the way to school, a lesson, the school holidays, a football field. Things that come cheap and dear — a bicycle, sneakers, a phone, a car — do not weigh anything: one reader thinks of a toy, another of a fortune. Where no such thing fits, reckon for a middle income in Poland and Belarus, where the families read. 'For a whole day in the field a collective farmer earned about as much as one ice cream costs today' — not '300 grams of grain', and not 'less than a loaf' either: nobody measures anything in loaves now. The old number is usually left out of the telling: the step from then to now is shorter and is what interests. It stays in 'More' with the arithmetic and the source, and enters the text only where the number itself is the story. The translation is our estimate, said plainly ('about as much as…'). Old sources and encyclopedias give only the old number, written for people who lived by it; even an adult of today cannot weigh it, so a fact we cannot translate is not yet a fact for the feed."
+roles = ["researcher", "feed-author", "reviewer", "translator", "lead"]
+serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-EVERYDAY-LIFE"
+kind = "craft"
+statement = "Choose sourced everyday-life facts by land, years and theme as the scenario needs room between papers. The scenarist decides the balance and reserves each bank card once in feeds/shared-everyday.md by its permanent land/fact ID. Cite a proposal awaiting the bank keeper by its file and heading in the scenario. Put the concrete act, price or thing in the telling, with a period picture or object where available. The things people did every day bring a child and an adult close to the time."
+roles = ["researcher", "feed-author", "shot-director", "reviewer", "lead"]
+serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-FEED-PICTURES"
+kind = "craft"
+statement = "Keep maps with the research. Use a period view of the place, a thing of the time or our drawing in the feed. Maps require study on a phone and take the reader away from what happened to the people."
+roles = ["feed-author", "shot-director", "artist", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
 id = "CRAFT-DOCUMENT-SUPPORTS"
 kind = "craft"
-statement = "A paper is a pin and the proof: the hero's own paper stands in his chapter as a cut with its reading, right after the paragraph where the story meets its name, place and year, so the reader sees we did not invent him. As a rule one paper a chapter; a fate may take two cuts of it. A paper is never the subject, the turn or the title of a chapter: no page about a sheet, a scribe, a spelling, a column or the search, which belong to the investigation. The text does not retell it, and a census or register is never the subject of a sentence. A later publication (a memorial book, a database row, an index, a transliteration) confirms a fact, but its spelling belongs to its publisher and year and it is not shown as a paper of its time. A strong argument or an award is shown large from the original. Written against: pages that described papers; not against the paper in the chapter, whose removal took the people with it."
+statement = "Place a paper and its reading at the point it confirms, then explain what it meant for the people. Identify a later publication by its own date. The paper fixes a point and the land gives the life around it."
 roles = ["feed-author"]
 serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-PAPER-OF-THE-TIME"
+kind = "craft"
+statement = "Show a cut of the handwritten leaf, the printed object of the time or the actual photograph beside what it supports. Mark transcripts, later typeset excerpts, index tables, modern printouts and sample forms from elsewhere as derived-paper. Keep their images and readings in More, where a reader can trace the basis. A typed substitute in the strip makes the paper look fabricated. A facsimile that reproduces the original marks may stand beside the passage with its publication date."
+roles = ["feed-author", "researcher", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-TIMELINE-STOPS"
+kind = "craft"
+statement = "When a run of dates and names would be hard to remember aloud, put a line of stops beside the passage. Give each stop a year, a few words about what changed for the people and a picture only where one helps. The reader can move by tapping or swiping. Keep the drawing as a fallback while the stops are unwritten."
+roles = ["feed-author", "shot-director", "artist", "reviewer"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-ASSEMBLY"
+kind = "craft"
+statement = "When the shape and place of parts tell the story of an object, let the reader build it by tapping the parts into place. Order the drawing from a named plate or observed object, keep the finished drawing within reach, and name what changed if the reader can switch to a second documented form."
+roles = ["feed-author", "shot-director", "artist", "reviewer"]
+serves = "UC-READ"
 check = ""
 mode = "advise"
 reads = []
@@ -317,26 +377,6 @@ reads = []
 # =====================================================================
 
 [[rule]]
-id = "TASTE-CHAPTER-UNIT"
-kind = "taste"
-statement = "By default a chapter is a moment of one person's fate and a wonder of its place in the same scene, with a custom or a thing of daily life, told as short paragraphs between things to look at and to do; papers are the pins that confirm it. A person of ours with no paper held yet is still told by his version, in a chapter he holds; where a neighbour's memory, the place or the war would fill it, the chapter merges into its neighbour or leaves the feed, and he waits in 'More' or the plan's 'waiting for a paper'. Written against: chapters of people without a paper that told someone else, the hero gone; not against the land in chapters that live, never for invented life."
-roles = ["feed-author", "lead"]
-serves = "UC-STORY"
-check = "review:reviewer"
-mode = "advise"
-reads = ["story.chapter_unit"]
-
-[[rule]]
-id = "TASTE-ONE-LINE"
-kind = "taste"
-statement = "By default a feed opens on one surname and one place, runs in time from the oldest record of the line itself, and ends on those who kept the surname and the anchor ancestor, not on an in-law."
-roles = ["feed-author", "lead"]
-serves = "UC-STORY"
-check = "check:line-order"
-mode = "advise"
-reads = ["story.line_order", "story.anchor_ancestor", "names.lineage_forms"]
-
-[[rule]]
 id = "TASTE-READER-NEUTRAL"
 kind = "taste"
 statement = "By default the text does not depend on who reads it: no 'our', 'your', 'you'; the family is 'the family' and kinship is counted from one seat for the whole site, the owner's, from whom the tree is drawn; an in-law's line goes by first name (story-scenario)."
@@ -349,7 +389,7 @@ reads = ["reader.address", "story.anchor_ancestor", "lang.lexicon"]
 [[rule]]
 id = "TASTE-NARRATOR-VOICE"
 kind = "taste"
-statement = "By default the chapter is told by a narrator, not an investigator: no 'apparently', 'we do not know', 'no papers', 'our version', 'it later turned out', no named teller of a memory; doubt and reasoning live in 'More'. Two versions told as a plot inside one scene are not a violation, nor is the bridge sentence of a line whose place is a version, said once in the feed, nor one plain 'we do not know' where the plot would otherwise claim it (story-scenario). Written against: an investigator's voice in the story; not against a guess at why, said once as ours."
+statement = "Tell the leading version and family memory in the voice of the story. A modest unrivalled version may carry it, and a compelling life the family wants can stand with kinship open. Give weights, grounds, alternatives, reconstruction and open kinship in More. An investigator's hedge in the voice takes the reader out of it."
 roles = ["feed-author", "translator", "reviewer"]
 serves = "UC-READ"
 check = "check:narrator-voice"
@@ -359,7 +399,7 @@ reads = ["voice.doubt_placement", "voice.name_the_teller", "voice.parallel_versi
 [[rule]]
 id = "TASTE-NUMBERS"
 kind = "taste"
-statement = "By default numbers and dates are rare: the year sits on the chapter plate, the first sentence is a person or a scene, ages are words, every number says what it meant; what the plot does not carry goes to 'More'."
+statement = "By default numbers and dates are rare: the year sits on the chapter plate, the first sentence is a person or a turn, ages are words, every number says what it meant; what the plot does not carry goes to 'More'."
 roles = ["feed-author", "reviewer"]
 serves = "UC-READ"
 check = "check:numbers-and-dates"
@@ -369,7 +409,7 @@ reads = ["story.number_density"]
 [[rule]]
 id = "TASTE-TITLES"
 kind = "taste"
-statement = "By default a chapter title names a turn of fate with a hook that the text redeems; never a date, a season, a record or an obscure place, and the turn is not given away."
+statement = "Title the feed with the surname alone and title each chapter for what happens in the life. Place qualifiers suggest a doubtful identification, and a paper field turns the chapter into a reading of a record."
 roles = ["feed-author", "reviewer"]
 serves = "UC-READ"
 check = "check:titles"
@@ -389,7 +429,7 @@ reads = ["text.max_paragraph_sentences"]
 [[rule]]
 id = "TASTE-HARDSHIP-DENSITY"
 kind = "taste"
-statement = "By default war or epidemic carries a chapter only when it is its plot, hardship chapters do not run longer than the set limit, and a death everyone died of then is grief without diagnosis or term."
+statement = "Put a full chapter of life between any two dark chapters and end in light. Give the wedding, school or fair named people and stakes of its own. Papers of war, arrest and death survive in numbers and can crowd out the lives a family comes to hear."
 roles = ["feed-author", "reviewer"]
 serves = "UC-STORY"
 check = "review:reviewer"
@@ -419,7 +459,7 @@ reads = ["kids.layer", "kids.original_word_task", "kids.hard_topics", "reader.de
 [[rule]]
 id = "TASTE-PLAIN-LANGUAGE"
 kind = "taste"
-statement = "By default write as one speaks to a child today: replace words a child of the default age has not heard, keep a period word only when the scene needs it and explain it in the same sentence, name who acts in every action, and avoid officialese."
+statement = "By default write as one speaks to a child today: replace words a child of the default age has not heard, keep a period word only when the chapter needs it and explain it in the same sentence, name who acts in every action, and avoid officialese."
 roles = ["feed-author", "translator", "reviewer"]
 serves = "UC-READ"
 check = "check:plain-language"
@@ -459,7 +499,7 @@ reads = ["drawing.enabled", "drawing.style", "drawing.photoreal", "drawing.from_
 [[rule]]
 id = "TASTE-RECONSTRUCTION-DISCLOSURE"
 kind = "taste"
-statement = "By default a drawing made from a real sample shows that original as a quiet corner thumbnail, and the way drawings are made is disclosed at the set level."
+statement = "By default a picture made from a real sample (a drawing, a restored or coloured photograph) shows that original as a quiet corner thumbnail. The thumbnail is the whole disclosure on the page: its presence tells the reader the large picture was made from it, so no label of method stands under the picture or in its caption. How it was made opens together with the original; the way drawings are made is disclosed at the set level."
 roles = ["artist", "feed-author", "reviewer"]
 serves = "UC-READ"
 check = "check:drawing-disclosure"
@@ -479,7 +519,7 @@ reads = ["picture.density", "picture.reuse_across_lines"]
 [[rule]]
 id = "TASTE-COLORISE"
 kind = "taste"
-statement = "At the set level real period pictures are coloured by transfer: brightness from the original, blurred colour from an aligned coloured copy, gentle enhancement; the original stays one tap away."
+statement = "For a colour scene in the telling, redraw the period photograph as a living day and keep the original one tap away. Use the original at a size its detail supports when a redraw adds nothing. A hue layer preserves the source's outlines, blur and tonal structure; it cannot give a washed-out frame the clarity of a fresh drawing. Keep a documented photo-treatment where the family wants the real frame improved, with its own disclosure."
 roles = ["artist", "reviewer"]
 serves = "UC-READ"
 check = "check:colour-pairs"
@@ -533,7 +573,7 @@ reads = ["research.scope"]
 [[rule]]
 id = "PROC-SCENARIO-FIRST"
 kind = "process"
-statement = "A scenario (one line per chapter: whose fate, the turn, the scene, the shot, the document) exists before text; text never starts from the first document. Three chapters of different fates are written whole and read by the lead, and by the family when it can, before the rest. Written against: chapters that retold the first paper found, and whole feeds written in a day before anyone read a sample."
+statement = "The lead shows the keeper the frame of interest and turns before the scenario-maker orders searches and the strongest available writer starts. Read three chapters before drafting the whole. Agree the rough text before pictures, restoration and games. The early showing lets the family say what it came to learn while the frame can still change."
 roles = ["feed-author", "lead"]
 serves = "UC-STORY"
 check = "check:stage-scenario"
@@ -603,7 +643,7 @@ reads = []
 [[rule]]
 id = "PROC-READING-LAYERS"
 kind = "process"
-statement = "A feed is read page by page against the rules, never 'whole' or 'new chapters only'; an ordinary pass uses the set number of readers, the pass before showing the host uses the larger panel plus one reading for logic, with fixes as ready sentences."
+statement = "After the mechanical and fact checks, an independent reader reads the whole in both modes, locates findings by title, passage or neighbouring chapters, and says what to keep. One writer mends and sends new claims to a short check. A whole feed can lie dead even when every individual page passed its checks."
 roles = ["reviewer", "lead"]
 serves = "UC-STORY"
 check = ""
@@ -673,9 +713,19 @@ reads = []
 # ---------- memory-first start ----------
 
 [[rule]]
+id = "VERSION-BRIDGE"
+kind = "craft"
+statement = "Weigh a possible kinship by the whole before chasing each link. Compare independent likenesses and what people could have borrowed, name rival explanations, and record the reason and weight. Draw the far house as its sources give it, show the missing generations as a possible origin, and name the paper and test for each joint. Try the cheap distinguishing searches first. Keep each find and zero with its coverage. See the skill research-versions."
+roles = ["lead", "researcher"]
+serves = "UC-RESEARCH"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
 id = "CRAFT-KEEP-THE-MASS"
 kind = "craft"
-statement = "Precision is derived from the whole mass of the possible, not reached by sifting at the entry. A collector keeps literally everything that may concern the family's people, each with what matches and what diverges and no identity verdict; a divergence of year, spelling, patronymic or place is no reason to drop a find or to rule 'not them', and a zero for one form means nothing. The one who composes lays out the whole mass at once: how many people stand behind the lines, which lines are one person, which fates the material allows, as versions with weights and an honest unknown. A leading version at half or more reads 'most likely so' and is told as it happened, with weights and rivals in 'More'; only what stands on a document or firm memory is called a fact."
+statement = "The collector keeps literally every find that may concern the family, with what matches, what diverges and its interest, leaving identity open for composition. A divergence in year, spelling, patronymic or place can help test identity. The composer weighs which lines belong to which person, with an honest unknown remainder. Tell the leading course in the story and put its grounds, weight and rivals in More. The whole mass keeps a valuable lead from being lost to early sifting."
 roles = ["lead", "researcher", "recipe-searcher", "second-look", "feed-author"]
 serves = "UC-RESEARCH"
 check = ""
@@ -697,6 +747,76 @@ id = "CRAFT-NEIGHBOUR-PARISH"
 kind = "craft"
 statement = "When one family's records turn up in a neighbouring parish (their own church closed, burned or lost its books, or people travelled to another), treat it as an address for the whole village, not a find for one family: in those years the other families went there too. At once, by the same collector or the next one, make one pass over that parish for the same years for every surname of the family from that village. Silent books are a reason to ask where people went instead, not a gap in their lives."
 roles = ["researcher", "recipe-searcher", "lead"]
+serves = "UC-RESEARCH"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-CHAPTER-HEADER"
+kind = "craft"
+statement = "Open each chapter with a view of its time and place in the feed's reserved frame. Keep the title and first line in view. Give small pictures their own size and caption in the text, alongside papers and faces. A picture should use at most one screen pixel for each source pixel. The first chapter opens with its own picture and the feed's poster stays on the shelf."
+roles = ["feed-author", "shot-director", "artist", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-KEEPSAKE"
+kind = "craft"
+statement = "Give the family the arms, seals and handwriting it can take home. Show a large picture beside its reading or plain description, disclose what our hand restored, and keep the credited source leaf and a full-size download one tap away. Link the same picture to the people it belongs to. Offer a clean file fit to print for redrawn arms."
+roles = ["feed-author", "shot-director", "artist", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-DRAW-THE-PERIOD"
+kind = "craft"
+statement = "When a current photograph guides a drawing, record the building's material, size and surroundings in the shot card and compare them with the chapter's period evidence. A rebuilt landmark can keep its name and change all three. Show a craft through its workshop, finished object or a worker's posture from a distance. In close view the generator often reverses the tool or invents the grip."
+roles = ["feed-author", "shot-director", "artist", "reviewer"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-GENERATION-LINE"
+kind = "craft"
+statement = "Every chapter shows the clan's line of generations above it, with the generation the page tells lit and who that is to the reader. It is how a reader of any age keeps his place across two centuries. The scenarist declares the line in the plan by the people of the tree and gives each chapter its generation, who and where; a surname page or a chapter of the whole land shows the line with nothing lit rather than no line."
+roles = ["feed-author", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-FACES-LIVE-IN-THE-TREE"
+kind = "craft"
+statement = "A reader comes to a feed from the tree, where every face already is. A feed shows the time: scenes, papers, things, views. Show a family portrait in a chapter only when that photograph is itself the turn being told; a face placed to show who the person was repeats the tree."
+roles = ["feed-author", "shot-director", "reviewer", "lead"]
+serves = "UC-READ"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-PERSON-NOT-INJURY"
+kind = "craft"
+statement = "A wound, a lost limb or an illness is part of a person's fate: tell it once, plainly, where it happened. Keep it out of a chapter's title and do not make it the thread. Title and carry the chapter by what the person did (work, house, children, what they built), as one speaks of a living person today."
+roles = ["feed-author", "reviewer", "translator", "lead"]
+serves = "UC-STORY"
+check = ""
+mode = "advise"
+reads = []
+
+[[rule]]
+id = "CRAFT-FINISHED-GENEALOGY-IS-TRUNK"
+kind = "craft"
+statement = "A finished genealogy by someone who worked on the line for years gives the trunk, and is trusted from the start. Run the full search around it as for a line with no book: first the papers it cites, then place before name, every name form, neighbour yards and married families, printed lists, so the feed shows pages of its own. Where a paper differs from the book, record both and look for the reason (a namesake, a scribe's habit, a calendar, a change of rite or estate): the reason is a turn for the scenarist. Kinship weights stay unless a paper plainly breaks a link."
+roles = ["lead", "researcher", "feed-author"]
 serves = "UC-RESEARCH"
 check = ""
 mode = "advise"
@@ -725,7 +845,7 @@ reads = []
 [[rule]]
 id = "PROC-STORY-LEVEL"
 kind = "process"
-statement = "A line's story level is a card, a story page or a feed. Memory and weighted versions alone give a card, which may carry a micro-story; a paper about one person or couple of the line gives a story page. A feed needs a cast whose fates can be told, by papers and by versions, and the place they saw, not papers in every generation: a person known without his paper is still told, by his version, with the paper that would pin him named in 'More'; only a stretch with no person of the family known is a chapter of the place alone, and a short one. Until the whole can be drawn, the feed is its first page and a list of what to gather. Weights set how firmly a link is told, never whether the story is written; interest sets its size, not the number of records. Written against: lines left untold for want of papers, and then the over-correction, chapters carried by the place with the family as a background version."
+statement = "Choose a card, a story page or a feed by what the evidence and the land can carry. A single turn may carry one short page. Name the finding that would let it continue. Stretching one find into a feed leaves the lives out."
 roles = ["lead", "feed-author", "researcher"]
 serves = "UC-STORY"
 check = ""
@@ -755,7 +875,7 @@ reads = ["story.hardship_framing", "story.hard_history_depth"]
 [[rule]]
 id = "CRAFT-CUTOUT-READING"
 kind = "craft"
-statement = "The reading printed under a cut-out covers only the lines the cut-out shows, marks the words the scene rests on, and tells in a few words where to find them on the full sheet (which page, which entry from the top)."
+statement = "The reading printed under a cut-out covers only the lines the cut-out shows, marks the words the chapter rests on, and tells in a few words where to find them on the full sheet (which page, which entry from the top)."
 roles = ["feed-author", "reviewer"]
 check = "review:reviewer"
 serves = "UC-STORY"

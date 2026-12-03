@@ -1,0 +1,26 @@
+{
+  "film": {
+    "asset": "/films/ferrolho.mp4",
+    "caption": "The old workshop",
+    "frames": [
+      {"at": 0, "picture": "ferrolho-name-door-bolt"},
+      {"at": 3, "picture": "ferrolho-name-ferrolho-name"}
+    ]
+  },
+  "music": [{"title": "Fictional waltz", "holder": "Invented holder", "license": "Family playback only"}],
+  "pictures": {
+    "ferrolho-name-door-bolt": {"subjects": [], "holder": "Familiar", "license": "CC0"},
+    "ferrolho-name-ferrolho-name": {"subjects": []}
+  },
+  "keepsakes": {
+    "ferrolho-name": [{
+      "asset": "/plates/door-bolt.png",
+      "caption": "The bolt",
+      "description": "The sliding bar",
+      "disclosure": "Drawing",
+      "owners": ["AMARO"],
+      "family_only": true,
+      "orig": {"asset": "/plates/ferrolho-name.png", "credit": "Familiar", "license": "CC0"}
+    }]
+  }
+}

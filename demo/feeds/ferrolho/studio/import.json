@@ -1,0 +1,11 @@
+{
+  "chapter_count": 3,
+  "cover_from_first": false,
+  "mentions": {
+    "AMARO": [["ferrolho-name", "amaro-1921", "rosa-1925"], "Amaro|father"],
+    "HELENA": [["ferrolho-name", "amaro-1921", "rosa-1925"], "Helena|daughter|child"],
+    "JOAQUINA": [["ferrolho-name", "amaro-1921"], "Joaquina|mother"],
+    "MANUEL": [["ferrolho-name", "amaro-1921", "rosa-1925"], "Manuel|cousin"],
+    "ROSA": [["amaro-1921", "rosa-1925"], "Rosa"]
+  }
+}

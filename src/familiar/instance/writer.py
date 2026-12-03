@@ -5,19 +5,24 @@
 # - generation permission checks resolve merged person references [review: engine lead]
 # - engine modules cannot write around this component [review: engine lead]
 # - upload staging excludes owner correspondence for shared login; loopback feedback origin is explicit [review: engine lead]
+# - single-file correspondence edits validate under a lock and replace only the letter [review: engine lead]
 # - carrying over relative letters verifies the source and rolls back both sides of an interrupted in-process move [review: engine lead]
 # - unadopted collector records and journals never enter output snapshots; selected-input race rejection remains complete [review: engine lead]
 # - studio import binds one feed and its tree and paper dependencies across the staged save [review: engine lead]
+# - unit translation saves replace one table atomically under the same lock as studio import [review: engine lead]
 # - changed inputs cannot commit a clean generation [review: engine lead]
 # - saved photo restoration versions are append-only across family transactions [review: engine lead]
 # - a pinned reader snapshot is invalidated by input additions, removals or metadata changes [review: engine lead]
 # - absent or invalid-name dependencies stay absent in snapshots and watches until a real input appears [test: tests/journeys/test_installed_engine.py::test_installed_engine]
+# - an edited index record binds the presence of its saved result even before it is adopted [review: engine lead]
 # - private diagnostics cannot alias declared family inputs [review: engine lead]
 # - release provenance is stored only under the instance's work directory [review: engine lead]
 # - competing publishers refuse clearly and can retry without corrupting generations [review: engine lead]
+# - desk news compares the checked graph of the last successful build while replacing that edition under the same lock [review: engine lead]
 # - desk cloud locks are kernel-owned; transition intent is atomic non-data bookkeeping under .state [review: engine lead]
 # - generated output is withdrawn on a living correction in public output [review: engine lead]
 # - desk cache integrity and metadata-bound media reuse are checked here; a cache never supplies public publication authority [test: tests/journeys/test_installed_engine.py::test_installed_engine]
+# - completed desks retain only the cache used for the delivery; an aborted build never sweeps its predecessor [test: tests/journeys/test_installed_engine.py::test_installed_engine]
 # - build-local input projections bind file identity and metadata; referenced paths are resolved again by each dependency check [review: engine lead]
 # - a search journal carry-over changes only paths.searches and keeps the race and input checks while old row flaws do not stop it [review: engine lead]
 # - standalone demo desks require a fictional family and an empty output, retaining the checked reader and host decision [review: engine lead]
@@ -38,9 +43,10 @@ import stat
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from familiar.instance.research_forms import PREVIEW
@@ -69,8 +75,12 @@ class StoredFile:
 
 def content_digest(value):
     if isinstance(value, StoredFile):
-        if _metadata(value.path) != value.metadata:
-            raise ValueError('cached payload changed during build')
+        before = value.metadata
+        after = _metadata(value.path)
+        if after != before:
+            # POSIX updates ctime when a hard link is added or removed.
+            if after[:2] != before[:2] or after[3] != before[3] or input_digest(value.path) != value.digest:
+                raise ValueError('cached payload changed during build')
         return value.digest
     return hashlib.sha256(value).hexdigest()
 
@@ -83,17 +93,34 @@ def semantic_digest(value):
 class _BuildCache:
     """Disposable, per-instance memoization. Never a public publication authority."""
 
+    folders = ('objects', 'blobs', 'scans', 'media')
+
     def __init__(self, instance):
         self.root = instance.path('state') / 'build-cache'
+        if self.root.resolve() != self.root or any(
+                (self.root / name).resolve() != self.root / name
+                for name in (*self.folders, '.publish.lock')):
+            raise ValueError('Unsafe desk cache path')
         self.root.mkdir(parents=True, exist_ok=True)
         self.index = self.root / 'index.json'
-        try:
-            self.hashes = json.loads(self.index.read_bytes())
-        except (OSError, ValueError):
-            self.hashes = {}
+        self.hashes = {}
+        self.used = set()
+        self.kept = set()
+        self.unlinked = set()
+        self.reader_sources = {}
+        self.reader_unlinked = False
         self.metrics = {}
         self.code = {}
         self.projections = {}
+
+    def load(self):
+        # Load under the publisher lock so another build cannot leave us a stale index.
+        try:
+            saved = json.loads(self.index.read_bytes())
+            if isinstance(saved, dict):
+                self.hashes = saved
+        except (OSError, ValueError):
+            pass
 
     def digest(self, path, info=None):
         info = path.stat() if info is None else info
@@ -101,11 +128,12 @@ class _BuildCache:
         # Hard-linked immutable media in a new snapshot have the same identity.
         key = f'{info.st_dev}:{metadata[3]}' if metadata[3] else str(path)
         old = self.hashes.get(key, {})
-        if old.get('metadata') != metadata:
+        if not isinstance(old, dict) or old.get('metadata') != metadata:
             old = {'metadata': metadata, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
             if _metadata(path) != metadata:
                 raise ValueError('file changed while hashing: ' + key)
             self.hashes[key] = old
+        self.used.add(key)
         return old['sha256']
 
     def contract(self):
@@ -119,19 +147,21 @@ class _BuildCache:
                          if p.name not in {'cli.py', 'server.py', 'host_text.py'}}
             self.code.update({'method/' + p.relative_to(method_root()).as_posix(): self.digest(p)
                               for p in sorted(method_root().rglob('*')) if p.is_file()})
+            self.code['check-weights.json'] = self.digest(package / 'check-weights.json')
         if not hasattr(self, '_contract'):
             self._contract = semantic_digest(self.code)
         return self._contract
 
     def read(self, path):
         # Changed cache metadata triggers a byte check, never blind reuse.
-        digest = self.digest(path)
-        return StoredFile(path, digest, _metadata(path))
+        info = path.stat()
+        return StoredFile(path, self.digest(path, info), _metadata(path, info))
 
     def object(self, namespace, identity, dependencies, produce):
         key = semantic_digest([self.contract(), dependencies])
-        slot = content_digest(encode([namespace, identity]))
+        slot = semantic_digest([namespace, identity, key])
         path = self.root / 'objects' / (slot + '.json')
+        self.kept.add(path)
         try:
             row = json.loads(path.read_bytes())
             if row['key'] == key and content_digest(encode(row['value'])) == row['sha256']:
@@ -141,18 +171,173 @@ class _BuildCache:
             pass
         value = produce()
         self.metrics[namespace + '_rebuilt'] = self.metrics.get(namespace + '_rebuilt', 0) + 1
-        _put(path, encode({'key': key, 'sha256': content_digest(encode(value)), 'value': value}))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _replace_input(path, encode({'key': key, 'sha256': content_digest(encode(value)), 'value': value}))
         return json.loads(encode(value))
 
-    def finish(self):
-        _put(self.index, encode(self.hashes))
-        _put(self.root / 'metrics.json', encode(self.metrics))
+    @cached_property
+    def decoders(self):
+        from importlib.metadata import PackageNotFoundError, version
+        versions = {}
+        for distribution in ('Pillow', 'pillow-heif', 'pypdfium2'):
+            try:
+                versions[distribution] = version(distribution)
+            except PackageNotFoundError:
+                versions[distribution] = None
+        return versions
+
+    @cached_property
+    def research_code(self):
+        package = Path(__file__).resolve().parents[1]
+        paths = [*(package / 'research').glob('*.py'), package / 'desk/search_volume.py']
+        return {p.relative_to(package).as_posix(): self.digest(p) for p in paths}
+
+    def blob(self, digest, produce, *, validate=None):
+        path = self.root / 'blobs' / digest
+        if path.is_file() and (stored := self.read(path)).digest == digest:
+            if validate is not None:
+                validate(lambda: payload_bytes(stored))
+        else:
+            raw = produce()
+            if content_digest(raw) != digest:
+                raise ValueError('cache payload checksum mismatch')
+            if validate is not None:
+                validate(lambda: raw)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _replace_input(path, raw)
+            stored = self.read(path)
+        self.kept.add(path)
+        return stored
+
+    def rendition(self, kind, dependencies, produce, validate):
+        from familiar.reader.scans import RENDITION_VERSION
+        decoders = ('Pillow', 'pillow-heif') if kind == 'jpg' else ('Pillow', 'pypdfium2')
+        key = semantic_digest([RENDITION_VERSION, kind, dependencies,
+                               [self.decoders[name] for name in decoders]])
+        index = self.root / 'scans' / (key + '.ref')
+        validation = None
+        if validate is not None:
+            self.contract()
+
+            def validation(read):
+                stamp = 'scan-validation:' + digest
+                policy = self.code['reader/assets.py']
+                if self.hashes.get(stamp) != policy:
+                    validate(read())
+                    self.hashes[stamp] = policy
+                self.used.add(stamp)
+
+        try:
+            digest = index.read_bytes().decode('ascii')
+        except (OSError, UnicodeError):
+            digest = ''
+        if (re.fullmatch('[0-9a-f]{64}', digest) and (path := self.root / 'blobs' / digest).is_file()
+                and (stored := self.read(path)).digest == digest):
+            if validation is not None:
+                validation(lambda: payload_bytes(stored))
+            self.kept.add(path)
+            self.metrics['scans_reused'] = self.metrics.get('scans_reused', 0) + 1
+        else:
+            if (raw := produce()) is None:
+                return None
+            digest = content_digest(raw)
+            stored = self.blob(digest, lambda: raw, validate=validation)
+            # A build interrupted after rendering can reuse the finished pixels.
+            index.parent.mkdir(parents=True, exist_ok=True)
+            _replace_input(index, digest.encode('ascii'))
+            self.metrics['scans_rebuilt'] = self.metrics.get('scans_rebuilt', 0) + 1
+        self.kept.add(index)
+        return stored
+
+    def put(self, path, data, digest, shared):
+        source = shared.get(digest) or self.reader_sources.get(digest) or data
+        linked = _put(path, source)
+        if linked is False:
+            self.unlinked.add(digest)
+            if digest in self.reader_sources:
+                self.reader_unlinked = True
+        shared[digest] = StoredFile(path, digest, _metadata(path))
+
+    @contextmanager
+    def finish(self, record, saved):
+        for digest in self.unlinked:
+            self.kept.discard(self.root / 'blobs' / digest)
+        obsolete = []
+        size = removed_bytes = 0
+        for name in self.folders:
+            folder = self.root / name
+            if folder.resolve() != folder:
+                raise ValueError('Unsafe desk cache path')
+            if not folder.is_dir():
+                continue
+            for path in folder.iterdir():
+                info = path.stat()
+                if name == 'scans' and path in self.kept and self.unlinked:
+                    if path.read_text(encoding='ascii') in self.unlinked:
+                        self.kept.remove(path)
+                if path in self.kept:
+                    size += info.st_size
+                elif path.is_file():
+                    obsolete.append(path)
+                    removed_bytes += info.st_size
+        hashes = {key: self.hashes[key] for key in sorted(self.used & self.hashes.keys())}
+        control = {self.index: hashes, self.root / 'metrics.json': self.metrics, record: None}
+        if saved is not None:
+            control[record] = dict(saved, files=[path for path in saved['files'] if self.root / path in self.kept],
+                                   keys=sorted(hashes.keys() & set(saved['keys'])))
+        removed = len(obsolete)
+        for path in self.root.iterdir():
+            if path.is_file() and path.suffix == '.tmp':
+                obsolete.append(path)
+                removed += 1
+                removed_bytes += path.stat().st_size
+            elif (path.is_dir() and re.fullmatch(r'desk-cache-[a-z0-9_]{8}', path.name)
+                  and path.resolve() == path):
+                # The previous process may have been interrupted during a sweep.
+                obsolete.append(path)
+                for file in path.rglob('*'):
+                    if file.is_file():
+                        removed += 1
+                        removed_bytes += file.stat().st_size
+        # Keep every obsolete inode available for rollback until the reader cache is installed.
+        with tempfile.TemporaryDirectory(prefix='desk-cache-', dir=self.root) as directory, ExitStack() as rollback:
+            for n, path in enumerate([*obsolete, *control]):
+                if path.exists():
+                    retired = Path(directory) / str(n)
+                    path.rename(retired)
+                    rollback.callback(retired.rename, path)
+            for path, data in control.items():
+                if data is not None:
+                    _replace_input(path, encode(data))
+                    rollback.callback(path.unlink, missing_ok=True)
+            size += sum(path.stat().st_size for path in self.root.iterdir() if path.is_file())
+            yield size, removed, removed_bytes
+            rollback.pop_all()
 
 
 def cached(namespace, identity, dependencies, produce):
     """Pure projections only. The calling gate still validates/seals their result."""
     cache = _BUILD_CACHE.get()
     return produce() if cache is None else cache.object(namespace, identity, dependencies, produce)
+
+
+def cached_rendition(kind, dependencies, produce, *, validate=None):
+    cache = _BUILD_CACHE.get()
+    if cache is not None:
+        return cache.rendition(kind, dependencies, produce, validate)
+    raw = produce()
+    if raw is not None and validate is not None:
+        validate(raw)
+    return raw
+
+
+def payload_bytes(value):
+    if isinstance(value, StoredFile):
+        raw = value.path.read_bytes()
+        if content_digest(raw) != value.digest:
+            raise ValueError('cached payload changed during read')
+        return raw
+    return value
 
 
 def input_digest(path, info=None):
@@ -194,26 +379,23 @@ def reader_media(source, row, name):
         raise ValueError('media changed during export: ' + name)
     if cache is None or name.endswith(('.html', '.svg')):
         content = source.read_bytes()
-        publication_bytes(content, name)
+        publication_bytes(content, name, source=source)
         return content
-    target = cache.root / 'media' / row['sha256']
-    validation = 'media-contract:' + row['sha256']
-    if (not target.is_file() or cache.digest(target) != row['sha256']
-            or cache.hashes.get(validation) != cache.contract()):
-        content = source.read_bytes()
-        if content_digest(content) != row['sha256']:
-            raise ValueError('media changed during read: ' + name)
-        publication_bytes(content, name)
-        # Replacing a cache entry must not edit hard-linked committed outputs.
-        target.unlink(missing_ok=True)
-        _put(target, content)
-        key = f'{target.stat().st_dev}:{target.stat().st_ino}'
-        cache.hashes[key] = {'metadata': _metadata(target), 'sha256': row['sha256']}
-        cache.hashes[validation] = cache.contract()
-        cache.metrics['media_rebuilt'] = cache.metrics.get('media_rebuilt', 0) + 1
-    else:
-        cache.metrics['media_reused'] = cache.metrics.get('media_reused', 0) + 1
-    return cache.read(target)
+    digest = row['sha256']
+    stamp = 'media-contract:' + digest + ':' + Path(name).suffix
+    policy = cache.contract()
+
+    def validate(read):
+        if cache.hashes.get(stamp) != policy:
+            publication_bytes(read(), name, source=source)
+            cache.hashes[stamp] = policy
+            metric = 'media_rebuilt'
+        else:
+            metric = 'media_reused'
+        cache.used.add(stamp)
+        cache.metrics[metric] = cache.metrics.get(metric, 0) + 1
+
+    return cache.blob(digest, source.read_bytes, validate=validate)
 
 
 def _process_alive(pid):
@@ -302,6 +484,8 @@ def fresh(instance):
     active._display_scope = getattr(instance, '_display_scope', False)
     active._carry_over_asks = getattr(instance, '_carry_over_asks', False)
     active._research_work_scope = getattr(instance, '_research_work_scope', False)
+    if hasattr(instance, '_photo_choice_inbox'):
+        active._photo_choice_inbox = instance._photo_choice_inbox
     return active
 
 
@@ -361,7 +545,7 @@ def _inputs(instance, studio=None):
         folder, changes = studio
         from .display import _references
         refs, presence = set(), set()
-        paths.update(folder / name for name in ('feed.json', 'chapters.json', 'pictures.json', 'documents.json'))
+        paths.update(folder / name for name in ('feed.json', 'chapters.json', 'pictures.json', 'keepsakes.json', 'documents.json'))
         for path in paths:
             if not path.is_file() or path.suffix != '.json':
                 continue
@@ -382,6 +566,9 @@ def _inputs(instance, studio=None):
 
     from familiar.tree.amendments import answer_files
     paths.update(answer_files(instance))
+    if instance._display_scope:
+        from familiar.desk.photo_choices import choice_files, choice_inbox
+        paths.update(choice_files(choice_inbox(instance)))
     from .display import dependencies
     from .gate import shared
     # Shared within one checked call: a changed reference changes its own file's digest.
@@ -397,13 +584,15 @@ def _inputs(instance, studio=None):
 PRESENT = 'present:'
 
 
-def fingerprints(instance, *, studio=None):
+def fingerprints(instance, *, studio=None, present_inputs=()):
     """Reload config and packs; names and bytes, including absence, are dependencies.
 
     A presence dependency of a private display binds name, size and time only:
     the reader tests that a research original exists and never reads it.
     """
     paths, presence, _ = _inputs(instance, studio)
+    presence.update(set(present_inputs) - paths)
+    paths.update(present_inputs)
     def digest(p):
         try:
             info = p.stat()
@@ -419,6 +608,53 @@ def fingerprints(instance, *, studio=None):
     return {str(p): digest(p) for p in sorted(paths)}
 
 
+def desk_checked(instance, name, produce, *, inputs=None):
+    """Cache checks and research views that do not consume literal chapter prose."""
+    cache = _BUILD_CACHE.get()
+    if cache is None:
+        return produce()
+
+    def hide_text(row, fields):
+        for field in fields:
+            if isinstance(row.get(field), str) and row[field]:
+                row[field] = 'text'
+
+    def chapter_shape(path, digest):
+        try:
+            chapters = json.loads(path.read_text(encoding='utf-8-sig'))
+        except ValueError:
+            return digest  # The normal check reports the malformed catalogue.
+        if not isinstance(chapters, list):
+            return digest
+        for chapter in chapters:
+            if not isinstance(chapter, dict):
+                continue
+            hide_text(chapter, ('text', 'text_kids', 'more'))
+            prose = chapter.get('prose')
+            if not isinstance(prose, dict):
+                continue
+            for blocks in prose.values():
+                for block in blocks if isinstance(blocks, list) else ():
+                    if isinstance(block, dict):
+                        hide_text(block, ('text',))
+                        if isinstance(other := block.get('otherwise'), dict):
+                            hide_text(other, ('text',))
+        return semantic_digest(chapters)
+
+    from datetime import date
+
+    from .validation import applied_before
+    inputs = dict(fingerprints(instance) if inputs is None else inputs)
+    feeds = instance.path('feeds')
+    for name_path, digest in inputs.items():
+        path = Path(name_path)
+        if digest is not None and path.name == 'chapters.json' and path.parent.parent == feeds:
+            inputs[name_path] = input_projection(path, 'chapter-shape', lambda: chapter_shape(path, digest))
+    identity = [str(instance.root), getattr(instance, '_display_scope', False)]
+    return cache.object(name, identity, [inputs, coverage_inputs(instance), sorted(applied_before(instance)),
+                                         date.today().isoformat(), cache.research_code], produce)
+
+
 class InputWatch:
     """Cheap invalidation, not byte verification. Recreate only after a checked read."""
 
@@ -426,6 +662,12 @@ class InputWatch:
         from familiar.rules.roles import method_root
         instance = fresh(instance)
         self.paths, _, refs = _inputs(instance)
+        self.choice_inbox = None
+        self.choice_listing = None
+        self.choice_paths = ()
+        if instance._display_scope:
+            from familiar.desk.photo_choices import choice_inbox
+            self.choice_inbox = choice_inbox(instance)
         self.record_root = instance.path('records')
         self.import_root = None if instance._display_scope else instance.path('imports')
         from .display import EXCLUDED
@@ -461,6 +703,14 @@ class InputWatch:
 
         for path in [*self.roots, *self.paths]:
             visit(path)
+        if self.choice_inbox is not None:
+            from familiar.desk.photo_choices import choice_files, inbox_stamp
+            listing = inbox_stamp(self.choice_inbox)
+            if self.choice_listing != listing:
+                self.choice_listing = listing
+                self.choice_paths = tuple(choice_files(self.choice_inbox))
+            for path in self.choice_paths:
+                visit(path)
         if self.record_root:
             from .subjects import normalized
             for path in self.record_root.rglob('*.json'):
@@ -493,7 +743,14 @@ def _put(path, data):
             os.link(data.path, path)
         except OSError:
             shutil.copyfile(data.path, path)
+            if input_digest(path) != data.digest:
+                raise ValueError('cached payload changed during copy')
+            content_digest(data)
+            return False
+        if not path.samefile(data.path):
+            raise ValueError('cached payload changed during link')
         content_digest(data)
+        return True
     else:
         path.write_bytes(data)
 
@@ -553,10 +810,10 @@ def _output_root(instance, out):
 
 
 @contextmanager
-def snapshot(instance, *, studio=None):
+def snapshot(instance, *, studio=None, present_inputs=()):
     """Private input copy. Its fingerprint is checked before it is used and committed."""
     instance = fresh(instance)
-    before = fingerprints(instance, studio=studio)
+    before = fingerprints(instance, studio=studio, present_inputs=present_inputs)
     reap_snapshots(instance)
     scratch = instance.path('state') / 'snapshots'
     scratch.mkdir(parents=True, exist_ok=True)
@@ -594,18 +851,30 @@ def snapshot(instance, *, studio=None):
         active = Instance(root, host_paths={str(root): mapping}, host_packs=instance._host_packs,
                           legacy_rules=instance._legacy_rules)
         active._display_scope = instance._display_scope
+        if hasattr(instance, '_photo_choice_inbox'):
+            from familiar.desk.photo_choices import choice_inbox
+            inbox = choice_inbox(instance)
+            active._photo_choice_inbox = root / 'family/feedback/inbox'
+            for name, digest in before.items():
+                if Path(name).parent == inbox and not Path(name).is_relative_to(instance.root):
+                    _stage_input(Path(name), active._photo_choice_inbox / Path(name).name, digest, [])
         active._immutable_snapshot = True
         active._snapshot_source_root = instance.root
         active._snapshot_state = instance.path('state')
-        if before != fingerprints(instance, studio=studio):
+        if before != fingerprints(instance, studio=studio, present_inputs=present_inputs):
             raise ValueError('family inputs changed while taking snapshot')
         if instance._display_scope:
             from .validation import _forms
-            selected = {str(p) for key in ('records', 'searches') for p in active.path(key).rglob('*')
-                        if p.is_file() and p.suffix in {'.json', '.jsonl'}}
-            errors = _forms(active, selected)['errors']
-            if errors:
-                raise ValueError('; '.join(f"{e['location']}: {e['message']}" for e in errors))
+
+            def check_forms():
+                selected = {str(p) for key in ('records', 'searches') for p in active.path(key).rglob('*')
+                            if p.is_file() and p.suffix in {'.json', '.jsonl'}}
+                errors = _forms(active, selected)['errors']
+                if errors:
+                    raise ValueError('; '.join(f"{e['location']}: {e['message']}" for e in errors))
+                return True
+
+            desk_checked(instance, 'display_forms', check_forms, inputs=before)
         yield active, before
 
 
@@ -647,7 +916,15 @@ def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remo
     transaction._research_work_scope = True
     transaction._carry_over_asks = any(p.is_relative_to(instance.path('questions')) for p in remove)
     selection = (studio, changes) if studio is not None else None
-    with snapshot(transaction, studio=selection) as (staged, before):
+    from .research_forms import saved_result_path
+    saved_results = set()
+    for path, raw in changes.items():
+        if path.suffix == '.json' and path.is_relative_to(instance.path('records')):
+            row = json.loads(raw)
+            if isinstance(row, dict) and row.get('kind') == 'index-entry':
+                if result := saved_result_path(instance, row.get('saved_result')):
+                    saved_results.add(result)
+    with snapshot(transaction, studio=selection, present_inputs=saved_results) as (staged, before):
         if any(Path(p).exists() for p in exclusive):
             raise ValueError('refusing to replace existing family data')
         for path, expected in (dict(expect or {}) | remove).items():
@@ -662,9 +939,9 @@ def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remo
             target.unlink(missing_ok=True)  # Detach an archive hard link before a staged edit.
             _put(target, value)
         from .validation import validate_changes
-        if not working_journals:
-            validate_changes(staged, [staged.root / p.relative_to(instance.root) for p in changes])
-        if fingerprints(transaction, studio=selection) != before:
+        candidates = [] if working_journals else validate_changes(
+            staged, [staged.root / p.relative_to(instance.root) for p in changes])
+        if fingerprints(transaction, studio=selection, present_inputs=saved_results) != before:
             raise ValueError('family inputs changed before mutation')
         if verify_inputs is not None:
             verify_inputs()
@@ -681,6 +958,7 @@ def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remo
                 else:
                     _put(path, value)
             raise
+        return candidates
 
 
 def initialize(root, config):
@@ -772,15 +1050,14 @@ def _publisher(out, *, name='.publish.lock'):
 
 @boundary('writer')
 def write_studio(instance, changes, *, out=None, feed=None, verify_inputs=None):
-    """Save authored catalogs or write a private draft to a separate output."""
+    """Save authored catalogs under the studio lock, or write a private draft."""
     if out is None:
-        with _publisher(instance.path('state'), name='studio.lock'):
-            if verify_inputs is not None:
-                verify_inputs()
-            mutate(instance, {p: content for p, content in changes.items()
-                              if not p.is_file() or p.read_bytes() != content},
-                   studio=feed, verify_inputs=verify_inputs)
-        return
+        if verify_inputs is not None:
+            verify_inputs()
+        pending = {p: content for p, content in changes.items()
+                   if not p.is_file() or p.read_bytes() != content}
+        mutate(instance, pending, studio=feed, verify_inputs=verify_inputs)
+        return list(pending)
     root = _output_root(instance, out)
     with _publisher(root), tempfile.TemporaryDirectory(prefix='studio-', dir=root) as tmp:
         staged = Path(tmp)
@@ -800,6 +1077,27 @@ def write_studio(instance, changes, *, out=None, feed=None, verify_inputs=None):
         for source, target in pending.items():
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(source, target)
+        return list(pending.values())
+
+
+@boundary('writer')
+def record_review(instance, publication, marks):
+    """Merge acceptance under one lock, retaining other bindings of the same unit."""
+    from familiar.checks.engine import load
+
+    from .review import mark_key
+    path = instance.path('state') / 'attestations.json'
+    with _publisher(path.parent, name='attestations.lock'):
+        rows = load(path, {})
+        before = dict(rows)
+        for key, row in marks.items():
+            old = rows.get(key)
+            if old and mark_key(key, old) != mark_key(key, row):
+                rows[mark_key(key, old)] = old
+            rows[key] = row
+        if rows != before:
+            mutate(instance, {path: rows}, verify_inputs=lambda: publication.check(instance))
+        return rows
 
 
 def publish(instance, out, publication):
@@ -819,16 +1117,16 @@ def publish(instance, out, publication):
         return _publish(instance, out, publication)
 
 
-def save_private_reader(instance, out, publication):
+def save_private_reader(instance, out, publication, *, build_cache=None):
     """Store a labelled local generation; ordinary publish refuses this seal."""
     if not publication.host_private:
         raise ValueError('private reader writer requires a host-private seal')
     out = _output_root(instance, out)
     with _publisher(out):
-        return _publish(instance, out, publication)
+        return _publish(instance, out, publication, build_cache=build_cache)
 
 
-def _publish(instance, out, publication):
+def _publish(instance, out, publication, *, build_cache=None):
     """Commit an immutable generation, then atomically switch its only authority."""
     from .publication import Publication
     if type(publication) is not Publication:
@@ -841,8 +1139,13 @@ def _publish(instance, out, publication):
         staged = Path(directory) / 'generation'
         staged.mkdir()
         files = publication.files()
+        shared = {}
         for name, data in files.items():
-            _put(_relative(staged, name), data)
+            path = _relative(staged, name)
+            if build_cache is None:
+                _put(path, data)
+            else:
+                build_cache.put(path, data, content_digest(data), shared)
         from importlib.metadata import version
 
         from familiar.rules.roles import method_root
@@ -1093,16 +1396,6 @@ def generation_status(instance, out):
 
 
 @boundary('writer')
-def engine_release(instance, value):
-    """Record wheel provenance without changing the pinned release or family inputs."""
-    requested = instance.root / 'work/engine-release.json'
-    if requested.is_symlink() or requested.parent.is_symlink():
-        raise ValueError('Engine release record cannot be a symlink')
-    path = _relative(instance.root, 'work/engine-release.json')
-    _put(path, encode(value))
-    return path
-
-
 def desk_secret(instance, value):
     """Desk credentials and deployment coordinates have exactly one ignored file."""
     from familiar.desk.model import secret_path
@@ -1163,7 +1456,7 @@ def _desk_lock(path, command, *, blocking=False):
                 msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(stream, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
         except OSError:
             stream.seek(1)
             active = stream.read().decode('utf-8', errors='replace').strip() or 'desk cloud command'
@@ -1182,23 +1475,103 @@ def _desk_lock(path, command, *, blocking=False):
                 fcntl.flock(stream, fcntl.LOCK_UN)
 
 
-def access_verdict(instance, change, printed, *, first=False):
+def correspondence_lock(instance):
+    return _desk_lock(instance.path('state') / 'correspondence.lock', 'family correspondence', blocking=True)
+
+
+def studio_lock(instance):
+    return _desk_lock(instance.path('state') / 'studio-inputs.lock', 'studio inputs', blocking=True)
+
+
+@boundary('writer')
+def write_translation(instance, folder, key, change):
+    """Read, merge and replace one translation table within the studio lock."""
+    path = folder / 'translations.json'
+    if (folder.parent != instance.path('feeds') or not path.is_relative_to(instance.root)
+            or path.resolve() != path):
+        raise ValueError('family writer cannot modify this translation path')
+    _mutation_target(instance, path)
+    with studio_lock(instance):
+        if path.resolve() != path:
+            raise ValueError('translation table path changed')
+        table = json.loads(path.read_bytes()) if path.is_file() else {}
+        row = change(table.get(key, {}))
+        if table.get(key) != row:
+            table[key] = row
+            _replace_input(path, encode(table))
+        return row
+
+
+def _replace_input(path, raw):
+    with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.tmp', delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        _put(temporary, raw)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+@boundary('writer')
+def write_correspondence(instance, path, row, *, create=False):
+    """Validate and atomically replace one letter while its read-modify-write lock is held."""
+    from .restorations import preserve
+    from .validation import validate_changes
+
+    root = instance.path('correspondence')
+    if path.parent != root or path.resolve() != path or not path.is_relative_to(instance.root):
+        raise ValueError('family writer cannot modify this correspondence path')
+    _mutation_target(instance, path)
+    if path.exists():
+        if create:
+            raise ValueError('refusing to replace existing family data')
+        preserve(json.loads(path.read_bytes()), row)
+    elif not create:
+        raise ValueError('No such correspondence')
+    raw = encode(row)
+    validate_changes(instance, [path], pending_letter=(path, row))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _replace_input(path, raw)
+
+
+def access_verdict(instance, change, printed, *, first=False, reconcile=None):
     """Rewrite the access ledger alone. Nothing references it and executors hand in side by side while others write
-    the family, so a verdict takes a lock and an atomic swap instead of a family-wide snapshot. The Markdown print
-    beside it, once made (`first`), is renewed with it."""
-    from familiar.research.access_ledger import PRINT, print_path
+    the family, so a verdict takes a lock and an atomic swap instead of a family-wide snapshot. A mismatched
+    Markdown print can only be renewed by a reconciliation that validates the edits under the same lock."""
+    from familiar.research.access_ledger import RECONCILE_HINT, print_path
     path, page = instance.path('access'), print_path(instance)
     if not path.is_relative_to(instance.root):
         raise ValueError('family writer cannot modify host-mapped external inputs')
-    with _desk_lock(instance.path('state') / 'access-ledger.lock', 'research access record', blocking=True):
-        value = change(json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else None)
-        temporary = path.with_suffix('.tmp')
+    with _desk_lock(instance.path('state') / 'access-ledger.lock', 'research access', blocking=True):
+        original = path.read_bytes() if path.is_file() else None
+        data = json.loads(original) if original is not None else None
+        kept = page.read_bytes() if page.is_file() else None
+        if reconcile is not None and (original is None or kept is None):
+            raise ValueError(f'reconciliation requires both {path.name} and {page.name}')
+        if kept is not None:
+            current = kept.decode('utf-8-sig').replace('\r\n', '\n')
+            expected = printed({'places': []} if data is None else data)
+            if reconcile is not None and current == expected:
+                return
+            if current != expected and reconcile is None:
+                raise ValueError(f'{page} differs from the print of {path.name}. {RECONCILE_HINT}')
+        value = reconcile(data, current) if reconcile is not None else change(data)
+        new_page = printed(value).encode('utf-8') if first or kept is not None else None
+        path.parent.mkdir(parents=True, exist_ok=True)
         if not first:
-            _put(temporary, encode(value))
-            os.replace(temporary, path)
-        if first or page.is_file() and PRINT in page.read_text(encoding='utf-8-sig'):
-            _put(temporary, printed(value).encode('utf-8'))
-            os.replace(temporary, page)
+            _replace_input(path, encode(value))
+        try:
+            if new_page is not None:
+                if (page.read_bytes() if page.is_file() else None) != kept:
+                    raise ValueError(f'{page} changed while preparing the access ledger')
+                _replace_input(page, new_page)
+        except BaseException:
+            if not first:
+                if original is None:
+                    path.unlink()
+                else:
+                    _replace_input(path, original)
+            raise
 
 
 def amendment_proposal(instance, row):
@@ -1244,18 +1617,22 @@ def coverage_inputs(instance):
             info = p.stat()
         except OSError:
             continue
-        found[str(p)] = f'{info.st_size}:{info.st_mtime_ns}'
+        found[str(p)] = _metadata(p, info)
     return found
 
 
 @contextmanager
-def desk_reader(instance, active):
+def desk_reader(instance, active, *, save=False):
     """Reuse a private seal only while all of its semantic dependencies still match."""
     from .gate import publication
     from familiar.rules.roles import method_root
     active = display_instance(active)
+    if active.root != instance.root:
+        from familiar.desk.photo_choices import choice_inbox
+        active._photo_choice_inbox = choice_inbox(instance)
     cache = _BuildCache(active)
-    with _publisher(cache.root):
+    with _desk_lock(cache.root / '.publish.lock', 'desk build'):
+        cache.load()
         token = _BUILD_CACHE.set(cache)
         try:
             watch = InputWatch(active)
@@ -1268,50 +1645,80 @@ def desk_reader(instance, active):
                 selected[str(pack['path'])] = semantic_digest(
                     {k: v for k, v in pack['data'].items() if k != 'desk'})
             config = dict(active.config)
-            config.pop('engine', None)
             selected[str(active.root / 'familiar.toml')] = semantic_digest(config)
-            # The "where it was looked for" block reads the host's own journals and
-            # records, which the display snapshot does not hold.
-            selected['coverage'] = coverage_inputs(instance)
+            # The coverage block reads the selected source's journals and records,
+            # including those not copied to the private display snapshot.
+            selected['coverage'] = coverage_inputs(active)
             from datetime import date
-            key = content_digest(encode([selected, cache.contract(), date.today().isoformat(),
+            key = content_digest(encode([selected, cache.contract(), cache.research_code, date.today().isoformat(),
                 {str(p): input_digest(p) for p in method_root().rglob('*') if p.is_file()}]))
             record = cache.root / 'reader.json'
             try:
                 saved = json.loads(record.read_bytes())
+                if not isinstance(saved, dict):
+                    saved = {}
             except (OSError, ValueError):
                 saved = {}
             secrets_root = instance._inside('.secrets')
             secrets_root.mkdir(parents=True, exist_ok=True)
             out = secrets_root / 'desk-reader-cache'
-            if saved.get('key') != key:
-                # Existing private export/gate remains the only seal producer.
-                with tempfile.TemporaryDirectory(prefix='desk-reader-', dir=secrets_root) as directory:
-                    staged = Path(directory) / 'reader'
-                    save_private_reader(active, staged, publication(active, 'reader-private'))
+
+            def open_reader(path):
+                root, manifest = _generation_manifest(active, path)
+                if manifest.get('review', {}).get('state') != 'host-private':
+                    raise ValueError('desk cache is not a private reader seal')
+                _check_file_set(root, manifest)
+                files, sources = {}, {}
+                for name, digest in manifest['files'].items():
+                    path = _relative(root, name)
+                    value = cache.read(path)
+                    if value.digest != digest:
+                        raise ValueError('desk cache payload checksum mismatch: ' + name)
+                    sources[digest] = value
+                    files[name] = payload_bytes(value) if name.endswith(('.json', '.html', '.svg', '.js')) else value
+                cache.reader_sources = sources
+                return files
+
+            # Keep the temporary generation shallower than its permanent cache.
+            with tempfile.TemporaryDirectory(prefix='dr-', dir=secrets_root) as directory:
+                staged = Path(directory) / 'r'
+                files = None
+                if saved.get('key') == key:
+                    try:
+                        files = open_reader(out)
+                    except (OSError, ValueError, KeyError, TypeError):
+                        pass  # The private seal can always be regenerated from checked inputs.
+                if files is not None:
+                    cache.kept.update(cache.root / path for path in saved['files'])
+                    cache.used.update(saved['keys'])
+                    cache.metrics['reader_reused'] = 1
+                else:
+                    reader = publication(active, 'reader-private')
+                    save_private_reader(active, staged, reader, build_cache=cache)
+                    files = open_reader(staged)
+                    saved = {'key': key, 'files': sorted(p.relative_to(cache.root).as_posix() for p in cache.kept),
+                             'keys': sorted(cache.used)}
+                    cache.metrics['reader_rebuilt'] = 1
+                if watch.stamp() != stamp or fingerprints(active) != inputs or coverage_inputs(active) != selected['coverage']:
+                    raise ValueError('desk reader inputs changed during build')
+                yield files, watch, stamp
+                if save:
                     old = Path(directory) / 'old'
-                    if out.exists():
-                        out.rename(old)
-                    staged.rename(out)
-                _put(record, encode({'key': key}))
-                cache.metrics['reader_rebuilt'] = 1
-            else:
-                cache.metrics['reader_reused'] = 1
-            root, manifest = _generation_manifest(active, out)
-            if manifest.get('review', {}).get('state') != 'host-private':
-                raise ValueError('desk cache is not a private reader seal')
-            _check_file_set(root, manifest)
-            files = {}
-            for name, digest in manifest['files'].items():
-                path = _relative(root, name)
-                value = cache.read(path)
-                if value.digest != digest:
-                    raise ValueError('desk cache payload checksum mismatch: ' + name)
-                files[name] = path.read_bytes() if name.endswith(('.json', '.html', '.svg', '.js')) else value
-            if watch.stamp() != stamp or fingerprints(active) != inputs:
-                raise ValueError('desk reader inputs changed during build')
-            yield files, watch, stamp
-            cache.finish()
+                    with cache.finish(record, None if cache.reader_unlinked else saved) as storage:
+                        if (staged.exists() or cache.reader_unlinked) and out.exists():
+                            out.rename(old)
+                        try:
+                            if staged.exists() and not cache.reader_unlinked:
+                                staged.rename(out)
+                        except BaseException:
+                            if old.exists():
+                                old.rename(out)
+                            raise
+                    size, removed, removed_bytes = storage
+                    print(f'Desk storage: cache {size:,} bytes, site {cache.site_size:,} bytes, '
+                          f'removed {removed:,} cache files ({removed_bytes:,} bytes)'
+                          + (' and the reader copy' if cache.reader_unlinked else ''),
+                          flush=True)
         finally:
             _BUILD_CACHE.reset(token)
 
@@ -1320,7 +1727,9 @@ def desk_reader(instance, active):
 def store_desk(instance, bundle):
     """Commit only a decision-bound desk delivery, separate from reader releases."""
     from familiar.desk.build import DeskBundle
-    from familiar.desk.model import output, relative, secret_path
+    from familiar.desk.model import decision, output, relative, secret_path, sha
+    from familiar.desk.news import for_delivery
+    from familiar.desk.photo_choices import choice_files, choice_inbox, choice_state
     if type(bundle) is not DeskBundle:
         raise TypeError('Desk writer requires a checked DeskBundle')
     bundle.check(instance)
@@ -1328,42 +1737,70 @@ def store_desk(instance, bundle):
     secrets_root = instance._inside('.secrets')
     if not out.is_relative_to(secrets_root) or out == secrets_root or secret_path(instance).is_relative_to(out):
         raise ValueError('Desk output must be a separate directory below .secrets')
+    if out.is_relative_to(secrets_root / 'desk-reader-cache'):
+        raise ValueError('Desk output overlaps the private reader cache')
     # The lock belongs to the stable parent, never the directory being swapped.
     with _publisher(out.parent), tempfile.TemporaryDirectory(prefix='desk-build-', dir=out.parent) as directory:
+        marker = instance._inside('.secrets/desk-build.json')
         staged = Path(directory) / 'site'
         staged.mkdir()
         try:
-            old_manifest = json.loads(instance._inside('.secrets/desk-build.json').read_bytes())
+            old_manifest = json.loads(marker.read_bytes())
         except (OSError, ValueError):
             old_manifest = {}
-        for name, content in bundle.files.items():
-            old = _relative(out, relative(name))
-            if (old.is_file() and old_manifest.get('files', {}).get(name) == content_digest(content)
-                    and old_manifest.get('metadata', {}).get(name) == _metadata(old)):
-                content = StoredFile(old, content_digest(content), _metadata(old))
-            _put(_relative(staged, relative(name)), content)
+        delivery = dict(bundle.files)
+        graph = json.loads(payload_bytes(delivery['graph.json']))
+        previous_rows = graph.get('announcements', [])
+        has_hidden = 'hiddenAnnouncements' in graph
+        for_delivery(graph, out, old_manifest, instance.id)
+        if has_hidden or graph.get('announcements', []) != previous_rows:
+            delivery['graph.json'] = encode(graph)
+            reader_manifest = json.loads(delivery['reader-manifest.json'])
+            reader_manifest['files']['graph.json'] = sha(delivery['graph.json'])
+            delivery['reader-manifest.json'] = encode(reader_manifest)
+        files, metadata = {}, {}
+        cache = _BUILD_CACHE.get()
+        shared = {}
+        for name, content in delivery.items():
+            path = relative(name)
+            digest = files[name] = content_digest(content)
+            if (not isinstance(content, StoredFile) and (cache is None or digest not in cache.reader_sources)
+                    and old_manifest.get('files', {}).get(name) == digest):
+                old = _relative(out, path)
+                if old.is_file() and old_manifest.get('metadata', {}).get(name) == (info := _metadata(old)):
+                    content = StoredFile(old, digest, info)
+            target = staged / path
+            if cache is None:
+                _put(target, content)
+            else:
+                cache.put(target, content, digest, shared)
+        metadata = {name: _metadata(staged / name) for name in files}
+        if cache is not None:
+            cache.site_size = sum(info[0] for info in metadata.values())
+        _, decision_bytes = decision(instance)
+        from datetime import UTC, datetime
+
+        from familiar import __version__
+        photo_choices = choice_state(choice_files(choice_inbox(instance)).values())
+        manifest = {'schema_version': 1, 'family_id': instance.id,
+                    'engine_version': __version__, 'built_at': datetime.now(UTC).isoformat(timespec='seconds'),
+                    'decision_sha256': sha(decision_bytes), 'files': files, 'metadata': metadata,
+                    'photo_choices': photo_choices}
+        prepared = Path(directory) / 'build.json'
+        _put(prepared, encode(manifest))
         bundle.check(instance)
         previous = Path(directory) / 'previous'
         if out.exists():
             out.rename(previous)
         try:
             staged.rename(out)
+            os.replace(prepared, marker)
         except BaseException:
+            if out.exists():
+                out.rename(staged)
             if previous.exists():
                 previous.rename(out)
             raise
-        from familiar.desk.model import decision, sha
-        _, decision_bytes = decision(instance)
-        from datetime import UTC, datetime
-
-        from familiar import __version__
-        # Which engine built this desk is visible per family without opening the site.
-        manifest = {'schema_version': 1, 'family_id': instance.id,
-                    'engine_version': __version__, 'built_at': datetime.now(UTC).isoformat(timespec='seconds'),
-                    'decision_sha256': sha(decision_bytes),
-                    'files': {name: sha(data) for name, data in bundle.files.items()},
-                    'metadata': {name: _metadata(_relative(out, name)) for name in bundle.files}}
-        _put(instance._inside('.secrets/desk-build.json'), encode(manifest))
 
 
 @contextmanager
@@ -1378,6 +1815,7 @@ def desk_upload(instance, *, personal):
     public_ids = {p.stem for p in active._inside('family/feedback/inbox').glob('*.json')
                   if not owner_only(row := json.loads(p.read_bytes())) and not research_feedback(row)}
     files = hosted_files(checked.files, personal=personal, feedback_ids=public_ids,
+                         shared_person=instance.config.get('publication', {}).get('shared_person'),
                          photos=photographs(active), allow_draft_frames=True)
     from .memory_visibility import check_delivery
     check_delivery(active, files)

@@ -1,5 +1,5 @@
 # START_MODULE_CONTRACT: MOD-FEED-SERVICE
-# PURPOSE: Build isolated feed artifacts and compare chapter dependencies with recorded approvals.
+# PURPOSE: Build checked feed artifacts and diagnose the current editorial state of a selected feed.
 # PRD_REF: docs/PRD.md#PIPELINE
 # INVARIANTS:
 # - materialization membership and its cache track working people and their successors [review: engine lead]
@@ -7,6 +7,7 @@
 # - permission content changes invalidate chapter approvals [review: engine lead]
 # - builds write only beneath the selected output directory [review: engine lead]
 # - desk materialization depends on feed catalogs, registered media, rules and referenced tree membership rather than unrelated biographies [review: engine lead]
+# - editorial status diagnoses selected feeds without a family verdict or saved-generation verification [review: engine lead]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE (the shared family boundary contract)
 # - MOD-OUTPUT-REVIEW (display-byte and scoped-safety approval bindings)
@@ -49,7 +50,7 @@ def _materialize(instance, folder):
     dependencies = [ids, instance.languages, instance.source_language, instance.config.get('settings'),
                     instance.config.get('feed'),
                     {name: read(folder / (name + '.json')) for name in
-                     ('feed', 'chapters', 'pictures', 'documents', 'translations', 'links', 'names', 'play')},
+                     ('feed', 'chapters', 'pictures', 'keepsakes', 'documents', 'translations', 'links', 'names', 'play')},
                     [{k: v for k, v in pack['data'].items() if k != 'desk'}
                      for pack in [*instance.packs, *instance.language_pack_data.values()]],
                     (instance.root / 'exceptions.toml').read_text(encoding='utf-8')
@@ -85,13 +86,14 @@ def _materialize_uncached(instance, folder):
         if obj.holes:
             raise ValueError('\n'.join(obj.holes))
         status = obj.ft.status(obj.units, obj.stale, obj.tr)
-        return result, {'translations': status, 'stale_units': sorted(obj.stale), 'advice': obj.notes}
+        return result, {'translations': status, 'stale_units': sorted(obj.stale), 'advice': obj.notes,
+                        'translation_units': obj.ft.todo(obj.units, obj.stale)}
     finally:
         context.reset(token)
 
 
-def _inspect(instance, folder):
-    result, details = _materialize(instance, folder)
+def _inspect(instance, folder, *, materialized=None):
+    result, details = materialized if materialized is not None else _materialize(instance, folder)
     from familiar.instance.publication import scan
     from familiar.instance.review import _output_uses, _review_units, _safety_inputs
     shown = scan(instance, result, 'feed')
@@ -149,7 +151,8 @@ def input_fingerprints(instance):
 def read_output(instance, out=None):
     from familiar.instance.writer import read_generation
     files = read_generation(instance, out or instance.path('build') / 'feeds')
-    return json.loads(files['feeds.json'])
+    reports = json.loads(files['status.json'])
+    return [dict(feed, output=reports[feed['id']]['output']) for feed in json.loads(files['feeds.json'])]
 
 
 def refresh_output(instance, out=None):
@@ -166,9 +169,13 @@ def refresh_output(instance, out=None):
 
 @boundary('diagnostic')
 def inspect(instance, folder=None):
-    from familiar.instance.gate import evaluate
-    verdict = evaluate(instance)
-    if verdict['blocked']:
-        return {'output': {'state': PREVIEW}, 'trust': verdict, 'next': 'blocked'}
+    from familiar.instance.gate import fixed_inputs
     folder = folder if folder is not None else folders(instance)[0]
-    return dict(_inspect(instance, folder), output={'state': PREVIEW}, trust=verdict)
+    with fixed_inputs():
+        materialized = _materialize(instance, folder)
+        try:
+            details = _inspect(instance, folder, materialized=materialized)
+        except (ValueError, KeyError, OSError) as exc:
+            # A missing paper in a draft can prevent a review fingerprint while its language units are usable.
+            details = dict(materialized[1], next='blocked', review_error=str(exc))
+        return dict(details, output={'state': PREVIEW})

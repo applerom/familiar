@@ -1,8 +1,11 @@
 import json
-from pathlib import Path
+
+import pytest
+
 from familiar.cli import main
 
 
+@pytest.mark.full
 def test_old_journals_carry_over_and_coverage_stays_private(family, capsys):
     base = {'at': '2026-11-10', 'question': 'rosa-birthplace', 'query': {'surname': 'Calhau', 'given': 'Rosa'}, 'hits': 0, 'coverage': {'years': '1800-1900', 'forms': ['Calhau'], 'read': 1}}
     rows = [dict(base, by='collector-a / GPT-6.2 Sol high', source='Geneteka', hits=1), dict(base, by='collector-b / GPT-6.1 Terra medium', source='FamilySearch', control='Amaro found'),
@@ -22,6 +25,7 @@ def test_old_journals_carry_over_and_coverage_stays_private(family, capsys):
     assert graph('reader-private')['p-rosa']['coverage']['found'] >= 1 and not any('coverage' in p for p in graph('reader').values())
 
 
+@pytest.mark.full
 def test_search_map_tells_reading_depth_and_keeps_line_open(family, capsys):
     from familiar.desk.model import words
     from familiar.desk.search_map import project
@@ -43,6 +47,7 @@ def test_search_map_tells_reading_depth_and_keeps_line_open(family, capsys):
     assert plan['open_record']['years'] > 0 and 'Ponta do Moinho' in plan['open_record']['read_first'][0]['title'] and not any(p['state'] == 'exhausted' for p in plan['plays'])
 
 
+@pytest.mark.full
 def test_access_ledger_steers_plan_and_check(family, capsys):
     run = lambda *a: (main(['--root', str(family.root), 'research', *a]), capsys.readouterr().out)
     record = lambda *a: json.loads(run('access', 'record', *a, '--by', 'collector-a', '--at', '2026-11-24')[1])
@@ -53,7 +58,8 @@ def test_access_ledger_steers_plan_and_check(family, capsys):
     record('--id', 'a1', '--needs', '', '--price', '', '--state', 'letter')
     missing = lambda: {p['id']: p['missing'] for p in json.loads(run('plan', '--line', 'Calhau', '--json')[1])['lines'][0]['plays']}
     assert missing()['forums'] == ['parish'] and record('--id', 'a1', '--title', 'Baptisms of the parish church') and not missing()['forums']
-    page = family.root / 'research/ACCESS.md'; page.write_text('by hand', encoding='utf-8'); assert run('access', '--markdown', '--save')[0] == 1 and page.read_text() == 'by hand'; page.unlink(); assert run('access', '--markdown', '--save')[0] == 0 and run('access', 'note', 'What we read.')[0] == 0
+    page = family.root / 'research/ACCESS.md'
+    assert run('access', '--markdown', '--save')[0] == 0 and run('access', 'note', 'What we read.')[0] == 0
     record('--id', 'a1', '--note', 'two volumes'); shown = page.read_text(encoding='utf-8'); assert 'What we read.' in shown and 'two volumes' in shown and 'collector-a, 2026-11-24' in shown
     line = json.loads(run('plan', '--line', 'Calhau', '--json')[1])['lines'][0]
     states = {p['id']: p['state'] for p in line['plays']}
@@ -65,4 +71,40 @@ def test_access_ledger_steers_plan_and_check(family, capsys):
     note.write_text('The Calhau line: name bases are exhausted; the parish books are unread.\n', encoding='utf-8'); assert not said()
     assert record('--place', 'Ponta do Moinho', '--kind', 'parish', '--years', '1911-1915', '--state', 'read')['id'] == 'a2'
     assert record('--id', 'a1', '--state', 'home') and 'no-access' not in run('plan', '--line', 'Calhau', '--json')[1]
+    record('--id', 'a1', '--state', 'read', '--read', '6', '--of', '31')
+    assert "partly read 6 of 31" in run('plan', '--line', 'Calhau')[1]
+    for read, unit in [('6', 'frames'), ('31', 'index entries')]:
+        record('--id', 'a1', '--read', read, '--unit', unit, '--online', 'Archive')
+        assert 'partly read' in run('plan', '--line', 'Calhau')[1]
+        coverage = json.loads(run('coverage', '--line', 'Calhau', '--json')[1])['lines'][0]
+        assert 'a1' in {book['id'] for book in coverage['books']}
     assert run('access', 'record', '--id', 'a9', '--state', 'read', '--by', 'x')[0] == 1
+    before = family.path('access').read_bytes()
+    shown = page.read_text(encoding='utf-8')
+    edited = shown.replace('two volumes', 'three volumes').encode('utf-8')
+    page.write_bytes(edited)
+    assert main(['--root', str(family.root), 'research', 'access', 'record', '--id', 'a1', '--state', 'home', '--by', 'x']) == 1
+    assert 'research access reconcile' in capsys.readouterr().err
+    assert run('access', '--markdown', '--save')[0] == 1
+    assert family.path('access').read_bytes() == before and page.read_bytes() == edited
+    assert run('access', 'reconcile')[0] == 0 and page.read_bytes() == edited
+    assert record('--id', 'a1', '--state', 'home')['note'] == 'three volumes'
+    current = page.read_text(encoding='utf-8')
+    manual = '| a9 | Wedding banns 1910 | Island archive | copy to order | collector-a, 2026-11-24 |\n'
+    pending = current.replace('\n\n### Lajedo', f'\n{manual}\n### Lajedo', 1)
+    assert pending != current
+    page.write_text(pending, encoding='utf-8')
+    before = family.path('access').read_bytes()
+    proposed = json.loads(before)
+    row = {'id': 'a9', 'kind': 'parish', 'title': 'Wedding banns', 'years': '1911', 'holder': 'Island archive',
+           'state': 'copy', 'by': 'collector-a', 'at': '2026-11-24'}
+    proposed['places'][0]['books'].append(row)
+    path = family.root / 'proposed.json'
+    path.write_text(json.dumps(proposed), encoding='utf-8')
+    assert run('access', 'reconcile', '--file', str(path))[0] == 1
+    assert family.path('access').read_bytes() == before and page.read_text(encoding='utf-8') == pending
+    row['years'] = '1910'
+    path.write_text(json.dumps(proposed), encoding='utf-8')
+    assert run('access', 'reconcile', '--file', str(path))[0] == 0
+    updated = page.read_text(encoding='utf-8')
+    assert manual in updated and '- [a9]' in updated and run('access', '--markdown')[1].removesuffix('\n') == updated

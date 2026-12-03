@@ -13,11 +13,13 @@ import Lightbox,{type Doc} from './lightbox';
 import {Face,region} from './portrait';
 import {storyParts,storyText} from '../stories';
 import {FeedFigure,tr,type Feed} from '../feed';
+import {KeepsakeFigure} from '../keepsake';
 import {plural,type Language} from '../i18n';
 const LIFE=/^(Рождение|Смерть|Брак|Погреб|Крещени|Иммигр|Проживан|Образован)/i;
 /** The card tells the leading version. A version weaker than this stays in the investigation. */
 const SHOWN_FROM=.3;
 const PLACEHOLDER=/Źródło/;// the projection replaces internal source titles with a trilingual placeholder; such sources stay uncounted and unlinked
+const pairedPhoto=(s:Row)=>['photo-restoration','photo-treatment'].includes(s.ours?.kind||s.kind);
 function Fact({f,data,labels,subject,language,own,open:openPaper}:{f:Row;data:Row;labels:Row;subject:string;language:Language;own:Paper[];open:(id:string)=>void}){
  const [open,setOpen]=useState(false);const long=(f.text||'').length>150;
  const tone=f.scope==='search'?'search':f.status;
@@ -61,12 +63,26 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
  const reportedKin=(p.reportedKinship||[]).filter((k:Row)=>k.viewer===me).map((k:Row)=>translated(k.text,language));
  const meNeedle=meQuery.trim().toLocaleLowerCase();
  const meHits=meNeedle?Object.values(model.info).filter(i=>isPerson(i)&&(i.name+' '+i.short).toLocaleLowerCase().includes(meNeedle)).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,8):[];
- const documentary=(f:Row)=>(f.sources||[]).some((sid:string)=>['archive-record','home-paper','record','document','image'].includes(data.sources[sid]?.kind)||data.sources[sid]?.record&&data.sources[sid]?.kind!=='memory'&&data.sources[sid]?.kind!=='gedcom'&&data.sources[sid]?.kind!=='import');
+ const documentary=(f:Row)=>(f.sources||[]).some((sid:string)=>['archive-record','home-paper','record','document','image','paper'].includes(data.sources[sid]?.kind)||data.sources[sid]?.record&&data.sources[sid]?.kind!=='memory'&&data.sources[sid]?.kind!=='gedcom'&&data.sources[sid]?.kind!=='import');
  const weak=(f:Row)=>typeof f.weight==='number'&&f.weight<SHOWN_FROM;
  const facts:Row[]=useMemo(()=>(p.facts||[]).filter((f:Row,i:number,a:Row[])=>!weak(f)&&f.text!==info.fullName&&f.text!==p.name&&f.text!==p.namePresentation?.full&&a.findIndex(g=>g.text===f.text)===i).sort((a:Row,b:Row)=>Number(documentary(b))-Number(documentary(a))||Number(a.scope==='search')-Number(b.scope==='search')),[p,data]);
  const ORDER=['Рожд','Крещ','Образ','Брак','Иммигр','Прожив','Смерт','Погреб'];const rankLife=(f:Row)=>{const i=ORDER.findIndex(k=>(f.label||'').startsWith(k));return i<0?ORDER.length:i};
- const lifeFacts=facts.filter(f=>!f.detailOnly&&(f.eventType||LIFE.test(f.label||''))&&f.scope!=='search').sort((a,b)=>Number(documentary(b))-Number(documentary(a))||rankLife(a)-rankLife(b));const other=facts.filter(f=>!f.detailOnly&&!lifeFacts.includes(f));
- const found=other.filter(f=>documentary(f)||f.status==='verified');const memories=other.filter(f=>!found.includes(f));const details=facts.filter(f=>f.detailOnly);
+ const birthFact=(f:Row)=>f.eventType==='birth'||f.label?.split(' · ')[0]==='Рождение';
+ const lifeRows=facts.filter(f=>!f.detailOnly&&(f.eventType||LIFE.test(f.label||''))&&f.scope!=='search');
+ const firstBirth=lifeRows.find(birthFact);
+ const birthDate=firstBirth?.text?.split(' · ')[0];
+ const hasBirthPlace=(f:Row)=>{
+  const [date,place]=f.text.split(' · ');
+  return place&&lifeFactText(`${date} · ${place}`,language)!==lifeFactText(date,language);
+ };
+ // A date-only row can give way to a visible, fuller account of the same date.
+ const birth=birthDate&&firstBirth&&!hasBirthPlace(firstBirth)
+  ?lifeRows.find(f=>birthFact(f)&&f.text?.split(' · ')[0]===birthDate&&hasBirthPlace(f))||firstBirth
+  :firstBirth;
+ const lifeFacts=lifeRows.filter(f=>!birthFact(f)||f===birth)
+  .sort((a,b)=>Number(documentary(b))-Number(documentary(a))||rankLife(a)-rankLife(b));
+ const other=facts.filter(f=>!f.detailOnly&&!lifeRows.includes(f));
+ const found=other.filter(f=>documentary(f)||f.status==='verified');const memories=other.filter(f=>!found.includes(f));
  const dropped=useMemo(()=>weakOnlySources(p,SHOWN_FROM),[p]);
  // the person's own papers first; a paper that names somebody else and only mentions this person follows
  const own=useMemo(()=>{
@@ -75,22 +91,26 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
   const rank=(x:Paper)=>names(x,id)?0:x.people.some(o=>o!==id&&names(x,o))?2:1;
   const mine=papers.filter(x=>x.people.includes(id));
   return pictured([0,1,2].flatMap(r=>mine.filter(x=>rank(x)===r)))},[papers,id,model]);const openOwn=(sid:string)=>openPaper(sid,own.map(x=>x.id));
- const photos:Doc[]=useMemo(()=>(p.media||[]).filter((m:Row)=>m.asset&&m.photo&&m.kind!=='photo-restoration'&&m.ours?.kind!=='photo-restoration')
+ const photos:Doc[]=useMemo(()=>(p.media||[]).filter((m:Row)=>m.asset&&m.photo&&!pairedPhoto(m))
   .sort((a:Row,b:Row)=>Number(a.type==='grave')-Number(b.type==='grave')).map((m:Row):Doc=>({sid:m.sid,title:m.title||'',reading:translated(m.description,language),asset:m.asset,photo:true,crop:region(m.crop)})),[p,language]);
  // A story may have a simple part first and details after a line of dashes; illustrations are period pictures, not family documents.
- const paired=(s:Row)=>s.kind==='photo-restoration'||s.ours?.kind==='photo-restoration';
- const restored=[...(p.illustrations||[]),...(p.media||[])].filter(paired);
- const pics:Doc[]=useMemo(()=>(p.illustrations||[]).filter((s:Row)=>s.asset&&!paired(s)).map((s:Row,i:number)=>({sid:'ill:'+i,title:[inLanguage(s.caption,language),s.credit].filter(Boolean).join(' · '),asset:s.asset,photo:true,href:s.url,hrefLabel:labels.storyPicSource})),[p,language,labels]);
- // the face that leads the card opens its photograph whole; a restored portrait opens with its original one tap away
+ const paired=[...(p.illustrations||[]),...(p.media||[])].filter(s=>pairedPhoto(s)&&(!info.portrait?.pair||s.ours?.asset!==info.portrait.pair.ours?.asset));
+ const pics:Doc[]=useMemo(()=>(p.illustrations||[]).filter((s:Row)=>s.asset&&!pairedPhoto(s)).map((s:Row,i:number)=>({sid:'ill:'+i,title:[inLanguage(s.caption,language),s.credit].filter(Boolean).join(' · '),asset:s.asset,photo:true,href:s.url,hrefLabel:labels.storyPicSource})),[p,language,labels]);
  const portrait=info.portrait;
- const lead:Doc[]=portrait&&!photos.some(d=>d.sid===portrait.sid)?[{sid:portrait.sid,title:portrait.title,asset:portrait.asset,originalAsset:portrait.original,photo:true,crop:portrait.crop}]:[];
+ const portraitTitle=tr(portrait?.title,language);
+ const original=portrait?.original;
+ const lead:Doc[]=portrait&&!photos.some(d=>d.sid===portrait.sid)?[{
+  sid:portrait.sid,title:original?[tr(original.caption,language),original.credit].filter(Boolean).join(' · '):portraitTitle,
+  asset:original?.asset||portrait.asset,photo:true,crop:original?undefined:portrait.crop
+ }]:[];
  const viewer=[...lead,...photos,...pics];
  const openFace=()=>setLb(Math.max(0,viewer.findIndex(d=>d.sid===portrait?.sid)));
- const face=(cls:string)=>portrait?<button className={'card-face '+cls} onClick={openFace} aria-label={labels.photos+': '+portrait.title}><Face key={portrait.asset} portrait={portrait} alt={info.short}/></button>:null;
+ const face=(cls:string)=>portrait?<button className={'card-face '+cls} onClick={openFace} aria-label={original?labels.feedRealTab:labels.photos+': '+portraitTitle}><Face key={portrait.asset} portrait={portrait} alt={info.short}/></button>:null;
  const known=[...found,...memories];const shown=all?known:known.slice(0,4);
- const {slots,extra}=model.parents(id);const parents=slots.filter(s=>s&&!s.gap&&!s.weak) as Slot[];const leads=slots.filter(s=>s&&(s.gap||s.weak)) as Slot[];const downs=model.descendantsBelow(id);
+ const {slots,extra}=model.parents(id);const origin=(s:Slot)=>s.link?.type==='possible_ancestor';
+ const parents=slots.filter(s=>s&&!s.gap&&!s.weak&&!origin(s)) as Slot[];const leads=slots.filter(s=>s&&(s.gap||s.weak||origin(s))) as Slot[];const downs=model.descendantsBelow(id);
  // a possible ancestor across generations nobody has found yet: the recorded number or range of the missing ones
- const gapText=(s:Slot)=>{const lo=Number(s.link?.missing)||s.gap||0,hi=Number(s.link?.missing_max)||lo;return String(labels.lineGap||'{n}').replace('{n}',hi>lo?`${lo}–${hi}`:String(lo))};
+ const gapText=(s:Slot)=>{const lo=s.link?.missing??s.gap??0,hi=s.link?.missing_max??lo;return String(labels.lineGap||'{n}').replace('{n}',hi>lo?`${lo}–${hi}`:String(lo))};
  const linked=slots.filter(s=>s?.link&&translated(s.link.basis||s.link.text,language)) as Slot[];
  const identities:Row[]=p.probableIdentities||[];
  const possible=identities.filter(x=>data.presentationAliases?.[x.alias]===id);
@@ -110,12 +130,31 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
  const confirmation=info.confirmation&&info.confirmation.level!=='mention'?confirmationText(info.confirmation,language):'';
  const connection=translated(info.connectionNote,language),dateBasis=translated(info.dateBasis,language),birthGuess=guessBasis(info,model,language);
  // how a document spelled the name (the old orthography, the case of the act, Latin): with its document, in "More"
- const writtenNames=[...new Map((p.names||[]).filter((n:Row)=>DOCUMENT_NAME_TYPES.includes(n.type)&&typeof n.display==='string'&&n.display.trim()&&n.display.trim()!==info.fullName&&n.display.trim()!==info.short)
-  .map((n:Row)=>[n.display.trim(),(n.provenance||[]).map((sid:string)=>data.sources[sid]?.title).filter((t:string)=>t&&!PLACEHOLDER.test(t))] as [string,string[]])).entries()];
+ const writtenForms=new Map<string,Set<string>>();
+ const nameForm=(name:string)=>name.normalize('NFC').trim().replace(/\s+/g,' ');
+ for(const n of p.names||[]){
+  if(!DOCUMENT_NAME_TYPES.includes(n.type)||typeof n.display!=='string')continue;
+  const name=nameForm(n.display);
+  if(!name||name===info.fullName||name===info.short)continue;
+  const sources=writtenForms.get(name)||new Set<string>();
+  for(const sid of n.provenance||[])sources.add(sid);
+  writtenForms.set(name,sources);
+ }
+ const writtenNames=[...writtenForms].map(([name,sources])=>[name,[...new Set([...sources]
+  .map(sid=>data.sources[sid]?.title).filter(t=>t&&!PLACEHOLDER.test(t)))]] as const);
+ const details=facts.filter(f=>{
+  if(!f.detailOnly)return false;
+  const sources=f.text&&!f.eventType&&!f.basis?writtenForms.get(nameForm(f.text)):undefined;
+  return !sources||!f.sources?.length||!f.sources.every((sid:string)=>sources.has(sid));
+ }).map(f=>birthFact(f)&&f.sources?.some((sid:string)=>data.sources[sid]?.kind==='gedcom')
+  ?{...f,label:labels.birthInExport}:f);
  // what was told or read stays on record beside the reading the card tells; what the family declined is not told again
  const amended:Row[]=(p.amendments||[]).filter((a:Row)=>a.state!=='declined');
  const hasEvidence=!!(amended.length||confirmation||evidenceSids.length||connection||dateBasis||birthGuess||linked.length||sameAs.length||writtenNames.length);
  const incompleteName=!(p.names||[]).some((n:Row)=>n.given&&n.surname);
+ const keepsakes=new Map(((data.feeds||[]) as Feed[]).flatMap(feed=>feed.chapters)
+  .flatMap(chapter=>chapter.keepsakes||[]).filter(item=>item.owners.includes(id))
+  .map(item=>[item.asset,item] as const));
  return <aside ref={root} data-feedback-person={id} data-feedback-person-label={info.short} data-ask-kin={askKin||undefined} className={'panel'+(expanded?' open':'')} aria-live="polite">
   <div className={'panel-peek'+(portrait?' with-face':'')}>{face('peek-face')}<button className="peek" onClick={()=>setExpanded(!expanded)} aria-expanded={expanded}>
    <span className="grab" aria-hidden="true"/>
@@ -126,7 +165,9 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
   </button>{showFamily&&<button className="show-person-family" onClick={showFamily}>{labels.treeShowFamily}</button>}</div>
   <div className="body">
    {incompleteName&&feedbackEnabled()&&<section className="group ask"><Feedback subject={id} language={language} kind="name_person"/></section>}
-   <header className={portrait?'with-face':undefined}>{face('header-face')}<h2 className={info.unnamed?'unnamed':undefined}>{info.short}<ConfirmationMark value={info.confirmation} language={language}/></h2>{p.disambiguator?.[language]&&<p className="note">{p.disambiguator[language]}</p>}{info.showMaiden&&info.maidenShown&&<p className="note maiden">{labels.maidenLabel+': '+info.maidenShown}</p>}{info.fullName!==info.short&&<p className="note">{labels.fullName}: {info.fullName}</p>}{info.alt&&<p className="note">{labels.variants}: {info.alt}</p>}{info.note&&line&&<p className="note">{info.note}</p>}{line&&<p className="life">{line}</p>}{married.filter((m:string)=>!info.short.includes(m)).map((m:string,i:number)=><p className="note" key={i}>{labels.married}: {m}</p>)}</header>
+   <header className={portrait?'with-face':undefined}>{!portrait?.pair&&face('header-face')}<h2 className={info.unnamed?'unnamed':undefined}>{info.short}<ConfirmationMark value={info.confirmation} language={language}/></h2>{p.disambiguator?.[language]&&<p className="note">{p.disambiguator[language]}</p>}{info.showMaiden&&info.maidenShown&&<p className="note maiden">{labels.maidenLabel+': '+info.maidenShown}</p>}{info.fullName!==info.short&&<p className="note">{labels.fullName}: {info.fullName}</p>}{info.alt&&<p className="note">{labels.variants}: {info.alt}</p>}{info.note&&line&&<p className="note">{info.note}</p>}{line&&<p className="life">{line}</p>}{married.filter((m:string)=>!info.short.includes(m)).map((m:string,i:number)=><p className="note" key={i}>{labels.married}: {m}</p>)}</header>
+   {portrait?.pair&&<FeedFigure key={portrait.sid} f={portrait.pair} labels={labels} language={language}/>}
+   {[...keepsakes.values()].map(item=><KeepsakeFigure key={item.asset} item={item} language={language}/>)}
    {!simple&&typeof p.summary==='string'&&p.summary&&<p className="card-summary">{p.summary}</p>}
    {info.connector&&translated(info.connectorBasis,language)&&<p className="note connector-explanation">{translated(info.connectorBasis,language)}</p>}
    {showFamily&&<button className="show-person-family panel-family-action" onClick={showFamily}>{labels.treeShowFamily}</button>}
@@ -135,7 +176,7 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
    <div className="kin">{me&&model.info[me]?<>{reportedKin.length?<span>{reportedKin.join(' · ')}</span>:rel?<KinshipExplanation relation={rel} model={model} labels={labels} language={language}/>:null}</>
     :<>{kin.map((k,i)=><span key={i}>{k}</span>)}</>}
    </div>
-   {restored.map((f:Row,i:number)=><FeedFigure key={'restored:'+id+':'+i} f={f as any} labels={labels} language={language}/>)}
+   {paired.map((f:Row,i:number)=><FeedFigure key={'photo:'+id+':'+i} f={f as any} labels={labels} language={language}/>)}
    {simple&&<section className={'story'+(more?' layered':'')}>
     <h3 className="eyebrow"><i className="st-dot" aria-hidden="true"/>{labels.story}</h3>
     <div className="story-simple">{paras(simple)}</div>
@@ -173,7 +214,7 @@ export default function PersonPanel({data,model,id,go,showFamily,labels,language
    {group(labels.lineLeadsTo,leads.filter(s=>!s.weak).map(s=>chip(s.id,model.connectionLevel(s)===3,gapText(s))))}
    <SecondWay model={model} id={id} labels={labels} go={go}/>
    {group(labels.lineMaybe,leads.filter(s=>s.weak).map(s=>chip(s.id,true,s.gap?gapText(s):'')))}
-   {group(labels.lineDown,downs.map(d=>chip(d.id,model.connectionLevel(d.slot)>1,d.slot.gap?gapText(d.slot):'')))}
+   {group(labels.lineDown,downs.map(d=>chip(d.id,model.connectionLevel(d.slot)>1,origin(d.slot)||d.slot.gap?gapText(d.slot):'')))}
    {group(labels.spouses,spouses.map(s=>chip(s,model.connectionLevel(spouseLink(s))===3)))}
    {group(labels.children,kids.map(k=>chip(k)))}
    {group(labels.siblings,sibs.map(s=>chip(s)))}

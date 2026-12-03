@@ -6,6 +6,7 @@
 # - the bucket denies public access and both origins allow only this distribution [review: engine lead]
 # - feedback retains bounded literal text, extensible context and atomic idempotency without a cooldown [review: engine lead]
 # - shared login never identifies an owner: correspondence pages and feedback are refused or excluded [review: engine lead]
+# - the published shared binding authorizes photo choices only for its bound subject [review: engine lead]
 # CHANGES_WITH:
 # - MOD-DESK-AWS (stack parameters and outputs)
 # - MOD-DESK-CLIENT (body digest and request schema)
@@ -97,13 +98,16 @@ Resources:
         function resourcePath(uri) {
           try {
             if (typeof uri !== 'string' || uri[0] !== '/') return null;
-            const decoded = decodeURIComponent(uri).toLowerCase();
+            var decoded = decodeURIComponent(uri).toLowerCase();
             if (decoded[0] !== '/' || /[%\\?#\s\x00-\x1f\x7f]/.test(decoded)) return null;
-            const parts = [];
-            for (const part of decoded.split('/')) {
+            var segments = decoded.split('/');
+            var parts = [];
+            // CloudFront Functions reject `for...of`; keep plain indexed loops here.
+            for (var i = 0; i < segments.length; i++) {
+              var part = segments[i];
               if (!part || part === '.') continue;
               if (part === '..') { if (!parts.length) return null; parts.pop(); }
-              else { const clean = part.replace(/\.+$/, ''); if (!clean) return null; parts.push(clean); }
+              else { var clean = part.replace(/\.+$/, ''); if (!clean) return null; parts.push(clean); }
             }
             return '/' + parts.join('/');
           } catch (_) { return null; }
@@ -128,7 +132,9 @@ Resources:
                   - !Sub '${Bucket.Arn}/feedback/inbox/*'
               - Effect: Allow
                 Action: s3:GetObject
-                Resource: !Sub '${Bucket.Arn}/feedback/inbox/*'
+                Resource:
+                  - !Sub '${Bucket.Arn}/feedback/inbox/*'
+                  - !Sub '${Bucket.Arn}/site/desk/photo-people.json'
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Bucket.Arn
@@ -169,14 +175,14 @@ Resources:
       Code:
         ZipFile: |
           import base64
-          import json
           import os
           import uuid
           import re
-          from datetime import datetime, timezone
+          from datetime import timezone
           from urllib.parse import unquote
           import boto3
           from botocore.exceptions import ClientError
+          # PHOTO_CHOICE_RULES
           s3 = boto3.client('s3')
           def reply(status, value):
               return {'statusCode': status, 'headers': {'content-type': 'application/json',
@@ -222,6 +228,35 @@ Resources:
               return (data.get('kind') in {'correspondence_sent', 'correspondence_reply'}
                       or data.get('screen', '').lower() == 'correspondence'
                       or page.startswith('/desk/correspondence'))
+
+          def inbox_object(key):
+              return json.loads(s3.get_object(Bucket=os.environ['BUCKET'], Key=key)['Body'].read())
+
+          def photo_binding(subject):
+              if not subject or len(subject) > 200:
+                  return {}
+              try:
+                  index = inbox_object('site/desk/photo-people.json')
+              except ClientError as error:
+                  # This role cannot list site keys, so an unpublished index can also return 403.
+                  if error.response['Error']['Code'] in {'NoSuchKey', 'AccessDenied'}:
+                      return {}
+                  raise
+              return index if index.get('shared_person') == subject else {}
+
+          def inbox_items():
+              for page in s3.get_paginator('list_objects_v2').paginate(Bucket=os.environ['BUCKET'], Prefix='feedback/inbox/'):
+                  for obj in page.get('Contents', []):
+                      yield inbox_object(obj['Key'])
+
+          def duplicate(key, data):
+              if data['kind'] == PHOTO_CHOICE:
+                  previous = inbox_object(key)
+                  if any(previous.get(k) != data[k] for k in
+                         ('kind', 'subject', 'sender', 'photo_choice_mode', 'photo_choice_allowed')):
+                      return reply(409, {'error': 'id_conflict'})
+              return reply(200, {'id': data['id'], 'duplicate': True})
+
           def handler(event, context):
               method = event.get('requestContext', {}).get('http', {}).get('method')
               if event.get('rawPath') != '/api/feedback' or method not in {'POST', 'GET'}:
@@ -229,17 +264,24 @@ Resources:
               if method == 'GET':
                   query = event.get('queryStringParameters') or {}
                   subject = query.get('subject', '')
+                  if query.get('photo_choice') == '1':
+                      index = photo_binding(subject)
+                      if not index:
+                          return reply(403, {'error': 'principal'})
+                      people = index['people']
+                      choices = (item for item in inbox_items() if item.get('kind') == PHOTO_CHOICE
+                                 and people.get(item.get('subject')) == subject)
+                      return reply(200, {'mode': 'self', 'default': index['default'],
+                          'choice': choice_state(choices, people).get(subject)})
                   identities = set(query.get('ids', '').split(',')) - {''}
                   if not identities and (not subject or len(subject) > 200):
                       return reply(400, {'error': 'subject_required'})
                   items = []
-                  for page in s3.get_paginator('list_objects_v2').paginate(Bucket=os.environ['BUCKET'], Prefix='feedback/inbox/'):
-                      for obj in page.get('Contents', []):
-                          item = json.loads(s3.get_object(Bucket=os.environ['BUCKET'], Key=obj['Key'])['Body'].read())
-                          if item.get('kind') in {'ask_answer', 'ask_state'} or str(item.get('subject', '')).startswith('amendment:') or owner_only(item):
-                              continue
-                          if item.get('id') in identities or subject and any(item.get(k) == subject for k in ('subject', 'anchor', 'question', 'ask_id', 'person')):
-                              items.append({k: v for k, v in item.items() if k not in {'status', 'reply'}})
+                  for item in inbox_items():
+                      if item.get('kind') in {'ask_answer', 'ask_state', PHOTO_CHOICE} or str(item.get('subject', '')).startswith('amendment:') or owner_only(item):
+                          continue
+                      if item.get('id') in identities or subject and any(item.get(k) == subject for k in ('subject', 'anchor', 'question', 'ask_id', 'person')):
+                          items.append({k: v for k, v in item.items() if k not in {'status', 'reply'}})
                   return reply(200, {'items': items})
               headers = event.get('headers', {})
               if headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
@@ -280,21 +322,27 @@ Resources:
                   return reply(403, {'error': 'owner_required'})
               if data.get('subject', '').startswith('amendment:'):
                   return reply(403, {'error': 'invalid_feedback'})
+              if data['kind'] == PHOTO_CHOICE:
+                  subject = data.get('subject', '')
+                  if not photo_binding(subject) or not choice_allowed(data, sender := shared_choice_sender(subject)):
+                      return reply(403, {'error': 'principal'})
+                  data['sender'] = sender
+                  allowed += ['sender', 'photo_choice_mode', 'photo_choice_allowed']
               data = {k: v for k, v in data.items() if k in allowed or k == 'new_person' or k in ASK_FIELDS}
+              data.update({'schema_version': 1, 'id': identity,
+                  'received_at': datetime.now(timezone.utc).isoformat()})
               key = 'feedback/inbox/' + identity + '.json'
               existing = s3.list_objects_v2(Bucket=os.environ['BUCKET'], Prefix=key, MaxKeys=1)
               if any(obj['Key'] == key for obj in existing.get('Contents', [])):
-                  return reply(200, {'id': identity, 'duplicate': True})
-              data.update({'schema_version': 1, 'id': identity,
-                  'received_at': datetime.now(timezone.utc).isoformat()})
+                  return duplicate(key, data)
               try:
-                  s3.put_object(Bucket=os.environ['BUCKET'], Key='feedback/inbox/' + identity + '.json',
+                  s3.put_object(Bucket=os.environ['BUCKET'], Key=key,
                       Body=(json.dumps(data, ensure_ascii=False) + '\n').encode('utf-8'),
                       IfNoneMatch='*', ContentType='application/json; charset=utf-8')
               except ClientError as exc:
                   if exc.response['Error']['Code'] != 'PreconditionFailed':
                       raise
-                  return reply(200, {'id': identity, 'duplicate': True})
+                  return duplicate(key, data)
               return reply(201, {'id': identity})
   FeedbackUrl:
     Type: AWS::Lambda::Url

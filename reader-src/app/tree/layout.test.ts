@@ -1,7 +1,17 @@
 import {expect, test} from 'bun:test';
-import {buildModel,type Row} from './model';
-import {fitView,layoutTree} from './layout';
+import {buildModel,lifeLabel,type Row} from './model';
+import {fitView,layoutTree,levelRange} from './layout';
 import {buildOverview} from './overview';
+
+test('an empty birth presentation keeps a sourced reading ahead of a kin estimate', () => {
+  const person = {id: 'p-amaro', name: 'Amaro Ferrolho', cardPresentation: {birth: ''}, birthGuess: {year: 1885},
+    events: [{type: 'birth', date: '1896', status: 'candidate', provenance: ['age-paper']}]};
+  const sources = {'age-paper': {id: 'age-paper', kind: 'archive-record', title: 'Invented service paper'}};
+  const make = (row: Row, cited = sources) => buildModel({people: {'p-amaro': row}, sources: cited, families: [], edges: []}).info['p-amaro'];
+  expect(make(person)).toMatchObject({birth: 1896, birthText: '≈1896', approx: true, guess: undefined});
+  expect(make({...person, cardPresentation: {birth: '', birthKind: 'withheld'}}).birthText).toBe('≈1885');
+  expect(make(person, {'age-paper': {id: 'age-paper', kind: 'archive-record', title: ''}}).birthText).toBe('≈1885');
+});
 
 // On a phone, the old fit clipped the child's tile while the panel listed the child.
 test('the tree counts known relatives and fits the central couple with its children', () => {
@@ -103,6 +113,46 @@ test('a possible ancestor stands above missing generations and a weak one is not
       }
     }
   }
+});
+
+test('a centuries-long gap stays dotted and both of its ends can be reached', () => {
+  const people: Record<string, Row> = {};
+  const edges: Row[] = [];
+  for (let n = 0; n <= 8; n++) {
+    people['near'+n] = {name: 'Reader '+n, events: [{tag: 'BIRT', date: String(2000 - n*32)}]};
+    if (n) edges.push({child: 'near'+(n-1), parent: 'near'+n, role: 'отец', status: 'export'});
+  }
+  people.older = {name:'Older Reader', events:[{type:'floruit', date:'1430'}]};
+  const associations = [{type:'possible_ancestor', from:'older', to:'near8', missing:9, weight:.55, main_line:true}];
+  const model = buildModel({root:'near0', people, edges, associations});
+  for (const width of [390,1440]) {
+    const range = levelRange(model, 'near0', width, 640);
+    expect(range.turns.slice(-2)).toEqual([8,18]);
+    const up = layoutTree(model, 'near0', width, range.max);
+    const down = layoutTree(model, 'older', width, 1);
+    expect(up.depth).toBe(18);
+    expect(up.visible.has('older') && down.visible.has('near8')).toBe(true);
+    for (const view of [up,down]) {
+      const gap = view.tiles.filter(t=>t.gap);
+      expect(gap).toHaveLength(9);
+      expect(gap.every(tile=>tile.status==='probable')).toBe(true);
+      expect(gap.flatMap(tile=>tile.yearMark?[tile.yearMark]:[])).toEqual([1500,1600,1700]);
+    }
+    const fit = fitView(up,width,640,true);
+    expect(fit.y + up.tiles.find(t=>t.id==='older')!.y*fit.k).toBeLessThan(80);
+  }
+  expect(buildOverview(model)?.years.get('older')).toBe(1430);
+});
+
+test('a range starting at zero can stay short while a baptism keeps its own date', () => {
+  const people = {reader:{name:'Reader',events:[{type:'baptism',date:'1794',status:'verified'}],
+    birthGuess:{year:1790,exact:1792}}, elder:{name:'Elder Reader'}};
+  const associations = [{type:'possible_ancestor',from:'elder',to:'reader',missing:0,missing_max:1,weight:.55,main_line:true}];
+  const model = buildModel({root:'reader',people,edges:[],associations});
+  const tree = layoutTree(model,'reader',390);
+  expect(tree.tiles.some(tile=>tile.gap)).toBe(false);
+  expect(tree.links.find(link=>link.ids.includes('elder'))?.status).toBe('probable');
+  expect(lifeLabel(model.info.reader,{placeRoles:{baptism:'bapt.:'}},'en')).toBe('bapt. 1794');
 });
 
 // The family's main line is drawn as a probable line whatever its weight; assumptions above it keep the chain whole.
@@ -241,4 +291,24 @@ test('the whole tree fades a line by every link on the way down; records stay fi
   // 0.98 · 0.7 = 0.69 firm; · 0.7 = 0.48 probable; four links down 0.24: our version
   expect(['b1', 'b2', 'b4', 'b12'].map(id => ov.hold.get(id))).toEqual([1, 2, 3, 3]);
   expect(ov.hold.get('r12')).toBe(1);
+});
+
+// One possible_ancestor link from a reconstituted parish drew the whole nest (178 people) as the family's tree.
+test('a possible origin is drawn and counted as a line with its brothers and sisters, not the nest it touches', () => {
+  const people: Record<string, Row> = {}, edges: Row[] = [];
+  const add = (id: string, birth: number, sex = 'M') => { people[id] = {id, sex, name: 'Person ' + id, events: [{tag: 'BIRT', date: String(birth)}]}; };
+  const parent = (child: string, p: string, role = 'отец') => edges.push({child, parent: p, role, status: 'verified'});
+  add('home', 1990); add('father', 1960); parent('home', 'father');
+  // the nest: the anchor, his father, his brother, the brother's son, the anchor's own son, a stranger's yard
+  for (const [id, y] of [['anchor', 1864], ['anchor-father', 1830], ['brother', 1866], ['nephew', 1890], ['son', 1890], ['yard', 1860], ['rival', 1894]] as const) add(id, y);
+  parent('anchor', 'anchor-father'); parent('brother', 'anchor-father'); parent('nephew', 'brother'); parent('son', 'anchor');
+  const associations = [
+    {type: 'possible_ancestor', from: 'anchor', to: 'father', weight: .13, main_line: true, missing: 1, status: 'hypothesis'},
+    {type: 'possible_parent', from: 'rival', to: 'father', weight: .02, status: 'hypothesis'},
+    {type: 'sibling', from: 'yard', to: 'nephew', status: 'hypothesis'}];
+  const m = buildModel({root: 'home', people, edges, associations});
+  expect([...m.familyPeople].sort()).toEqual(['anchor', 'anchor-father', 'brother', 'father', 'home']);
+  expect([...buildOverview(m)!.pos.keys()].sort()).toEqual([...m.familyPeople].sort());
+  // the nest is reached from its anchor: his own son stands on his card and on the stage
+  expect(m.children('anchor')).toEqual(['son']);
 });

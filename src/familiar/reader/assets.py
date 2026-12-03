@@ -4,9 +4,12 @@
 # INVARIANTS:
 # - media paths and digests cannot escape or silently change [review: engine lead]
 # - embedded metadata cannot cross an unrecognized binary format [review: engine lead]
+# - a publication refusal identifies the input file [review: engine lead]
 # - asset collection follows declared reference fields, never same-named prose [review: engine lead]
 # - a document's anchor to the reader root is navigation, never a media dependency [review: engine lead]
 # - an archival gallery photo resolves without replacing the existing media catalogue [review: engine lead]
+# - family-only keepsake artwork has no public asset path, including a second reference or dependency [test: tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory]
+# - a held image and its derived bytes stay out of public packets, under every registered or generated name [test: scripts/check_demo_visibility.py::check_sign_renditions]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (all reachable asset text is scanned by the projection)
 # - docs/reader-export.md
@@ -22,14 +25,18 @@ def sha256(path):
     return input_digest(path)
 
 
-def publication_bytes(data, name):
+def publication_bytes(data, name, *, source=None):
     """Default-deny embedded metadata; original bytes are never edited.
 
     Only rendering chunks are declared for binary images. Opaque formats need
     a supported derivative; changing a file extension does not grant publication.
     """
+    location = source if source is not None else name
     if name.endswith(('.html', '.svg', '.txt')):
-        data.decode('utf-8-sig')
+        try:
+            data.decode('utf-8-sig')
+        except UnicodeDecodeError as error:
+            raise ValueError(f'{location}: {error}') from error
         return data
     if data.startswith(b'\x89PNG\r\n\x1a\n'):
         allowed = {b'IHDR', b'PLTE', b'IDAT', b'IEND', b'tRNS', b'sRGB', b'gAMA', b'cHRM', b'pHYs', b'sBIT'}
@@ -38,28 +45,28 @@ def publication_bytes(data, name):
             length = int.from_bytes(data[at:at + 4], 'big')
             kind = data[at + 4:at + 8]
             if kind not in allowed or at + length + 12 > len(data):
-                raise ValueError(f'undeclared embedded PNG metadata or invalid chunk: {kind!r}')
+                raise ValueError(f'{location}: undeclared embedded PNG metadata or invalid chunk: {kind!r}')
             at += length + 12
             if kind == b'IEND':
                 if at != len(data):
-                    raise ValueError('undeclared trailing image metadata')
+                    raise ValueError(f'{location}: undeclared trailing image metadata')
                 return data
-        raise ValueError('incomplete PNG')
+        raise ValueError(f'{location}: incomplete PNG')
     if data.startswith(b'\xff\xd8'):
         if not data.endswith(b'\xff\xd9'):
-            raise ValueError('incomplete JPEG or undeclared trailing metadata')
+            raise ValueError(f'{location}: incomplete JPEG or undeclared trailing metadata')
         # Entropy coding escapes literal FF bytes; these sequences are markers.
         for marker in [*range(0xE1, 0xEE), 0xEF, 0xFE]:
             if bytes([0xFF, marker]) in data:
-                raise ValueError('undeclared embedded JPEG metadata; use a clean derivative')
+                raise ValueError(f'{location}: undeclared embedded JPEG metadata; use a clean derivative')
         for marker, signature in [(0xE0, b'JFIF\x00'), (0xEE, b'Adobe')]:
             at = 0
             while (at := data.find(bytes([0xFF, marker]), at)) >= 0:
                 if data[at + 4:at + 9] != signature:
-                    raise ValueError('undeclared JPEG application segment')
+                    raise ValueError(f'{location}: undeclared JPEG application segment')
                 length = int.from_bytes(data[at + 2:at + 4], 'big')
                 if (marker == 0xE0 and (at + 18 > len(data) or length != 16 + 3 * data[at + 16] * data[at + 17])) or (marker == 0xEE and length != 14):
-                    raise ValueError('undeclared JPEG application metadata length')
+                    raise ValueError(f'{location}: undeclared JPEG application metadata length')
                 at += 2
         return data
     if data.startswith(b'RIFF') and data[8:12] == b'WEBP':
@@ -68,12 +75,12 @@ def publication_bytes(data, name):
             kind = data[at:at + 4]
             length = int.from_bytes(data[at + 4:at + 8], 'little')
             if kind not in {b'VP8 ', b'VP8L', b'VP8X', b'ALPH', b'ANIM', b'ANMF'}:
-                raise ValueError('undeclared embedded WebP metadata')
+                raise ValueError(f'{location}: undeclared embedded WebP metadata')
             at += 8 + length + length % 2
         if at == len(data):
             return data
-        raise ValueError('invalid WebP')
-    raise ValueError('unsupported opaque reader media; supply PNG, JPEG, WebP or checked textual derivative')
+        raise ValueError(f'{location}: invalid WebP')
+    raise ValueError(f'{location}: unsupported opaque reader media; supply PNG, JPEG, WebP or checked textual derivative')
 
 
 def relative(value):
@@ -171,12 +178,76 @@ def used_assets(value, assets):
     return used
 
 
-def dependencies(used, media, pages):
+def manifest_rows(instance):
+    from familiar.feeds.builder import read
+    from familiar.instance.gate import shared
+
+    return shared(instance, 'media-manifest-rows',
+                  lambda: {row['export']: row for row in read(instance.path('media') / 'manifest.json', {}).get('assets', [])})
+
+
+def image_restrictions(instance, names):
+    """Follow identical bytes and declared derivatives across delivery catalogues."""
+    from familiar.instance.gallery import photographs
+
+    rows = manifest_rows(instance) | {name: dict(photo, source_sha256=photo['original_sha256'])
+                                      for name, photo in photographs(instance).items()}
+    digests = {rows[name]['sha256'] for name in names if name in rows}
+    while derived := {row['sha256'] for row in rows.values()
+                      if row.get('source_sha256') in digests and row['sha256'] not in digests}:
+        digests.update(derived)
+    return set(names) | {name for name, row in rows.items() if row['sha256'] in digests}, digests
+
+
+def bind_image_origin(instance, image):
+    """The registered bytes retain their paper and rights under alternate names."""
+    rows = manifest_rows(instance)
+    def assets(picture):
+        if isinstance(picture, str):
+            yield picture.lstrip('/')
+        elif isinstance(picture, dict):
+            for key in ('asset', 'full', 'orig', 'ours'):
+                yield from assets(picture.get(key))
+            for version in picture.get('versions', []):
+                yield from assets(version)
+
+    names = set(assets(image))
+    digests = {rows[name]['sha256'] for name in names if name in rows}
+    origins = [row.get('origin') for name, row in rows.items() if name in names or row['sha256'] in digests]
+    origins = [origin for origin in origins if isinstance(origin, dict)]
+    records = set(image.get('_image_records', [])) | {origin['record'] for origin in origins if origin.get('record')}
+    if records:
+        image['_image_records'] = sorted(records)
+    if any(origin.get('family_only') for origin in origins):
+        image['family_only'] = True
+
+
+def private_keepsakes(instance):
+    """Find family-only artwork, including alternate exports of the same file."""
+    from familiar.feeds.service import folders, read
+    from familiar.instance.gate import shared
+
+    def find():
+        names = set()
+        for folder in folders(instance):
+            artwork = {item['asset'] for items in read(folder / 'keepsakes.json', {}).values() for item in items
+                       if item.get('family_only') and item.get('asset')}
+            sign = read(folder / 'feed.json', {}).get('sign') or {}
+            if artwork and sign.get('keepsake') in artwork:
+                artwork.add(sign['asset'])
+            names.update(asset.lstrip('/') for asset in artwork)
+        return names
+
+    return shared(instance, 'private-keepsake-assets', find)
+
+
+def dependencies(used, media, pages, *, omitted=()):
     """A local record page can reference its preserved scan: copy that too."""
     import re
     from urllib.parse import urlsplit
 
     from .documents import BACK_SCRIPT
+    used = used.difference(omitted)
     pending = list(used)
     known = set(media) | set(pages)
     class References(HTMLParser):
@@ -227,6 +298,8 @@ def dependencies(used, media, pages):
                 continue
             path = relative(posixpath.normpath(posixpath.join(posixpath.dirname(name), parsed.path))
                             if not parsed.path.startswith('/') else parsed.path[1:])
+            if path in omitted:
+                continue
             if path not in known:
                 raise ValueError('unregistered document dependency: ' + path)
             if path not in used:

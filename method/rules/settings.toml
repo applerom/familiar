@@ -70,7 +70,7 @@ scopes = ["family", "feed"]
 type = "string"
 choices = ["more_only", "inline"]
 default = "more_only"
-help = "Where doubt, weights and reasoning live. more_only: the chapter tells what happened, doubt sits in 'More'. inline: the narrator may voice doubt in the text."
+help = "Doubt display preference. In a feed the narrator tells the leading story, with doubt, weights and reasoning in 'More'."
 serves = "UC-READ"
 scopes = ["family", "feed"]
 
@@ -85,7 +85,7 @@ scopes = ["family", "feed"]
 type = "string"
 choices = ["when_equal", "never", "free"]
 default = "when_equal"
-help = "When a chapter may tell two versions as scenes: when_equal - only when both are alive and neither is stronger; never; free."
+help = "When a chapter may tell two supported courses: when_equal - only when both are alive and neither is stronger; never; free."
 serves = "UC-STORY"
 scopes = ["family", "feed"]
 
@@ -95,22 +95,22 @@ scopes = ["family", "feed"]
 type = "string"
 choices = ["fate", "event", "place"]
 default = "fate"
-help = "What a chapter is about: one person's fate or its turn, an event, or a place."
+help = "Chapter grouping preference. In a feed, tell what changed in a named life."
 serves = "UC-STORY"
 scopes = ["family", "feed"]
 
 [setting."story.line_order"]
 type = "string"
 choices = ["chronological", "free"]
-default = "chronological"
-help = "Order of chapters along the line."
+default = "free"
+help = "Ordering preference. A feed opens on its strongest scene and cuts as the story needs."
 serves = "UC-STORY"
 scopes = ["family", "feed"]
 
 [setting."story.anchor_ancestor"]
 type = "string"
 default = ""
-help = "Tree id of the person kinship is counted from and where the line of the feed ends."
+help = "Tree id of the person kinship is counted from."
 serves = "UC-STORY"
 scopes = ["feed"]
 
@@ -118,8 +118,8 @@ scopes = ["feed"]
 type = "integer"
 minimum = 1
 maximum = 10000
-default = 2
-help = "How many chapters in a row may be carried by war, epidemic or loss before one is retold through a peaceful window."
+default = 1
+help = "Hardship pacing preference. The reader's pass names adjacent dark chapters and an ending in darkness."
 serves = "UC-STORY"
 scopes = ["family", "feed"]
 
@@ -150,7 +150,7 @@ scopes = ["family", "feed"]
 [setting."story.max_text_run"]
 type = "integer"
 minimum = 1
-default = 2
+default = 3
 help = "Advise on an uninterrupted run above this many paragraphs."
 serves = "UC-STORY"
 scopes = ["family", "feed"]
@@ -318,7 +318,7 @@ scopes = ["family", "feed"]
 [setting."drawing.from_photos_of_deceased"]
 type = "boolean"
 default = false
-help = "Whether drawings of the twentieth century may rest on family photos of deceased ancestors. Photos of children and of the living are never used (TRUST-06)."
+help = "Whether a drawing of a twentieth-century scene may use a family-held photo of a deceased ancestor as a reference. A portrait or restoration of the original frame follows TRUST-06."
 serves = "UC-TUNE"
 scopes = ["family"]
 
@@ -425,7 +425,7 @@ type = "integer"
 minimum = 75
 maximum = 100
 default = 75
-help = "A recorded birth or dated participation may establish this age for the family reader and signed-in desk. Explicit living decisions protect the person's documents."
+help = "A recorded birth or dated participation may establish this age for the life status shown in the family reader and signed-in desk."
 serves = "UC-READ"
 scopes = ["family"]
 

@@ -7,6 +7,7 @@
 # - year selection keeps referenced sources of unknown coverage with an explicit label [review: engine lead]
 # CHANGES_WITH:
 # - pyproject.toml (bundled regions)
+# - regions/CONTRACT.md (everyday-life sheets and lookup)
 # :END_MODULE_CONTRACT
 import json
 import os
@@ -74,6 +75,59 @@ def pack_file(pack, relative):
     path = (root / relative).resolve()
     require(path.is_relative_to(root), 'pack file leaves pack root')
     return path
+
+
+EVERYDAY_QUESTIONS = ('RP-22', *(f'RP-{n}' for n in range(31, 39)))
+
+
+def everyday_life(packs, country, start, end, *, land=None, theme=None, question=None, view='full'):
+    """Read Q8 cards for selected lands, whose coverage is independent of Q1–Q7."""
+    require(start is None or end is None or start <= end, '--from must be on or before --to')
+    lands = {}
+    for pack in packs:
+        name = pack['data'].get('pack', {}).get('files', {}).get('reference')
+        if name:
+            for row in read(pack_file(pack, name)).get('land', []):
+                if (country is None or country in row['countries']) and (land is None or row['id'] == land):
+                    lands[row['id']] = pack, row['files']
+
+    for land_id, (pack, files) in sorted(lands.items()):
+        seen = set()
+        for name in files:
+            path = pack_file(pack, name)
+            parts = re.split(r'^### (.+)$', path.read_text(encoding='utf-8-sig'), flags=re.MULTILINE)
+            for title, body in zip(parts[1::2], parts[2::2]):
+                fields = {key: value.strip() for key, value in
+                          re.findall(r'^- ([a-z]+):[ \t]*(\S[^\n]*)', body, re.MULTILINE)}
+                where = f'{name}: {title}'
+                ident = fields.get('id', '')
+                require(re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', ident), f'{where}: expected a fact id')
+                require(ident not in seen, f'{where}: duplicate fact id {land_id}/{ident}')
+                seen.add(ident)
+                years = re.fullmatch(r'([0-9]{4})(?:-([0-9]{4}))?', fields.get('years', ''))
+                require(years is not None, f'{where}: expected years YYYY or YYYY-YYYY')
+                first, last = int(years[1]), int(years[2] or years[1])
+                require(first <= last, f'{where}: years must be in order')
+                if (end is not None and first > end) or (start is not None and last < start):
+                    continue
+                required = {'fact', 'holds', 'today', 'theme', 'show', 'basis'}
+                require(required <= fields.keys(), f'{where}: missing {", ".join(sorted(required - fields.keys()))}')
+                if theme and theme.casefold() != fields['theme'].casefold():
+                    continue
+                if question and question != 'RP-22' and question not in fields.get('questions', '').split():
+                    continue
+                if view == 'ids':
+                    yield f'{land_id}/{ident}'
+                elif view == 'themes':
+                    yield fields['theme'].casefold()
+                elif view == 'brief':
+                    yield (f'{land_id}/{ident} — {fields["fact"]}\n'
+                           f'  Today: {fields["today"]}\n  {fields["holds"]}')
+                else:
+                    # Keep the collector's words and qualify the id the family can reserve.
+                    card = re.sub(r'^- id:.*$', lambda _: f'- id: {land_id}/{ident}',
+                                  body.strip(), count=1, flags=re.MULTILINE)
+                    yield f'### {title}\n{card}'
 
 
 def question_coverage(pack, questions=None):

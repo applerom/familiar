@@ -51,7 +51,7 @@ flowchart TB
 | Layer | What it holds | Who owns it | Public |
 |---|---|---|---|
 | **Engine** (this repository) | method, forms, packs, gate, reader, desk, optional AWS publication, two invented families | the project | yes, MIT |
-| **Family instance** | everything one family told and everything found for it; `familiar.toml` with the engine pin | the host | never; private directory, private backup |
+| **Family instance** | everything one family told and everything found for it; `familiar.toml` | the host | never; private directory, private backup |
 | **Host environment** | the agent and its subscription, web access, site logins, browser profile, AWS profile | the host | never |
 | **Maintainers' process** | how this project itself is developed: roadmap, release rolls, watching related open projects | the maintainers | no; it is a way of working, not a product |
 
@@ -101,7 +101,7 @@ was adopted from other projects is recorded where it landed (`method/NOTICE.*`,
 
 | What | Where | Notes |
 |---|---|---|
-| Family settings, languages, packs, engine pin | `<family>/familiar.toml` | plain text, versioned with the family |
+| Family settings, languages, packs | `<family>/familiar.toml` | plain text, versioned with the family |
 | Display boundaries (life status, documents, addresses, desk access) | `<family>/family/` | family data, read by the gate |
 | Desk address, shared login and password, stack ids | `<family>/.secrets/desk.txt` | written by `desk provision`; git-ignored; never printed |
 | First-sign-in passwords of personal logins | issued by `desk user add\|reset`: shown once and kept in `<family>/.secrets/desk-user-<login>.json`; issued on the Access page: shown once in the browser, stored nowhere locally | valid for a limited time, replaced at first sign-in |

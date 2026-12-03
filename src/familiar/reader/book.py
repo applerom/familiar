@@ -205,11 +205,12 @@ class BookHTML:
                 + '<figcaption class="book-caption">' + caption
                 + disclosure + ('<span class="book-credit">' + html.escape(credits) + '</span>' if credits else '') + '</figcaption></figure>')
 
-    def record(self, value):
+    def record(self, value, *, header=None):
         title = self.inline(value.get('title', ''))
         pieces = []
         for part in [value, *value.get('parts', [])]:
-            picture = self.image(part['asset'], value.get('title', '')) if part.get('asset') else ''
+            asset = part.get('asset')
+            picture = self.image(asset, value.get('title', '')) if asset and asset != header else ''
             reading = '<blockquote class="book-reading">' + self.prose(part.get('read', ''), literal=True) + '</blockquote>'
             pieces.append('<figure class="book-document">' + picture
                           + '<figcaption class="book-caption">' + title + '</figcaption>' + reading + '</figure>')
@@ -220,13 +221,26 @@ class BookHTML:
 
     def chapter(self, chapter, anchor):
         title = self.inline(self.chapter_title(chapter))
+        header = chapter.get('picture') or {}
+        derived = lambda item: item.get('kind') == 'derived-paper'
+        ground = [self.picture(header)] if derived(header) else []
+        header_cut = header.get('asset') if header.get('kind') == 'document-scan' else None
+        def render_record(value):
+            return self.record(value, header=header_cut)
         out = [f'<article class="book-chapter" id="{anchor}"><header class="book-chapter-header">',
                '<p class="book-year">' + self.inline(chapter.get('year', '')) + '</p>', '<h2>' + title + '</h2></header>',
-               self.picture(chapter.get('picture'))]
+               self.picture(header) if header and not derived(header) else '']
         text = (chapter.get('kids', {}).get('text') or chapter.get('text_kids') or chapter.get('text', '')) if self.kids else chapter.get('text', '')
         if self.kids and not chapter.get('kids', {}).get('text') and not chapter.get('text_kids'):
             self.warnings.append({'chapter': chapter['id'], 'reason': 'no-kids-layer; reader uses full text'})
         records = chapter.get('records', [])
+        def in_more(record):
+            return derived(record) or record.get('moreOnly') is True
+
+        if not self.kids:
+            ground.extend(render_record(r) for r in records if in_more(r))
+        else:
+            records = [r for r in records if not in_more(r)]
         if self.kids:
             marked = [r for r in records if r.get('kids') is True]
             if chapter.get('kidsRecords') is False:
@@ -243,6 +257,8 @@ class BookHTML:
             else:
                 records = [dict(r, parts=r.get('parts', [])[:1]) for r in records[:1]]
         figures = chapter.get('figures', [])
+        if not self.kids:
+            ground.extend(self.picture(f) for f in figures if derived(f))
         # Flow belongs to full text only, as in the reader. Unplaced items remain
         # after the prose; privacy projection may have removed flow completely.
         flow = [] if self.kids else chapter.get('flow', [])
@@ -252,18 +268,18 @@ class BookHTML:
             for placement in flow:
                 if placement['after'] != index:
                     continue
-                for key, values, placed, render in (('record', records, placed_records, self.record),
+                for key, values, placed, render in (('record', records, placed_records, render_record),
                                                     ('figure', figures, placed_figures, self.picture)):
                     item = placement.get(key)
-                    if item is not None and 0 <= item < len(values) and item not in placed:
+                    if item is not None and 0 <= item < len(values) and item not in placed and not in_more(values[item]):
                         out.append(render(values[item])); placed.add(item)
         if chapter.get('ask'):
             out.append('<aside class="book-question">' + self.prose(chapter['ask']) + '</aside>')
         if not self.kids:
             out.extend('<p class="book-fact">' + self.inline(f['text']) + '</p>' for f in chapter.get('facts', []))
-        out.extend(self.picture(f) for i, f in enumerate(figures) if i not in placed_figures)
-        out.extend(self.record(r) for i, r in enumerate(records) if i not in placed_records)
-        details = [self.prose(chapter.get('more', ''))]
+        out.extend(self.picture(f) for i, f in enumerate(figures) if i not in placed_figures and not derived(f))
+        out.extend(render_record(r) for i, r in enumerate(records) if i not in placed_records and not in_more(r))
+        details = [self.prose(chapter.get('more', '')), *ground]
         for fact in chapter.get('facts', []):
             grounds = [self.clean(fact.get(k, '')) for k in ('basis', 'decision') if fact.get(k)]
             weight = fact.get('weight', fact.get('confidence'))

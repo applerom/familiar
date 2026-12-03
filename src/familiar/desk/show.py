@@ -2,7 +2,7 @@
 # PURPOSE: Derive a dateless investigation from recorded alternatives, search coverage and accepted tree changes.
 # PRD_REF: docs/PRD.md#FAMILY-DESK
 # INVARIANTS:
-# - historical research labels use the shared effective life status after merges [review: engine lead]
+# - research labels and their recorded arguments are available to the signed-in family [review: engine lead]
 # - commit messages, search queries, paths and unaccepted person details never enter the show [review: engine lead]
 # - output contains ordered event pages and numeric weight history, never research timestamps [review: engine lead]
 # - absent reasons, source types and readings are never invented [review: engine lead]
@@ -22,6 +22,8 @@ import re
 import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from familiar.instance.gate import fixed_inputs, shared
 
 FIRM = {'firm', 'accepted', 'established'}
 DROPPED = {'rejected', 'refuted', 'discarded', 'dropped', 'ruled-out'}
@@ -57,8 +59,7 @@ def project(active, graph, w, *, asks=()):
         from .model import listing
         paths, listings[root, pattern] = listing(root, pattern)
         return paths
-    def rows(root, pattern='*.json'):
-        working = root in collector_roots
+    def read_rows(root, pattern, working):
         for path in sorted(root.glob(pattern)) if working else select(root, pattern):
             try:
                 raw = path.read_bytes() if working else read(path)
@@ -78,24 +79,28 @@ def project(active, graph, w, *, asks=()):
                 if (not working or isinstance(value, dict)
                         or (root == active.path('searches') and isinstance(value, list))):
                     yield path, value
+    def rows(root, pattern='*.json'):
+        if root in collector_roots:
+            return shared(active, ('desk-collector-rows', root, pattern),
+                          lambda: list(read_rows(root, pattern, True)))
+        return read_rows(root, pattern, False)
     def git(*args, payload=None):
-        try:
-            result = subprocess.run(['git', '-C', str(active.root), *args], input=payload,
-                                    capture_output=True, timeout=30, check=False)
-            return result.stdout if result.returncode == 0 else b''
-        except (OSError, subprocess.TimeoutExpired):
-            return b''
+        def query():
+            try:
+                result = subprocess.run(['git', '-C', str(active.root), *args], input=payload,
+                                        capture_output=True, timeout=30, check=False)
+                return result.stdout if result.returncode == 0 else b''
+            except (OSError, subprocess.TimeoutExpired):
+                return b''
+        return shared(active, ('desk-history', args, payload), query)
     def opaque(value):
         return hashlib.sha256(str(value).encode()).hexdigest()[:16]
     def relative(path):
         return path.relative_to(active.root).as_posix()
     people = graph.get('people', {})
-    from familiar.checks.engine import _known_people, life_status
     from familiar.instance.publication import quotation_filter
-    from familiar.instance.gate import fixed_inputs
     from familiar.tree.builder import read_graph
     with fixed_inputs():
-        known = _known_people(active)
         original = read_graph(active)['sources']
         closed = {sid: original.get(sid, {}).get('record') or sid for sid, source in graph.get('sources', {}).items()
                   if source.keys() <= {'id', 'kind'}}
@@ -122,14 +127,13 @@ def project(active, graph, w, *, asks=()):
         identity = row.get('id', path.stem)
         lane = opaque(identity)
         lane_ids[identity] = lane
-        historical = all(life_status(known.get(p, {'id': p}), {}) == 'dead' for p in subjects)
-        title = label(row.get('headline') or (row.get('title') if historical else ''), w['branch'].format(n=index))
+        title = label(row.get('headline') or row.get('title'), w['branch'].format(n=index))
         # The real question ID is needed by the researcher's feedback inbox, but
         # only safe opaque/token IDs may cross this boundary, never file paths.
         question = identity if re.fullmatch(r'[\w.-]{1,160}', str(identity)) else lane
         lanes.append({'id': lane, 'question': question, 'title': title, 'kind': 'question',
                       'open': row.get('status', row.get('state')) not in {'closed', 'resolved'}})
-        version_paths[path] = (lane, historical, row)
+        version_paths[path] = (lane, row)
     repository = git('rev-parse', '--show-toplevel').decode().strip()
     owns_history = bool(repository and Path(repository).resolve() == active.root)
     git_dir = git('rev-parse', '--absolute-git-dir').decode().strip() if owns_history else ''
@@ -167,12 +171,12 @@ def project(active, graph, w, *, asks=()):
         blobs[header[0].decode()] = json.loads(raw[end + 1:end + 1 + size])
         offset = end + size + 2
     latest = max((entries[-1][0] for entries in changes.values() if entries), default='') + '~'
-    for path, (lane, historical, row) in version_paths.items():
+    for path, (lane, row) in version_paths.items():
         items, history = {}, []
         for at, status, oid in changes[relative(path)]:
             if status != 'D' and oid in blobs:
                 old = blobs[oid]
-                # Do not recover details of formerly unaccepted/living subjects.
+                # Keep only entries for the same people as the current question.
                 if old.get('people') == row.get('people'):
                     history.append((at, old.get('versions', [])))
         history.append((latest, row.get('versions', [])))
@@ -195,11 +199,11 @@ def project(active, graph, w, *, asks=()):
                     target = {'id': opaque(lane + ':' + str(key)), 'lane': lane, 'series': []}
                     items[key] = target
                     born.append(target['id'])
-                target.update(label=label(item.get('headline') or (item.get('label') if historical else ''),
+                target.update(label=label(item.get('headline') or item.get('label'),
                                           w['version_n'].format(n=n)), w=value, state=state)
                 # Only literal contrary arguments, never test plans or inferred reasons.
                 target['reason'] = next((text for a in item.get('against', [])
-                    if historical and (text := against(a))), '')
+                    if (text := against(a))), '')
                 if previous != value:
                     target['series'].append(value)
                 if previous is not None and (abs(value - previous) >= .05 - 1e-9 or state != previous_state):
@@ -303,16 +307,20 @@ def project(active, graph, w, *, asks=()):
             'pending': pending, 'reviewed_pending': reviewed_pending}, inputs, listings
 
 
-def line_section(active, graph, w, *, language=None, texts=None):
-    from familiar.research.coverage import collect, format_line_chain, line_front, planning_people
-
+def research_front(active):
+    from familiar.instance.writer import desk_checked
+    from familiar.research.coverage import collect, line_front
     try:
-        data = collect(active)
-        front = line_front(data)
+        return desk_checked(active, 'line_front', lambda: line_front(collect(active)))
     except (ValueError, OSError, KeyError, TypeError, AttributeError):
+        return None
+
+def line_section(active, graph, w, front, *, language=None, texts=None):
+    from familiar.research.coverage import format_line_chain
+
+    if front is None:
         return ''  # The private reader tolerates unreadable working coverage as well.
     people, esc = graph.get('people', {}), html.escape
-    historical = people.keys() & set(planning_people(data, data['tree'].people))
     mode = front['collateral_mode']
     language, texts = language or active.source_language, texts or {}
     def local_name(pid):
@@ -333,7 +341,7 @@ def line_section(active, graph, w, *, language=None, texts=None):
         if 'living_or_possibly_living' in line:
             counts += ' · ' + w['lines_outside_queue'].format(**line)
         versions = [f"{public_line(tr(v['label']), w['branch'].format(n=n))} ({v['weight'] * 100:g}%)"
-                    for n, v in enumerate(line['versions'], 1) if historical.issuperset(v['people'])]
+                    for n, v in enumerate(line['versions'], 1) if people.keys() >= set(v['people'])]
         details = ' · '.join(versions) or ('—' if line['versions'] else w['lines_no_versions'])
         rows.append(f'<li><div><strong>{esc(name)}</strong><div>{esc(chain_label)}</div></div>'
                     f'<span>{esc(details)}</span><small>{esc(counts)}</small></li>')

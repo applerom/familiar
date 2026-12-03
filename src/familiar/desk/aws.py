@@ -27,6 +27,8 @@ import urllib.request
 import uuid
 from functools import wraps
 from importlib.resources import files as package_files
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from familiar.instance.gate import boundary
 
@@ -111,6 +113,15 @@ def _outputs(stack):
 
 def _authorization(state):
     return 'Basic ' + base64.b64encode((state['login'] + ':' + state['password']).encode()).decode()
+
+
+def shared_template():
+    package = package_files('familiar.desk')
+    template = package.joinpath('aws', 'stack.yaml').read_text(encoding='utf-8')
+    choice_rules = package.joinpath('photo_choices.py').read_text(encoding='utf-8')
+    return template.replace('          # PHOTO_CHOICE_RULES\n',
+                            ''.join('          ' + line + '\n' for line in choice_rules.splitlines()
+                                    if line.strip() and not line.startswith('#')))
 
 
 def request(url, *, authorization=None, data=None, method=None, follow_redirects=True):
@@ -204,7 +215,6 @@ def provision(instance):
         transition['stage'] = 'updating'
         desk_transition(instance, transition)  # Persist intent before an accepted-but-lost response.
     auth_hash = hashlib.sha256(_authorization(state).encode()).hexdigest()
-    template = package_files('familiar.desk').joinpath('aws', 'stack.yaml')
     operation = 'update-stack' if before else 'create-stack'
     if before and before['StackStatus'].endswith('_IN_PROGRESS'):
         print('Desk stack already deploying; checking it in this run', flush=True)
@@ -227,12 +237,15 @@ def provision(instance):
             finally:
                 desk_private(instance, 'desk-provision.json', None)
         else:
-            result = _aws(instance, 'cloudformation', operation, '--stack-name', stack_name,
-                '--template-body', 'file://' + str(template), '--capabilities', 'CAPABILITY_IAM',
-                '--deployment-config', 'Mode=EXPRESS,DisableRollback=true',
-                '--parameters', json.dumps([{'ParameterKey': 'AuthHash', 'ParameterValue': auth_hash},
-                                           {'ParameterKey': 'FamilyTag', 'ParameterValue': family}]),
-                '--tags', 'Key=project,Value=familiar', 'Key=family,Value=' + family)
+            with TemporaryDirectory(prefix='familiar-template-') as temporary:
+                path = Path(temporary) / 'shared.yaml'
+                path.write_text(shared_template(), encoding='utf-8')
+                result = _aws(instance, 'cloudformation', operation, '--stack-name', stack_name,
+                    '--template-body', 'file://' + str(path), '--capabilities', 'CAPABILITY_IAM',
+                    '--deployment-config', 'Mode=EXPRESS,DisableRollback=true',
+                    '--parameters', json.dumps([{'ParameterKey': 'AuthHash', 'ParameterValue': auth_hash},
+                                               {'ParameterKey': 'FamilyTag', 'ParameterValue': family}]),
+                    '--tags', 'Key=project,Value=familiar', 'Key=family,Value=' + family)
         if result.get('StackId'):
             state['stack_id'] = result['StackId']
             desk_secret(instance, state)

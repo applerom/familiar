@@ -1,0 +1,232 @@
+# Everyday-life lands. Country codes describe present-day geography.
+# For the present-day comparisons used in the cards, see measures.md.
+
+[[land]]
+id = "grand-duchy-of-lithuania"
+countries = ["BY", "LT"]
+files = ["reference/grand-duchy-of-lithuania.md"]
+
+[[land]]
+id = "vilnius"
+countries = ["LT"]
+files = ["reference/vilnius.md"]
+
+[[land]]
+id = "vilna-borderland"
+countries = ["BY", "LT"]
+files = ["reference/vilna-borderland.md"]
+
+[[land]]
+id = "ashmyany-vileyka"
+countries = ["BY"]
+files = ["reference/ashmyany-vileyka.md"]
+
+[[land]]
+id = "minsk"
+countries = ["BY"]
+files = ["reference/minsk.md", "reference/minsk-village.md"]
+
+[[land]]
+id = "grodno"
+countries = ["BY"]
+files = ["reference/grodno.md"]
+
+[[land]]
+id = "grodno-borderland"
+countries = ["BY", "PL"]
+files = ["reference/grodno-borderland.md", "reference/grodno-borderland-village.md"]
+
+[[land]]
+id = "nowogrodek"
+countries = ["BY"]
+files = ["reference/nowogrodek.md", "reference/nowogrodek-village.md"]
+
+[[land]]
+id = "bialystok"
+countries = ["PL"]
+files = ["reference/bialystok.md"]
+
+[[land]]
+id = "belarusian-polesie"
+countries = ["BY"]
+files = ["reference/belarusian-polesie.md", "reference/grodno-polesie-village.md"]
+
+[[land]]
+id = "polesie"
+countries = ["BY", "UA"]
+files = ["reference/polesie.md"]
+
+[[land]]
+id = "mogilev"
+countries = ["BY"]
+files = ["reference/mogilev.md"]
+
+[[land]]
+id = "orsha-eastern-borderlands"
+countries = ["RU"]
+files = ["reference/orsha-eastern-borderlands.md"]
+
+[[land]]
+id = "vitebsk"
+countries = ["BY"]
+files = ["reference/vitebsk.md"]
+
+[[land]]
+id = "belarus"
+countries = ["BY"]
+files = ["reference/belarus.md"]
+
+[[land]]
+id = "volhynia"
+countries = ["UA"]
+files = ["reference/volhynia.md"]
+
+[[land]]
+id = "right-bank-ukraine"
+countries = ["UA"]
+files = ["reference/right-bank-ukraine.md"]
+
+[[land]]
+id = "pinega"
+countries = ["RU"]
+files = ["reference/pinega.md"]
+
+[[land]]
+id = "northern-forest-settlements"
+countries = ["RU"]
+files = ["reference/northern-forest-settlements.md"]
+
+[[land]]
+id = "ukrainian-borderlands-to-karelia"
+countries = ["RU", "UA"]
+files = ["reference/ukrainian-borderlands-to-karelia.md"]
+
+[[land]]
+id = "ukrainian-steppe"
+countries = ["UA"]
+files = ["reference/ukrainian-steppe.md"]
+
+[[land]]
+id = "steppe-forced-labour"
+countries = ["DE", "UA"]
+files = ["reference/steppe-forced-labour.md"]
+
+[[land]]
+id = "volhynia-to-steppe"
+countries = ["UA"]
+files = ["reference/volhynia-to-steppe.md"]
+
+[[land]]
+id = "mozyr-korosten-road"
+countries = ["BY", "UA"]
+files = ["reference/mozyr-korosten-road.md"]
+
+[[land]]
+id = "krychaw-kherson"
+countries = ["BY", "UA"]
+files = ["reference/krychaw-kherson.md"]
+
+[[land]]
+id = "soviet-belarus-and-ukraine"
+countries = ["BY", "UA"]
+files = ["reference/soviet-belarus-and-ukraine.md"]
+
+[[land]]
+id = "western-russian-empire"
+countries = ["BY", "LT", "PL", "UA"]
+files = ["reference/western-russian-empire.md"]
+
+[[land]]
+id = "imperial-wartime-currency"
+countries = ["BY", "LT", "UA", "RU"]
+files = ["reference/imperial-wartime-currency.md"]
+
+[[land]]
+id = "interwar-poland"
+countries = ["BY", "LT", "PL", "UA"]
+files = ["reference/interwar-poland.md"]
+
+[[land]]
+id = "atlantic-ports"
+countries = ["DE", "FR", "US"]
+files = ["reference/atlantic-ports.md"]
+
+[[land]]
+id = "transatlantic-mail"
+countries = ["DE", "US"]
+files = ["reference/transatlantic-mail.md"]
+
+[[land]]
+id = "us-russian-empire-post"
+countries = ["BY", "LT", "PL", "RU", "UA", "US"]
+files = ["reference/us-russian-empire-post.md"]
+
+[[land]]
+id = "us-polish-emigrant-post"
+countries = ["PL", "US"]
+files = ["reference/us-polish-emigrant-post.md"]
+
+[[land]]
+id = "us-interwar-polish-remittances"
+countries = ["BY", "LT", "PL", "UA", "US"]
+files = ["reference/us-interwar-polish-remittances.md"]
+
+[[land]]
+id = "emigrant-rail-corridor"
+countries = ["DE", "PL"]
+files = ["reference/emigrant-rail-corridor.md"]
+
+[[land]]
+id = "myslowice"
+countries = ["PL"]
+files = ["reference/myslowice.md"]
+
+[[land]]
+id = "us-polish-immigrant-towns"
+countries = ["US"]
+files = ["reference/us-polish-immigrant-towns.md"]
+
+[[land]]
+id = "atlantic-steerage"
+countries = ["US"]
+files = ["reference/atlantic-steerage.md"]
+
+[[land]]
+id = "ellis-island"
+countries = ["US"]
+files = ["reference/ellis-island.md"]
+
+[[land]]
+id = "us-immigration-procedures"
+countries = ["US"]
+files = ["reference/us-immigration-procedures.md"]
+
+[[land]]
+id = "occupied-germany-dp-camps"
+countries = ["DE"]
+files = ["reference/occupied-germany-dp-camps.md"]
+
+[[land]]
+id = "occupied-germany-austria-dp-camps"
+countries = ["DE", "AT"]
+files = ["reference/occupied-germany-austria-dp-camps.md"]
+
+[[land]]
+id = "western-europe-dp-camp-system"
+countries = ["DE", "AT", "IT"]
+files = ["reference/western-europe-dp-camp-system.md"]
+
+[[land]]
+id = "italian-dp-camps"
+countries = ["IT"]
+files = ["reference/italian-dp-camps.md"]
+
+[[land]]
+id = "pennsylvania-dp-resettlement"
+countries = ["US"]
+files = ["reference/pennsylvania-dp-resettlement.md"]
+
+[[land]]
+id = "postwar-atlantic-dp-route"
+countries = ["DE", "US"]
+files = ["reference/postwar-atlantic-dp-route.md"]

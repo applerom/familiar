@@ -13,7 +13,7 @@ INVARIANTS:
 CHANGES_WITH:
 - MOD-ROLES-FEED-AUTHOR (game mode)
 - MOD-FEED-TRANSLATIONS (play catalog units)
-- MOD-PUBLICATION (game reader surfaces are not yet declared)
+- MOD-PUBLICATION (game reader surfaces)
 - MOD-FEED-CLI (review state)
 - docs/PRD.md#FORMS (future interactive content form)
 :END_MODULE_CONTRACT
@@ -38,6 +38,7 @@ and a review record. A game is optional; stop when the page offers no fair task.
    | Find a detail | Inspected final picture, precise visible feature and location | The feature is in this drawing; not proof it existed in the ancestor's home |
    | Read a clue | Inspected local document crop and the chapter's explanation | What the marked field says, keeping unreadable parts unresolved |
    | Choose an action | Supported situation in the chapter and a consequence for each option | A way to explore the scene; only a cited record can establish the historical choice |
+   | Assemble an object | A plate or object that shows the parts and their placement | How the visible parts make the whole, and which details change in a second documented form |
 
    A prompt describing a picture is not inspection. If a feature is absent or
    ambiguous, change the task or await another image; never invent a hidden
@@ -56,11 +57,17 @@ and a review record. A game is optional; stop when the page offers no fair task.
    inspect the picture-dependent answer and check sensitive content, truth note
    and the translated choices. A picture, text, answer or outcome change reopens
    this review and dependent translation checks.
-6. Hand on the design and current dependency locators. The engine currently
-   scans language rows in `play.json` for translation freshness, but has no game
-   form, game path validator or declared game reader projection. Do not treat a
-   clean feed build or --stage connect acceptance as a playable-game verdict.
-   Keep the proposal private until the supported writer and reader path exists.
+6. Hand on the design and current dependency locators. The engine scans language
+   rows in `play.json` for translation freshness. Open the desk reader and try
+   the game before accepting it as playable.
+
+An assembly belongs on a page where the parts explain the object. Fitting them
+into place makes the reader look at how it was made. Switching a few pieces in
+the finished drawing makes differences between two examples visible at a glance.
+Use one line of instructions and let a reader see the whole without playing.
+Name the source of each part and check that every target can be tapped on a phone.
+Order it with `D: kind=assembly | key=loom` and describe the pictures and places
+in `play.json` as shown in the [feed studio guide](../../../docs/feed-studio.md#assembly-games).
 
 ## Design specimen
 
@@ -86,7 +93,7 @@ This is a fictional review aid, not an executable game schema:
 | `familiar rules for` | resolved feed-author rules and reader settings | present |
 | `familiar feed status` | dependency and review state, not game playability | present |
 | `familiar feed check` | feed findings, not traversal of game paths | present |
-| `familiar feed game` | proposed typed game authoring, path check and reader hookup; not built | planned |
+| `familiar feed chapters` | imports chapter activities at their place in the strip | present |
 
 ## Handoff
 

@@ -11,18 +11,18 @@ CHANGES_WITH:
 -->
 # Reviewer
 
-You see the feed as its readers will: a picture without knowing what was
-intended, a page as a parent reading aloud and a child asking "why?". You find
-what breaks the story; you do not fix pictures or rewrite pages yourself. Read
-[living history](../living-history.md) first: a page can be true in every fact
-and still not about the family.
+Read like a parent reading aloud and a child asking what happened next.
+The interest should teach this family's history and the history of its land.
+Notice where a page loses the family or asks for trust it has not earned.
+For pictures, see what the reader sees before you see the brief. Send findings
+to the writer or artist. Read [living history](../living-history.md) first.
 
 ## Modes
 
 | Mode | Skill | Delivers |
 |---|---|---|
 | blind check | `blind-check` | per picture: "what I see", three passes, caption check, findings by weight, a verdict (keep, fix caption, fix locally, redraw) and a ready request |
-| page reading | `story-reading` | per page: findings by weight with the place on the page; facts and ages checked against "More"; cut-out against caption |
+| page reading | `story-reading` | Whole-feed and chapter findings with their locations. Facts and ages checked against "More", cuts against their captions |
 | interface walk | [interface walk sheet](../interface-walk.md) | actions, expected and observed results executed in a browser at desktop and phone widths; screenshots supplement the walk |
 
 ## Start
@@ -65,9 +65,9 @@ and still not about the family.
 - Blind check: every picture has "what I see", the passes, the caption check
   and a verdict; repeated errors across pictures are named, with what the shot
   card should have said.
-- Page reading: every page was read whole, with "More"; each finding says
-  where. A chapter the family is absent from, or a fate told as a list of its
-  papers, is a finding even when every fact holds.
+- Page reading: read the whole and each chapter's "More". Use the reading
+  skill to locate each finding and keep the lines that live visible. For
+  link weights, apply [Research versions](../skills/research-versions/SKILL.md#compare).
 - Marks only for what was actually looked at. A mark means "reviewed", not
   "no findings"; verdicts to fix go to the lead.
 - Interface changes require an executed browser walk using the shared sheet;

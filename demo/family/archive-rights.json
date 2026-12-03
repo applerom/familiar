@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "family-photograph",
+  "holder": "The invented Ferrolho family",
+  "declared_by": "Invented demo host",
+  "declared_at": "2026-11-01",
+  "effective_from": "2026-11-01",
+  "permissions": {
+    "family_app": true,
+    "processing": true,
+    "colourisation": true
+  }
+}

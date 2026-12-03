@@ -1,182 +1,190 @@
 ---
 name: story-scenario
-description: Make a family's feed in the order that works - the cast, the place as they saw it, shared events and gestures, the plan as fates, three chapters shown, every chapter, the check, a reader as the family, one hand mending, the rough whole shown, pictures last.
+description: Find the turns where the land changed a family's lives, show the keeper the frame and order searches for what the story needs.
 ---
 <!--
 START_MODULE_CONTRACT: MOD-SKILL-STORY-SCENARIO
-PURPOSE: Let a writer with only the engine make a feed a grandparent reads with a child on a phone.
+PURPOSE: Let a writer make a feed a grandparent reads aloud.
 PRD_REF: docs/PRD.md#PIPELINE
 INVARIANTS:
-- the order starts from the cast; the place enters as what they saw (against feeds of a place without the family) [review: cold reviewer]
-- a chapter's hero is a named person of the family who holds it, or the chapter merges or leaves (against chapters filled by others; not against the land, never for invented life) [review: cold reviewer]
-- a feed opens and closes on people the family remembers (against possible kin taken for its own) [review: cold reviewer]
-- three chapters are shown before the rest (against whole feeds rejected after a day) [review: cold reviewer]
-- a shared event or gesture goes to one feed's side before chapters (against sibling feeds telling one century alike) [review: cold reviewer]
-- a joint between two facts is weighed like a fact (against true facts joined into an untrue claim) [review: cold reviewer]
-- a reader as the family and one hand's mending come before installing (against dead chapters that passed the check) [review: cold reviewer]
-- the measures are a guide; no step turns them into a gate (against standardised chapters) [review: cold reviewer]
-- the chapter file layout is the contract between writer and mechanics [review: cold reviewer]
-- the example is the invented family's [review: cold reviewer]
+- the keeper sees the frame before the chapters are written [review: cold reviewer]
+- the chapter file layout is the contract between writer and import [review: cold reviewer]
+- a reader reads the whole before the final mend and art follows agreement on text [review: cold reviewer]
 CHANGES_WITH:
-- MOD-ROLES-FEED-AUTHOR (names this skill in its scenario mode)
-- MOD-SKILL-STORY-TEXT (voice, people and documents after the strip)
-- method/living-history.md (what the invariants were written against)
-- method/rules/catalog.toml, method/rules/settings.toml (rules, story measures)
-- docs/PRD.md#FORMS (chapter flow)
-- docs/feed-studio.md (mechanics, the reader's table)
-- regions/CONTRACT.md (RP-21 to RP-23 answered in a pack's answers.md)
+- MOD-ROLES-FEED-AUTHOR
+- MOD-SKILL-STORY-TEXT
+- method/rules/catalog.toml
+- docs/feed-studio.md
 :END_MODULE_CONTRACT
 -->
-# Story scenario: the method of a feed
+# Story scenario
 
-A grandparent reads a feed with a child on a phone, about *their own
-people*. Read [living history](../../living-history.md) first. A
-*researcher* gathers and checks, a *writer* composes, a *reader* reads as the
-family will, *mechanics* (scripts) carry files into the feed.
+Find the history a family will want to read aloud. Look for the point
+where the land's history became this person's fate. A ship that later burned,
+a brother who disappeared or a job on another shore gives the story its force.
 
-Tools: `familiar rules for feed-author --feed <id>`, `tree person`, `pack
-ask`, `pack calendar`, `feed storyboard` (phone width), `feed rhythm`.
+1. **Start from the canvas.** The researcher lays out `studio/canvas.md`
+   before a scenario exists. List places and periods, the wars, borders,
+   work, faith and other changes that moved lives. Put the family's
+   people and their ages on that timeline, including people known without a
+   paper. Note ten to twenty turns where a large force touched a life,
+   its sources and its unknowns. Read the canvas first. Use `studio/who.md`
+   and `studio/parallels.md` for family questions and checked echoes.
+   A cast or a bundle of papers can supply detail when the turns are chosen.
+2. **Show the keeper the frame.** Use `studio/plan.md` with the surname alone
+   as its first heading and the introduction under `## Lead`. Show the most
+   compelling turns and ask what the family wants answered. Page one explains
+   the surname. Page two follows the clan to this place, with the cause and
+   people who came together. Put later chapters in order by generation and
+   year. For each give the person, turn, local cause, supporting points,
+   missing link and light or dark. Use `feeds/shared-events.md` to give sibling
+   feeds their own side of a shared event.
+   Above every chapter the reader sees the clan's line of generations,
+   oldest on the left, with the one this page tells lit and a line saying
+   who that is to them ("Леон — прадед"). It is how a child and a grandmother
+   keep their place across two centuries. Write the line under
+   `## Generations` in the plan, one line per generation with its tree
+   people, and give every chapter its `gen:`. A surname page or a chapter
+   of the whole land takes `gen: at=-`.
+3. **Order the search.** Ask what discovery would make the reader see the
+   life differently and which joint the plot still needs. Each order names
+   the person and turn, the finding sought, where and when to look, and what
+   the answer would change. A strange death may call for the neighbouring
+   parish's book for that month. Follow a ship past the voyage, a regiment
+   to the week it served, a village to its owner's estate papers, and a year
+   of departures to the people who also left that year. The researcher
+   returns the find and its limits, or a zero with coverage.
+   Keep the reason to tell each page (LIFE-ORDER) in the plan and in
+   the chapter header. Start search orders with a stable ID, for example
+   `- **A1 → 04.**`. Open a dossier from `research form life-dossier`
+   for a life a page stands on. First ask for what a grandchild might retell
+   with its source. Use `research life-dossier --kind KIND` for questions
+   and source classes, and `research fate-plays` for ways still worth trying.
+4. **Choose everyday life for the telling.** Once the chapters have their
+   turns, look for a place between papers where a concrete thing people did,
+   used or paid helps the reader inhabit the time. Ask the
+   [everyday-life bank](../../../regions/CONTRACT.md#everyday-life-bank-q8)
+   with `familiar pack everyday --country CC --from YYYY --to YYYY --theme THEME`.
+   Check whose life each fact describes. Choose the balance for this feed:
+   a story already rich in life may need few cards. Read
+   `feeds/shared-everyday.md` and give each selected card to one feed in
+   the family. Mark the chapter or turn before handing the plan to the writer.
+5. **Read three chapters, then the whole.** Give the strongest writer the
+   updated canvas, orders and evidence. Write a possible course from the
+   settled points in the past tense. A missing detail stays open or in
+   "More". Invented speech, thoughts and momentary gestures break trust.
+   Give a hard chapter its measure, with work, faith or family life between
+   losses. Place papers with readings and other media in the text. After
+   the fact check, use `feed storyboard` and the
+   [reader's pass](../../../docs/feed-studio.md#the-readers-pass). One
+   author mends, checks new claims and imports with `feed chapters`.
+   Agree the whole with the keeper before art, restoration or games.
 
-## Order
+Choose a period view of the place, a thing people saw or used, or our own
+drawing of the moment. A map demands study on a phone and gives the reader
+topography when the chapter owes them what happened to a person. Keep maps
+with the research.
 
-1. **The cast** (researcher) -> `studio/fates.md`, by CRAFT-RESEARCH-BEFORE-TEXT:
-   a row a person (years, events by papers, cuts held, the main hole);
-   **ages at each event** (a boy of sixteen at the levy is a turn,
-   "registered" is not); a line for each person of the family's records
-   outside the cast; each life as dated events with its paper, the link's
-   weight once; the turns; **how it was done** under each scene a turn
-   needs; the neighbours who did the same; the holes. Cuts come cropped to
-   their line, readable at 390 px, or every writer crops them again.
-2. **The place as they saw it** (researcher) -> `studio/place.md`,
-   `studio/wonders.md` (CRAFT-RESEARCH-BEFORE-TEXT, CRAFT-EVENT-FIT): dates
-   in their calendar (RP-21), what reached a household (RP-23).
-3. **Shared events and gestures** (lead, once per family, before any
-   chapters; each feed adds its column) -> `feeds/shared-events.md`: year,
-   event or gesture (a war, the collective farm, a wife waiting for letters)
-   x feeds -> whose side. What one feed tells, another leaves out: one
-   gesture in two feeds reads as one story told twice. One picture, one
-   feed. An idyll here beside dispossession there is a lie by omission.
-4. **The plan as fates** (writer) -> top of `studio/chapters/README.md`: the
-   owner's seat of kinship (TASTE-READER-NEUTRAL); the feed in five
-   sentences as a child retells it; a through-thing that opens, returns and
-   closes; a row a chapter: whose fate, title, **the turn**, **why** (our
-   guess, its neighbours), **his paper**, the wonder or custom (RP-22),
-   game; then **waiting for a paper**: who has no chapter yet and what would
-   give him one. After the surname's root the feed **opens and closes on
-   people the family remembers**, however better-papered the older ones:
-   possible kin stand inside, named so at once, or the reader takes them for
-   his own great-grandparents.
-5. **Three chapters shown** (writer, then lead): three strips of different
-   fates written whole and read before the rest. A wrong direction costs a
-   day; a sample, an hour.
-6. **Every chapter as a strip** (writer) -> `studio/chapters/NN-slug.md`,
-   below; a picture not held is a placeholder that describes the frame; all
-   rough before one polished.
-7. **The whole read as one** (writer) -> half a page in the README, as over
-   two evenings: wars a quarter at most; games vary; the end answers the
-   opening; the weakest chapters; wonders **to check**. `studio/joints.md`:
-   a line per joint sentence (below) - chapter, sentence, link, weight and
-   file or "coincidence".
-8. **Checked and pinned** (a researcher who wrote none of it): facts and
-   readings mended in the fewest words, a firm fact told more boldly;
-   groundless joints and doubts of staging go to the writer as a list. His
-   brief names the scene as not his ([living history](../../living-history.md#by-role)):
-   so named, the line held across whole feeds. A pin: record, crop, reading,
-   `cuts` entry; the writer adds `R:`. A licence is read at the keeper (TRUST-10).
-9. **A reader as the family** (who wrote none of it): the whole in `feed
-   storyboard`, by [feed studio](../../../docs/feed-studio.md#the-readers-pass),
-   a table, not edits. The check does not replace it: in the first whole
-   feeds, each checked, it found a dead chapter in each. Skipped only for a
-   lone page or a mend with no new chapter or joint.
-10. **One hand mends** (the writer; of several, one for the whole, the best
-    chapters as the model: a second hand reads plainer). What the reader
-    found alive stays word for word; the rest is mended around it. His
-    remedies are advice: answer the feeling, your way if better, say where.
-    A new fact comes from the cast and goes to a short check of the mending.
-11. **Into the feed** (mechanics): `feed chapters`, `feed rhythm`, the
-    instance check; no word changes. **The family reads the rough whole**,
-    described frames, nothing drawn: enough to judge, and the first showing.
-12. **Only then** drawings (`shot-card`, `drawing`), translations and the
-    voice and people pass (`story-text`); made earlier, they are made twice.
+Every chapter opens with such a picture of its time: the reader learns to
+find the century at the top of a page, and a paper, a face or nothing there
+breaks the page's form. Papers stand inside the text, after the paragraph
+they prove. Put later transcripts, index tables and sample forms in
+“More” as `derived-paper`. For a drawing from a current photograph,
+give the shot director the period material, size and surroundings.
+The first chapter opens with its own picture; the poster stays on the
+shelf.
 
-## Rules that made the difference
+Use a timeline when the passage would otherwise ask the reader to keep a
+run of names and dates. Give each stop the year and a few words about what
+changed for the people. An optional image can show one concrete change.
+Use a drawing line with `timeline=key` and keep its drawing or placeholder
+as the fallback. See [Feed studio](../../../docs/feed-studio.md).
 
-- **His paper stands in the chapter**, a cut with its reading right after the
-  paragraph that says it: the proof we did not invent him. As a rule one
-  paper a chapter; a fate may take two cuts of it. Never the subject, turn or
-  title: no chapter about a sheet, a scribe, a spelling or the search
-  (CRAFT-DOCUMENT-SUPPORTS). A later copy confirms, never pins (DOC-10).
-- **Without his paper he is still told**, by his version, the paper that
-  would pin him named in "More", while he holds his chapter. Where a
-  neighbour's memory, the place or the war fills it, he has left it: merge it
-  into its neighbour or take it off; he and what we seek stay in "More"
-  there or under "waiting for a paper". Not against the land in chapters
-  that live; never padded with invented life. A chapter of the place alone
-  only where no one of ours is known, and short.
-- **The hero** is of the tree or tied at 0.3 and more. A namesake below it
-  stands by name as a neighbour in another's chapter, never kin, never a
-  hero; his paper may go to "More".
-- **The place is a version**: the region is fact; the village from 0.5 fact;
-  from 0.3 its households told by name, the bridge said **once** ("Our
-  version is that Amaro's father came from there"); below 0.3 the region.
-  One "our version" a link and one in a chapter's text; a second goes to
-  "More". Two rival places: each road is its people's true fate; the end
-  leaves the choice open.
-- **A joint is a fact with its own weight.** "The same surname", "next door",
-  "reached", "stayed home", "remember…?" join two true facts into a claim:
-  look up *that link's* weight; none - a coincidence said once, or cut; from
-  0.3 our version; along a chain the weights multiply. Nothing "reached" a
-  person unless a paper says so; two surnames side by side in Amaro's ship's
-  list are not kin.
-- **What the story may not claim**: where a person was or that he stayed,
-  when the sources read whole do not name him; where the plot rests on it,
-  say once that we do not know. A guess at *why*, on the neighbours, is ours.
-  A hero with no choice (a child driven away): the turn is what he did inside
-  what was done to him, what he held on to, how he came back; the guess is
-  at *how*, on neighbours of the same road; with none, we tell what we hold.
-- **Killed neighbours, deportation, famine**: once, true, at a child's
-  height, one named household and by which power; no game about harm.
-- **The text tells it as it was**; doubt lives in "More", except the one
-  bridge and the one "we do not know" (TASTE-NARRATOR-VOICE). Living people by
-  name and kinship (TRUST-06); not known dead counts as living, and "ask
-  grandmother" is written only where the family said she lives.
+Faces live in the tree, and a reader comes to the feed from there. Show a
+family portrait in a chapter only when that photograph is itself the turn
+being told.
 
-## Measures: a guide, never a gate
+A wound, a lost limb or an illness is part of a fate: tell it once, plainly,
+where it happened. Title the chapter and carry it by what the person did
+afterwards, as one speaks of a living person today.
 
-About 300 words a whole fate, fewer a short chapter; paragraphs of 30-45, at
-most two in a row without a look or a game, children's text about 80 words,
-a game every second chapter (`story.*` settings, `feed rhythm`). Even
-measure looks artificial: the writer decides.
-
-## The chapter file: contract between writer and mechanics
+## The chapter file
 
 ```
 # NN · Title · years
-id: <stable-id, optional>
-picture: <same alternatives as L>
+id: <stable-id>
+reason-to-tell: <one sentence worth retelling>
+fates: <tree ids whose lives carry this page, or "-">
+picture: <same alternatives as L; "-" while the page has none>
+gen: at=<III | II-III | I, IV | -> | who=<names> | where=<places>
+kind: <surname | fork | truth | visit>
+fact: <a short line beside the telling> | people=<optional tree ids>
+place: name=<place> | note=<what happened there> | map=<lat lon zoom> | url=<link>
+link: <key in links.json>
+parent: id=<tree id or symbol> | name=<name> | year=<year>
+child: id=<...> | name=<...> | year=<...>
+highlight: <ids lit in the small tree>
+clan: <ids of the parents>
+family: head=<id> | spouse=<id> | kids=<ids>
+play: <key to keep when the import rebuilds play.json>
+kids-records: off
 ---
 T: <paragraph>
 L: file=<path> | caption=<what, who made it, when>
-L: placeholder | kind=<drawing|real-image|map|family-photo> | ratio=<3:2> | says=<what will be there>
-R: record=<record id> | cut=<the line to show> | reading=<plain reading> | caption=<what this shows>
-R: file=<path> | caption=<what it shows> | reading=<plain reading>
-R: file=<path> | record=<record id> | caption=<what it shows> | reading=<plain reading>
+L: placeholder | kind=<drawing|real-image|family-photo> | ratio=<3:2> | says=<what will be there>
+R: record=<record id> | cut=<the line to show> | reading=<plain reading> | caption=<caption>
+R: record=<index entry id> | caption=<caption> | reading=<plain reading>
+R: file=<path> | record=<optional record id> | caption=<caption> | reading=<plain reading>
+R: doc=<paper key in documents.json, made by feed doc> | caption=<caption> | pick=<optional crop numbers>
 D: kind=<guess|find|choice|count|trace> | ask=<question> | options=<a / b / c; "-" if none; trace: A -> B -> C> | answer=<shared answer> | after=<closing line>
 D: kind=choice | ask=<open question> | options=<a / b> | answers=<case for a / case for b> | after=<closing line>
+D: kind=assembly | key=<assembly from play.json>
 ---
-KIDS: <children's text>
+KIDS: <children's text; "-" while not written>
 ASK: <question for the child>
 MORE:
-- <line>
+- <source, weight or reconstruction>
+
+BOX: <title of a side box>
+T: <paragraph>
+R: <a paper, as above>
+L: <its picture>
+KIDS: <optional>
+MORE:
+<its lines>
+
+VERSION: <title of one version of a fork>
+T: <paragraph>
+MORE:
+<what speaks for it>
 ```
 
-As a rule one paper and five "More" lines, including "Our version:" in the
-feed language. Fields,
-`import.json`, `mentions`: [feed studio](../../../docs/feed-studio.md).
-Example: the invented family's [Ferrolho strips](../../../demo/feeds/ferrolho/studio/chapters/).
+Separate fields with " | " and give paths from the family root. Put each
+open-choice answer in its option's position. The closing line can say what
+the family still seeks. Use `**words**` to highlight them in a reading.
 
-## In the report
+`play:` preserves an existing entry in `games`, `spots` or `panos` during
+import. The reader shows the page's default game at the `feed-id/chapter-id`
+key and finds spots and panoramas by the displayed picture's asset path.
+Use a `D:` line for an activity placed between paragraphs.
 
-The plan, the three chapters shown and what their reading changed, step 7's
-half page and joints, the reader's table and the mending ledger, "What was
-wrong in the brief and the tools".
+On a real `picture:` or `L:` line, add `kind=period-picture`,
+`kind=ours-drawing` or `kind=generated-reconstruction`, with `credit=`,
+`holder=` and `license=` as applicable. Keep `id=` when updating a picture
+with a stable catalogue key. Use `kind=-` to declare an untyped image.
+A coloured copy goes on the next
+line as `ours: file=… | caption=… | kind=photo-treatment | disclosure=…`.
+The first line names the original, its corpus `record=` and its pictured
+`subjects=` (write `-` for an explicitly empty list). Use `orig:` to give
+a reconstruction's reference image its own caption and credit. Import
+compiles this metadata into the picture catalogue.
+
+"More" is a list of "- " lines or prose kept line for line. A box or version
+starts at its own line after "More". Translations stay attached to the
+sentence: an unchanged sentence keeps its pl, en and sv on import.
+
+Read `feed rhythm` as advice. The invented Ferrolho
+[canvas](../../../demo/feeds/ferrolho/studio/canvas.md),
+[plan](../../../demo/feeds/ferrolho/studio/plan.md) and
+[chapters](../../../demo/feeds/ferrolho/studio/chapters/) show the route from
+land to life. Hand in the frame, research orders and what reading changed.

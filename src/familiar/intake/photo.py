@@ -31,7 +31,7 @@ def _table(path):
     with path.open(encoding='utf-8-sig', newline='') as stream:
         reader = csv.DictReader(stream, delimiter='\t' if path.suffix.lower() == '.tsv' else ',', strict=True)
         fields = reader.fieldnames or []
-        optional = {'when', 'sent_for', 'show', 'sheet', 'unnamed_faces', 'faces', 'crop'}
+        optional = {'when', 'sent_for', 'show', 'sheet', 'unnamed_faces', 'faces', 'crop', 'received_from_person'}
         if not required <= set(fields) or len(set(fields)) != len(fields) or set(fields) - required - optional:
             raise ValueError('photo table needs file, people, caption, received_from; optional ' + ', '.join(sorted(optional)))
         for row in reader:
@@ -85,7 +85,7 @@ def _rendition(path, raw):
 
 @boundary('writer')
 def ingest(instance, path, *, table=False, people=(), caption='', when='', received_from='', expected_sha256=None,
-           sent_for='', show=None, sheet=False, unnamed_faces=False, faces=(), crop=''):
+           sent_for='', show=None, sheet=False, unnamed_faces=False, faces=(), crop='', received_from_person=''):
     from familiar.checks.engine import _known_people
     known = _known_people(instance)
     target = safe(instance, 'gallery')
@@ -119,6 +119,9 @@ def ingest(instance, path, *, table=False, people=(), caption='', when='', recei
             if unknown := sorted(set(subject_ids) - known.keys()):
                 raise ValueError('unknown person IDs: ' + ', '.join(unknown) + '; inspect tree build --view working')
             subjects = sorted({known[pid]['id'] for pid in subject_ids})
+            provider = row.get('received_from_person', '').strip() or received_from_person
+            if provider and provider not in known:
+                raise ValueError('unknown photograph provider person: ' + provider)
             marks = [m for m in (row.get('faces', '').split(';') if row.get('faces') else faces) if m.strip()]
             regions = _faces([f"{known.get(m.partition('=')[0].strip(), {}).get('id', m.partition('=')[0].strip())}={m.partition('=')[2]}"
                               for m in marks], subjects)
@@ -148,13 +151,14 @@ def ingest(instance, path, *, table=False, people=(), caption='', when='', recei
                                      f'in {rights_path} (paths.archive_rights); use --show private to archive this photo')
             preferences = {key: value for key, value in {'sent_for': purpose, 'sheet': is_sheet,
                            'unnamed_faces': unnamed, 'show': display if display != 'gallery' or choice else None,
+                           'received_from_person': known[provider]['id'] if provider else saved.get('received_from_person'),
                            'faces': dict(saved.get('faces', {}), **regions) or None, 'crop': frame or saved.get('crop')}.items() if value}
             if asset:
                 saved = stored[asset]
                 if any(saved.get(key) != value for key, value in metadata.items()):
                     raise ValueError('photo asset id collides with a different attachment: ' + asset)
                 if expected_sha256 is not None and not saved.get('received_raster'):
-                    raise ValueError('run instance upgrade to render this previously attached photograph')
+                    raise ValueError('this attachment needs a safe raster before it can be shown')
                 if asset not in staged:
                     gallery.asset_file(instance, asset, saved)
                 status = 'already-attached'
@@ -283,7 +287,8 @@ def from_feedback(instance, identity, *, numbers=(), people=(), caption='', when
                 raise ValueError(f'attachment {identity}/{item["n"]} is missing; run desk fetch-feedback')
             label = caption or item.get('name') or f'Attachment {item["n"]}'
             photos += ingest(instance, path, people=people, caption=label, when=when,
-                             received_from=received_from, expected_sha256=item['sha256'])['photos']
+                             received_from=received_from, expected_sha256=item['sha256'],
+                             received_from_person=sender.get('person', ''))['photos']
     if not photos:
         raise ValueError('no such attached file in this remark')
     return {'kind': 'attachment', 'attached': sum(p['status'] == 'attached' for p in photos), 'photos': photos}

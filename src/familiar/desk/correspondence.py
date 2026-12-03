@@ -1,8 +1,11 @@
 # PURPOSE: Present ranked research letters by family line and person.
 import html
 import json
+from itertools import groupby
 
+from familiar.instance.correspondence_view import pack_position
 from familiar.instance.gate import publication
+from familiar.instance.writer import desk_checked
 
 from .model import listing
 from .pages import journal_date, page
@@ -30,7 +33,8 @@ def checked_letters(instance):
     for key in ('evidence', 'tree_metadata', 'identity_decisions'):
         p = instance.path(key)
         inputs[p] = p.read_bytes() if p.is_file() else None
-    return publication(instance, 'correspondence').data()['items'], inputs, listings
+    items = desk_checked(instance, 'correspondence', lambda: publication(instance, 'correspondence').data()['items'])
+    return items, inputs, listings
 
 
 def project(instance, w, items, *, language=None, texts=None, local_names=None):
@@ -44,6 +48,7 @@ def project(instance, w, items, *, language=None, texts=None, local_names=None):
         shown = ('settles', 'title', 'why_now', 'relevance', 'recipient', 'context', 'cost_note', 'how', 'sender', 'line')
         # The letter keeps its own subject: the translated title never becomes the subject sent to an archive.
         items = [row | {k: tr(row.get(k)) for k in shown if k in row} | {'subject': row.get('subject') or row.get('title')}
+                 | ({'pack': {k: tr(v) for k, v in row['pack'].items()}} if row.get('pack') else {})
                  | {'people': [p | {'name': local_names.get(p.get('id')) or tr(p.get('name'))} for p in row.get('people') or []]}
                  for row in items]
     e = lambda v: html.escape(str(v), quote=True)
@@ -79,24 +84,32 @@ def project(instance, w, items, *, language=None, texts=None, local_names=None):
 
     rendered = set()
 
-    def card(row):
+    def card(row, pack=None):
         identity, state = e(row['id']), row['state']
         first = identity not in rendered
         rendered.add(identity)
         kind = c.get('kind_' + row['kind'], c['kind_person'])
         cost = row['cost'] if row['cost'] in {'free', 'paid'} else 'unknown'
+        status = ('<span class="mail-state" data-status="' + e(state) + '">'
+                  '<span data-state-icon aria-hidden="true">' + STATE_ICON[state] + '</span> '
+                  '<span data-state-label>' + e(c['state_' + state]) + '</span></span>')
         content = ('<article class="mail-item"' + (' id="document-' + identity + '" data-state="' + e(state) + '"' if first else '') + '>'
                    '<button class="mail-row" type="button" data-letter="' + identity + '" aria-expanded="false"'
-                   ' aria-controls="letter-' + identity + '"><strong>' + e(row['settles'] or row['title']) + '</strong>')
-        for value, cls in ((row['why_now'], 'mail-why'), (row['relevance'], 'mail-reason'),
-                           (c['free_first'] if row['free_first'] else '', 'mail-free-first')):
-            if value:
-                content += '<span class="' + cls + '">' + e(value) + '</span>'
-        content += ('<span class="mail-tags"><span class="mail-state" data-status="' + e(state) + '">'
-                    '<span data-state-icon aria-hidden="true">' + STATE_ICON[state] + '</span> '
-                    '<span data-state-label>' + e(c['state_' + state]) + '</span></span>'
-                    '<span class="mail-tag cost-' + cost + '">' + e(c['cost_' + cost]) + '</span>'
-                    '<span class="mail-kind">' + e(kind) + ' · ' + e(row['recipient']) + '</span></span></button>')
+                   ' aria-controls="letter-' + identity + '">')
+        if pack:
+            summary = ' · '.join(pack[k] for k in ('settles', 'cost', 'manual'))
+            content += ('<span class="mail-pack-heading"><strong>' + e(pack['title']) + '</strong>' + status
+                        + '</span><span class="mail-pack-summary">' + e(summary) + '</span>')
+        else:
+            content += '<strong>' + e(row['settles'] or row['title']) + '</strong>'
+            for value, cls in ((row['why_now'], 'mail-why'), (row['relevance'], 'mail-reason'),
+                               (c['free_first'] if row['free_first'] else '', 'mail-free-first')):
+                if value:
+                    content += '<span class="' + cls + '">' + e(value) + '</span>'
+            content += ('<span class="mail-tags">' + status
+                        + '<span class="mail-tag cost-' + cost + '">' + e(c['cost_' + cost]) + '</span>'
+                        + '<span class="mail-kind">' + e(kind) + ' · ' + e(row['recipient']) + '</span></span>')
+        content += '</button>'
         return content + (detail(row, identity) if first else '') + '</article>'
 
     def groups(rows, level=2):
@@ -112,9 +125,11 @@ def project(instance, w, items, *, language=None, texts=None, local_names=None):
                                  + ''.join(map(card, rows)) + '</section>' for name, rows in people.values())
                        + '</section>' for line, people in lines.values())
 
-    ready = [row for row in items if row['state'] == 'ready' and row['score'] > 0]
+    pack = [row for row in items if pack_position(row)]
+    rest = [row for row in items if not pack_position(row)]
     content = ''
-    if items:
+    if not pack:
+        ready = [row for row in rest if row['state'] == 'ready' and row['score'] > 0]
         content = '<section class="mail-now"><h2>' + e(c['send_now']) + '</h2><ol>'
         for i, row in enumerate(ready):
             content += ('<li' + (' hidden' if i >= 3 else '') + '><a data-recommend="' + e(row['id'])
@@ -123,12 +138,21 @@ def project(instance, w, items, *, language=None, texts=None, local_names=None):
         content += ('</ol><p class="mail-now-empty"' + (' hidden' if ready else '') + '>'
                     + e(c['empty_ready']) + '</p></section>')
     content += '<div class="mailbox"><div class="mail-list">'
-    content += groups(row for row in items if row['has_aim'] and not row['shelved'])
-    if shelved := [row for row in items if row['has_aim'] and row['shelved']]:
+    if pack:
+        content += '<section class="mail-pack"><h2>' + e(c['pack_title']) + '</h2><ol>'
+        for order, rows in groupby(pack, key=lambda row: row['pack']['order']):
+            content += f'<li value="{order}">' + ''.join(card(row, row['pack']) for row in rows) + '</li>'
+        content += '</ol></section>'
+        if rest:
+            content += '<section class="mail-other"><h2>' + e(c['other_letters']) + '</h2>'
+    content += groups((row for row in rest if row['has_aim'] and not row['shelved']), 3 if pack else 2)
+    if shelved := [row for row in rest if row['has_aim'] and row['shelved']]:
         content += '<section class="mail-shelved"><h2>' + e(c['shelved']) + '</h2>' + groups(shelved, 3) + '</section>'
-    if unassigned := [row for row in items if not row['has_aim']]:
+    if unassigned := [row for row in rest if not row['has_aim']]:
         content += ('<section class="mail-unassigned"><h2>' + e(c['no_aim']) + '</h2>'
                     + text(c['add_aim'], 'mail-meta') + ''.join(map(card, unassigned)) + '</section>')
+    if pack and rest:
+        content += '</section>'
     content += '</div><aside class="mail-pane" aria-label="' + e(c['letter']) + '"></aside></div>'
     content += '<script defer src="/desk/correspondence.js"></script><link rel="stylesheet" href="/desk/correspondence.css">'
     name = 'desk/correspondence.html' if language == instance.source_language else f'desk/correspondence.{language}.html'

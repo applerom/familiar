@@ -39,9 +39,8 @@ through public issues.
 - One coherent change. A behaviour fix is not a stricter check: do not add
   tests that only pin the current surface (see the test budget in
   `AGENTS.md`).
-- A change to a stored family form ships with the command that carries
-  existing data over, and a `Data:` line in `CHANGELOG.md`.
-- Before asking for review: `uv run pytest -q --full` once.
+- Change the readers and rewrite the families we run together when a stored form changes.
+- The daily change is a commit. Run `uv run pytest -q` once at hand-in.
 - Commit messages in English. If an agent wrote the change, name the model in
   a `Co-Authored-By:` trailer.
 

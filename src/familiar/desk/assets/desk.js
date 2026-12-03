@@ -7,6 +7,7 @@ INVARIANTS:
 - the browser hashes every message before CloudFront signs it and remembers only its own receipts [review: engine lead]
 - click alone opens the common sheet without scrolling; dismissal retains and advertises drafts [review: browser walk]
 - one lower row and one quieter list behind the page top update their words and active route on every screen [review: browser walk]
+- photo choice is edited in settings and submitted only by a separate save [review: browser walk]
 - words are acknowledged before pictures start; unfinished pictures stay in the tray and can be selected again from the same receipt [review: browser walk]
 CHANGES_WITH:
 - MOD-DESK-AWS-TEMPLATE (body digest and extensible envelope)
@@ -322,6 +323,103 @@ CHANGES_WITH:
     return item;
   }
   window.familiarDeskSend = sendFeedback;
+  async function photoSettings(page) {
+    const form = page.querySelector('form'), select = page.querySelector('select');
+    const input = form.querySelector('input'), save = form.querySelector('button');
+    const recorded = form.querySelector('[data-recorded-choice]');
+    const status = page.querySelector('[role="status"]');
+    const loopback = /^(127\.0\.0\.1|(?:.*\.)?localhost)$/.test(location.hostname);
+    const keeper = identity?.role === 'owner' || loopback;
+    let subject = config.shared_photo_person || identity?.person;
+    let mode, allowed, read = 0;
+    const choiceText = value => value ? 'Разрешено' : 'Выключено';
+    const dateTime = new Intl.DateTimeFormat('ru-RU', {dateStyle: 'short', timeStyle: 'short'});
+    const getChoice = async person => {
+      const answer = await request('/api/feedback?photo_choice=1&subject=' + encodeURIComponent(person),
+        {cache: 'no-store'}, 45000);
+      if (!answer.ok || !answer.body?.mode) throw new Error();
+      return answer.body;
+    };
+    function show({mode: capacity, choice, default: initial}) {
+      mode = capacity;
+      form.querySelector('[data-choice-mode]').hidden = mode !== 'by_word';
+      input.checked = allowed = choice?.allowed ?? initial;
+      save.disabled = true;
+      const by = choice?.by.startsWith('shared entry bound to ') ? 'Общий вход' : choice?.by;
+      const source = choice?.mode === 'by_word' ? ' · со слов этого человека' : '';
+      recorded.textContent = choice ? choiceText(allowed) + ' · ' + by + ' · ' + dateTime.format(new Date(choice.at)) + source
+        : choiceText(allowed) + ' · по решению семейного архива';
+      form.hidden = false;
+    }
+    async function load(person) {
+      const latest = ++read;
+      subject = person;
+      form.hidden = true;
+      status.textContent = person ? 'Загружаем выбор…' : '';
+      if (!person) return;
+      try {
+        const result = await getChoice(person);
+        if (latest !== read) return;
+        show(result);
+        status.textContent = '';
+      } catch {
+        if (latest === read) status.textContent = 'Не удалось открыть выбор. Обновите страницу.';
+      }
+    }
+    input.addEventListener('change', () => { save.disabled = input.checked === allowed; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      const pending = input.checked;
+      select.disabled = input.disabled = save.disabled = true;
+      status.textContent = 'Сохраняем выбор…';
+      let saved = false;
+      try {
+        const item = {id: crypto.randomUUID(), kind: 'photo_choice', text: choiceText(pending),
+          page: location.pathname, subject, photo_choice_mode: mode, photo_choice_allowed: pending};
+        // The local receiver rebuilds the family projection before it answers.
+        const sent = await post('/api/feedback', item, loopback ? 600000 : 45000, true);
+        if (!sent.ok || sent.body?.id !== item.id) throw new Error();
+        saved = true;
+        if (sent.body.applied === false) throw new Error();
+        show(await getChoice(subject));
+        status.textContent = sent.body.applied ? 'Выбор сохранён.' : 'Выбор записан. Показ снимков изменится после обновления кабинета.';
+      } catch {
+        form.hidden = true;
+        status.textContent = saved ? 'Выбор записан. Обновите страницу, чтобы увидеть его.'
+          : 'Не удалось подтвердить сохранение. Обновите страницу, чтобы проверить выбор.';
+      } finally {
+        select.disabled = input.disabled = false;
+      }
+    });
+    try {
+      if (keeper || identity?.person) {
+        const graph = await request('/graph.json', {}, 45000);
+        if (!graph.ok || !graph.body?.people) throw new Error();
+        const {people, identityAliases} = graph.body;
+        subject = identityAliases?.[subject] || subject;
+        if (keeper) {
+          const options = Object.entries(people).filter(([, person]) => person.living !== false)
+            .map(([id, p]) => new Option(p.namePresentation?.full || p.name || id, id));
+          options.sort((a, b) => a.text.localeCompare(b.text, 'ru'));
+          select.append(...options);
+          select.value = subject || '';
+          select.closest('label').hidden = false;
+          select.addEventListener('change', () => void load(select.value));
+          subject = select.value;
+        }
+      }
+      if (!subject && !keeper) {
+        status.textContent = 'Попросите хозяина связать ваш вход с карточкой.';
+        return;
+      }
+      await load(subject);
+    } catch {
+      status.textContent = 'Не удалось открыть настройки. Обновите страницу.';
+    }
+  }
+  const settings = document.querySelector('[data-photo-settings]');
+  if (settings) void photoSettings(settings);
   const hasDraft = key => drafts[key]?.text?.trim() || attached[key]?.length;
   function keepDraft() {
     if (draftKey) { drafts[draftKey] = {text: area.value, pending, context}; save(':drafts', drafts); }

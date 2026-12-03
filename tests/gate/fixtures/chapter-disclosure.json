@@ -1,0 +1,54 @@
+{
+  "rewrites": {
+    "original": {"text": "Amaro saw the amber lantern beside a chipped blue cup.", "people": ["AMARO", "p-daniel"]},
+    "edited": ["Amaro saw a green cup."],
+    "moved": ["Amaro saw the amber lantern beside a chipped blue cup."],
+    "split": ["Amaro saw the amber lantern.", "A chipped blue cup was nearby."],
+    "merged": ["Amaro saw a chipped cup and the door bar slipped through two loops."]
+  },
+  "game": {
+    "title": "Where does the ship go?",
+    "steps": [],
+    "truth": {"text": "To the mainland"},
+    "route": {"asset": "/unshown.png", "points": [{"x": 12, "y": 60}, {"x": 75, "y": 30}]}
+  },
+  "record": {
+    "id": "closed-note",
+    "kind": "home-paper",
+    "title": "Private note",
+    "source": {"kind": "home", "holder": "host"},
+    "language": ["en"],
+    "fields": {"Note": "A private line about tomorrow."},
+    "privacy": "living",
+    "fictional": true,
+    "subjects": [{"person": "p-daniel", "role": "named"}]
+  },
+  "ask": [{
+    "text": "What else was in the village?",
+    "people": ["AMARO"],
+    "sources": ["closed-note"],
+    "otherwise": {"text": "What else do you remember?", "people": ["AMARO"]}
+  }],
+  "documents": {
+    "closed-note": {"record": "closed-note", "fictional": true, "snippets": [{"asset": null, "read": "A private line about tomorrow."}]}
+  },
+  "placed": {
+    "records": [
+      {"doc": "doc-helena-baptism", "title": "First cut", "pick": [1]},
+      {"doc": "closed-note", "title": "Middle cut", "pick": [1]},
+      {"doc": "doc-helena-baptism", "title": "Last cut", "pick": [1]},
+      {"doc": "doc-helena-baptism", "title": "Supporting cut", "pick": [1], "moreOnly": true}
+    ],
+    "flow": [{"after": 0, "record": 0}, {"after": 1, "record": 1}, {"after": 2, "record": 2}]
+  },
+  "assembly": {
+    "title": "A door bolt",
+    "ask": "Tap a place for the bar",
+    "after": "The bar locks the door.",
+    "ground": "ferrolho-name-door-bolt",
+    "compare": "The other bolt",
+    "difference": "This bar is curved.",
+    "parts": [{"label": "Bar", "place": "Middle", "picture": "ferrolho-name-door-bolt", "alternate": "ferrolho-name-ferrolho-name",
+      "rect": [10, 20, 30, 40], "at": [25, 30]}]
+  }
+}

@@ -4,11 +4,13 @@
 # INVARIANTS:
 # - only the checked reader delivery and explicitly projected desk pages leave the instance [review: engine lead]
 # - changing the decision or any selected input invalidates the in-memory desk before storage or upload [review: engine lead]
-# - building with a different engine release warns before assembling the desk [review: engine lead]
 # - shell or desk wording updates consume the existing private reader without exporting family data again [review: engine lead]
 # - desk assembly depends on host authorization and family inputs, never a publication target [review: engine lead]
 # - shared hosted projection omits correspondence pages, navigation and receipts [review: engine lead]
+# - only the bound person's photo choice index reaches a shared desk with a declared binding [review: engine lead]
 # - both signed-in desk modes preserve described frames from the local display [review: engine lead]
+# - a feed film and its credits belong to the family desk and stay out of public demos [test: tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory]
+# - the desk verifies the approved MP4 digest and offers sharing only when both the frames and music can travel outside [test: tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory]
 # - personal staging also removes correspondence receipts from the common feedback file [review: engine lead]
 # - local serving pins verified bytes, reloads a changed build record and refuses changed file-set metadata [review: engine lead]
 # - reader receipts use only explicit status and reply fields bound to the assembled mark bytes [review: engine lead]
@@ -16,7 +18,7 @@
 # - every quieter place, the private notice and the engine version are static in one list the page top opens [review: browser walk]
 # - reader and supplemental pages use one packaged page-top component with reserved control slots [review: browser walk]
 # - fictional demo exports use portable links and omit server-backed editing controls [review: engine lead]
-# - public-reader demos consume the public, independently read seal instead of the host-private projection [review: engine lead]
+# - every demo uses the public reader projection; only the marked fictional teaching copy may precede independent reading [test: scripts/check_demo_visibility.py::check_public_desk]
 # - the desk line front uses checked reader names and watches the research inputs from which its counts are derived [review: browser walk]
 # - the search map is the host's page: the shared hosted projection omits it with its link [review: engine lead]
 # CHANGES_WITH:
@@ -30,17 +32,18 @@ import json
 import os
 import re
 import uuid
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from importlib.resources import files as package_files
 from pathlib import Path
 from threading import RLock
 
 from familiar import __version__
-from familiar.instance.gate import boundary
+from familiar.instance.gate import boundary, fixed_inputs
 from familiar.instance.writer import encode
 
 from .attachments import ATTACH_LIMITS
-from .model import decision, listing, relative, settings, sha, source, words
+from .model import bundled_words, decision, listing, relative, settings, sha, source, words
 
 
 PAPERS = {'archive-record', 'home-paper', 'record', 'document', 'document-scan'}
@@ -61,19 +64,35 @@ ICONS = {
 }
 
 
-def hosted_files(files, *, personal, feedback_ids=(), photos=None, allow_draft_frames=False):
+def hosted_files(files, *, personal, shared_person=None, feedback_ids=(), photos=None, allow_draft_frames=False):
     from familiar.feeds.flow import require_finished
 
     from .feed_strip import PAGE as STRIP_PAGE
 
     from familiar.instance.gallery import external_faces
+    from familiar.instance.restorations import restorations
     graph = json.loads(files['graph.json']) if 'graph.json' in files else {}
     if not allow_draft_frames:
         require_finished(graph.get('feeds', []))
-    projected, cuts, originals = external_faces(graph, photos or {}, files.__getitem__)
+    photos = photos or {}
+    # Behind the family's login, personal or shared, a restored print travels with its versions.
+    paired = {restored['orig']['asset'][1:] for restored in restorations(graph)}
+    photos = {asset: photo for asset, photo in photos.items()
+              if asset not in paired or photo.get('unnamed_faces') or photo.get('show') == 'private'}
+    projected, cuts, originals = external_faces(graph, photos, files.__getitem__)
     result = {name: raw for name, raw in files.items()
               if name not in originals and name != STRIP_PAGE
-              and (personal or not name.startswith(('desk/correspondence.', 'desk/search-map.')))}
+              and (personal or not name.startswith(('desk/correspondence.', 'desk/search-map.', 'desk/photo-people.')))}
+    if not personal and shared_person is not None:
+        index = json.loads(files.get('desk/photo-people.json', b'{}'))
+        if 'people' not in index:
+            raise ValueError('Run desk build before publishing a shared photo choice binding')
+        person = index['people'].get(shared_person) if isinstance(shared_person, str) else None
+        if not person or len(person) > 200:
+            raise ValueError('publication.shared_person must name a living or unknown person on the desk')
+        result['desk/photo-people.json'] = encode({'shared_person': person, 'default': index['default'],
+            'people': {pid: person for pid, canonical in index['people'].items() if canonical == person}})
+        result['desk/words.json'] = encode(json.loads(files['desk/words.json']) | {'shared_photo_person': person})
     if projected != graph:
         from .asks import faces
         previous = faces(graph, graph['people'])
@@ -157,29 +176,43 @@ class DeskBundle:
             raise ValueError('desk page selection changed; rebuild')
 
 
-@boundary('consume')
-def assemble(instance):
+@contextmanager
+def _assembled(instance, *, save=False):
     decision(instance)
     config = settings(instance)
     active = source(instance)
     if active.id != instance.id:
         raise ValueError('desk source belongs to another family')
     from familiar.instance.writer import desk_reader
-    with desk_reader(instance, active) as snapshot:
+    with desk_reader(instance, active, save=save) as snapshot:
         delivered, watch, stamp = snapshot
-    return _assemble_checked(instance, active, config, delivered, watch, stamp)
+        yield _assemble_checked(instance, active, config, delivered, watch, stamp)
 
 
-def _assemble_checked(instance, active, config, delivered, watch, stamp, *, public_reader=False):
+@boundary('consume')
+def assemble(instance):
+    with _assembled(instance) as bundle:
+        from familiar.instance.writer import payload_bytes
+        bundle.files = {name: payload_bytes(value) for name, value in bundle.files.items()}
+        return bundle
+
+
+def _assemble_checked(instance, active, config, delivered, watch, stamp, *, public_reader=False, teaching_copy=False):
     from familiar.instance.writer import coverage_inputs
     coverage_stamp = None if public_reader else coverage_inputs(active)
     bundle = json.loads(delivered['bundle.json'])
-    expected = 'clean' if public_reader else 'host-private'
-    if bundle.get('state') != expected:
-        raise ValueError(f'desk requires a checked {expected} reader generation')
+    expected = {'clean'} if public_reader else {'host-private'}
+    if public_reader and teaching_copy:
+        expected.add('preview')
+    if bundle.get('state') not in expected:
+        raise ValueError('desk requires a checked reader generation with state ' + ' or '.join(sorted(expected)))
     delivery = {name: delivered[name] for name in bundle['files']}
     path, raw = decision(instance)
-    w = words(instance)
+    if public_reader:
+        language = json.loads(delivery['reader-profile.json'])['family']['source_language']
+        w = bundled_words(language)
+    else:
+        w = words(instance)
     build_id = str(uuid.uuid4())
     files = shell()
     if clash := sorted(set(files) & set(bundle['files'])):
@@ -189,102 +222,50 @@ def _assemble_checked(instance, active, config, delivered, watch, stamp, *, publ
     files['reader-manifest.json'] = encode({k: bundle[k] for k in
         ('schema_version', 'family_id', 'state')} | {'profile': 'reader-profile.json',
         'files': {name: sha(data) for name, data in delivery.items()}})
-    from .pages import project
-    pages, inputs, listings = project(active, config, w)
-    from .show import line_section, page as show_page, project as project_show
     graph = json.loads(delivery['graph.json'])
-    inbox = active._inside('family/feedback/inbox')
-    inbox_paths, listings[inbox, '*.json'] = listing(inbox, '*.json')
-    inbox_rows = {p: json.loads(inputs.setdefault(p, p.read_bytes())) for p in inbox_paths}
-    summaries = []
-    if not public_reader:
-        from .asks import project as project_asks
-        asks, links, reminders, summaries, ask_inputs, ask_listings = project_asks(
-            active, graph, delivery, w, feedback=inbox_rows.values())
-        pages['desk/asks.html'] = asks
-        pages['desk/asks-links.json'] = encode(links)
-        pages['desk/asks-reminders.json'] = encode(reminders)
-        from familiar.reader.graph import card_memory
-        for lang, texts in card_memory(active).items():
-            asks_in, links_in, reminders_in, *_ = project_asks(
-                active, graph, delivery, words(instance, lang), feedback=inbox_rows.values(), language=lang, texts=texts)
-            pages[f'desk/asks.{lang}.html'] = asks_in
-            pages[f'desk/asks-links.{lang}.json'] = encode(links_in)
-            pages[f'desk/asks-reminders.{lang}.json'] = encode(reminders_in)
-        inputs.update(ask_inputs)
-        listings.update(ask_listings)
-    show, show_inputs, show_listings = project_show(active, graph, w['show'] | {'tree': w['tree']}, asks=summaries)
-    show_inputs.update(inputs)
-    inputs = show_inputs
-    listings.update(show_listings)
-    pages['desk/show.json'] = encode(show)
-    lines = '' if public_reader else line_section(active, graph, w['show'])
-    from .feed_strip import PAGE as STRIP_PAGE, page as feed_strip
-    strips = not public_reader and any(feed['chapters'] for feed in graph.get('feeds', []))
-    if strips:
-        pages[STRIP_PAGE] = feed_strip(graph['feeds'], active.source_language).encode('utf-8')
-    pages['desk/progress.html'] = show_page(active, w, 'desk/journal.html' in pages, lines=lines, strips=strips)
-    from familiar.reader.graph import card_memory
-    memory = card_memory(active)
-    def translated(value, texts):
-        if isinstance(value, dict):
-            return {k: translated(v, texts) for k, v in value.items()}
-        if isinstance(value, list):
-            return [translated(v, texts) for v in value]
-        return texts.get(value.strip(), value) if isinstance(value, str) else value
-    # The investigation in another reader language: its captions, the family's translated texts, local names.
-    for lang, texts in memory.items():
-        lw = words(instance, lang)
-        shown_in = project_show(active, graph, lw['show'] | {'tree': lw['tree']}, asks=summaries)[0]
-        pages[f'desk/show.{lang}.json'] = encode(translated(shown_in, texts))
-        lines_in = '' if public_reader else line_section(active, graph, lw['show'], language=lang, texts=texts)
-        pages[f'desk/progress.{lang}.html'] = show_page(active, lw, 'desk/journal.html' in pages, lines=lines_in,
-                                                        language=lang, data=f'desk/show.{lang}.json', strips=strips)
-    if not public_reader:
-        # All desk languages render one checked correspondence projection.
-        from .correspondence import checked_letters, project as project_correspondence
-        letters, correspondence_inputs, correspondence_listings = checked_letters(active)
-        pages.update(project_correspondence(active, w, letters))
-        inputs.update(correspondence_inputs)
-        listings.update(correspondence_listings)
-        for lang, texts in memory.items():
-            names = {pid: form for pid, person in graph.get('people', {}).items()
-                     if isinstance(form := ((person.get('namePresentation') or {}).get('byLanguage') or {}).get(lang), str)
-                     and form.strip()}
-            pages.update(project_correspondence(active, words(instance, lang), letters, language=lang, texts=texts, local_names=names))
-    from .search_map import PAGE as SEARCH_MAP, project as project_map
-    pages.update(project_map(active, w, [(lang, words(instance, lang), texts) for lang, texts in memory.items()]))
-    from .feedback import owner_only, receipt, research_feedback
-    def read_mark(path):
-        raw = path.read_bytes() if path.is_file() else None
-        inputs[path] = raw
-        return raw
-    pages['desk/feedback.json'] = encode({p.stem: receipt(active, p.stem, read_mark)
-        for p, row in inbox_rows.items() if not owner_only(row) and not research_feedback(row)})
-    from familiar.instance.memory_visibility import check_delivery
-    check_delivery(active, pages)
-    if clash := sorted(set(files) & (set(pages) | {'desk/desk.js', 'desk/desk.css', 'desk/words.json', 'robots.txt'})):
+    with fixed_inputs():
+        pages, inputs, listings = ({}, {}, {}) if public_reader else _family_pages(
+            instance, active, config, w, delivery, graph)
+        if not public_reader:
+            from .film import desk_films
+            films = desk_films(active, graph, inputs)
+            if films:
+                if films.keys() & files.keys():
+                    raise ValueError('A film takes an existing desk asset name')
+                delivery.update(films, **{'graph.json': encode(graph)})
+                files.update(delivery)
+    if clash := sorted(set(files) & (set(pages) | {'desk/desk.js', 'desk/desk.css', 'desk/words.json', 'desk/photo-people.json', 'robots.txt'})):
         raise ValueError(f'{len(clash)} reader files take names of desk pages ({", ".join(clash[:3])}); '
                          'rename their export in media/manifest.json')
     files.update(pages)
     assets = package_files('familiar.desk').joinpath('assets')
-    files.update({'desk/' + name: assets.joinpath(name).read_bytes()
-                  for name in ('desk.js', 'desk.css', 'session.js', 'show.js', 'show.css', 'tree-add.js', 'tree-add.css', 'access.js', 'access.css', 'correspondence.js', 'correspondence.css', 'search-map.css')})
-    if not public_reader:
+    if public_reader:
+        files['desk/desk.css'] = assets.joinpath('desk.css').read_bytes()
+    else:
+        from familiar.instance.archive import photograph_rights
+        rights = photograph_rights(active, {'kind': 'family-photograph'})
+        permissions = rights['permissions'] if rights else {}
+        living = {pid: pid for pid, person in graph['people'].items() if person.get('living') is not False}
+        living.update({alias: pid for alias, pid in graph.get('identityAliases', {}).items() if pid in living})
+        files['desk/photo-people.json'] = encode({'people': living,
+            'default': permissions.get('family_app', False) and permissions.get('processing', False)})
+        files.update({'desk/' + name: assets.joinpath(name).read_bytes()
+                      for name in ('desk.js', 'desk.css', 'session.js', 'show.js', 'show.css', 'tree-add.js', 'tree-add.css', 'access.js', 'access.css', 'correspondence.js', 'correspondence.css', 'search-map.css')})
         for name in ('asks.js', 'asks.css'):
             files['desk/' + name] = assets.joinpath(name).read_bytes()
-    files['desk/access.html'] = assets.joinpath('access.html').read_bytes()
-    files['desk/words.json'] = encode(w | {'languages': {lang: words(instance, lang)
-        for lang in instance.languages}, 'source_language': instance.source_language,
-        'asks_languages': sorted(lang for lang in instance.languages if f'desk/asks.{lang}.html' in files),
-        'page_languages': {page: sorted(lang for lang in instance.languages if f'desk/{page}.{lang}.html' in files)
-                           for page in ('asks', 'correspondence', 'progress', 'search-map')},
-        'engine_version': __version__, 'build': build_id,
-        'family_id': instance.id, 'attach_limits': ATTACH_LIMITS})
+        files['desk/access.html'] = assets.joinpath('access.html').read_bytes()
+        files['desk/words.json'] = encode(w | {'languages': {lang: words(instance, lang)
+            for lang in instance.languages}, 'source_language': instance.source_language,
+            'asks_languages': sorted(lang for lang in instance.languages if f'desk/asks.{lang}.html' in files),
+            'page_languages': {page: sorted(lang for lang in instance.languages if f'desk/{page}.{lang}.html' in files)
+                               for page in ('asks', 'correspondence', 'progress', 'search-map')},
+            'engine_version': __version__, 'build': build_id,
+            'family_id': instance.id, 'attach_limits': ATTACH_LIMITS})
     files['robots.txt'] = b'User-agent: *\nDisallow: /\n'
     styles = ''.join('<link rel="stylesheet" href="/' + name + '">'
                      for name in files if name.startswith('assets/tokens-') and name.endswith('.css'))
     people = list(graph.get('people', {}).values())
+    from .search_map import PAGE as SEARCH_MAP
     # The lower row: what a reader comes for, at most four places, and only those this family has.
     navigation = [('tree_short', '/#view=tree')]
     if b'class="ask-card"' in pages.get('desk/asks.html', b''):
@@ -297,10 +278,13 @@ def _assemble_checked(instance, active, config, delivered, watch, stamp, *, publ
     if len(navigation) > 4:
         raise ValueError('The lower row holds at most four places; CRAFT-PLAIN-PAGES')
     # Everything else is one tap away behind the page top: never in a reader's way, never lost to the narrator.
-    quiet = [('nav_families', '/#view=families')] if people else []
+    quiet = [('nav_settings', '/desk/settings.html')] if not public_reader else []
+    if people:
+        quiet.append(('nav_families', '/#view=families'))
     if graph.get('worldMap'):
         quiet.append(('nav_world', '/#view=world'))
-    quiet.append(('nav_progress', '/desk/progress.html'))
+    if 'desk/progress.html' in pages:
+        quiet.append(('nav_progress', '/desk/progress.html'))
     if SEARCH_MAP in pages:
         quiet.append(('nav_search_map', '/' + SEARCH_MAP))
     if 'desk/correspondence.html' in pages:
@@ -315,9 +299,9 @@ def _assemble_checked(instance, active, config, delivered, watch, stamp, *, publ
               + '</nav><span id="desk-feedback-entry"></span></footer>'
               '<nav id="desk-more" hidden>' + ''.join(link(label, href) for label, href in quiet)
               + '<p class="desk-colophon">' + notice + '</p></nav>'
-              '<link rel="stylesheet" href="/desk/desk.css">'
-              '<script src="/desk/session.js"></script>'
-              '<script defer src="/desk/desk.js"></script>')
+              '<link rel="stylesheet" href="/desk/desk.css">')
+    if not public_reader:
+        banner += '<script src="/desk/session.js"></script><script defer src="/desk/desk.js"></script>'
     top_script = next(name for name in files if name.startswith('assets/pageTop-') and name.endswith('.js'))
     top_styles = ''.join('<link rel="stylesheet" href="/' + name + '">'
                          for name in files if name.startswith('assets/page-top-') and name.endswith('.css'))
@@ -331,7 +315,7 @@ def _assemble_checked(instance, active, config, delivered, watch, stamp, *, publ
                                  data, count=1, flags=re.IGNORECASE)
             if b'id="desk-notice"' not in files[name]:
                 files[name] = data + banner.encode()
-            if name == 'index.html':
+            if name == 'index.html' and not public_reader:
                 files[name] += (b'<link rel="stylesheet" href="/desk/tree-add.css">'
                                 b'<script defer src="/desk/tree-add.js"></script>')
             if not public_reader and (name == 'index.html' or re.fullmatch(r'desk/asks(\.[a-z-]+)?\.html', name)):
@@ -348,10 +332,83 @@ def _assemble_checked(instance, active, config, delivered, watch, stamp, *, publ
     return result
 
 
+def _family_pages(instance, active, config, w, delivery, graph):
+    from .pages import photo_settings, project
+    pages, inputs, listings = project(active, config, w)
+    pages['desk/settings.html'] = photo_settings(w['nav_settings'], active.source_language)
+    from .show import line_section, page as show_page, project as project_show, research_front
+    inbox = active._inside('family/feedback/inbox')
+    inbox_paths, listings[inbox, '*.json'] = listing(inbox, '*.json')
+    inbox_rows = {p: json.loads(inputs.setdefault(p, p.read_bytes())) for p in inbox_paths}
+    from .asks import project as project_asks
+    asks, links, reminders, summaries, ask_inputs, ask_listings = project_asks(
+        active, graph, delivery, w, feedback=inbox_rows.values())
+    pages['desk/asks.html'] = asks
+    pages['desk/asks-links.json'] = encode(links)
+    pages['desk/asks-reminders.json'] = encode(reminders)
+    from familiar.reader.graph import card_memory
+    memory = card_memory(active)
+    for lang, texts in memory.items():
+        asks_in, links_in, reminders_in, *_ = project_asks(
+            active, graph, delivery, words(instance, lang), feedback=inbox_rows.values(), language=lang, texts=texts)
+        pages[f'desk/asks.{lang}.html'] = asks_in
+        pages[f'desk/asks-links.{lang}.json'] = encode(links_in)
+        pages[f'desk/asks-reminders.{lang}.json'] = encode(reminders_in)
+    inputs.update(ask_inputs)
+    listings.update(ask_listings)
+    show, show_inputs, show_listings = project_show(active, graph, w['show'] | {'tree': w['tree']}, asks=summaries)
+    show_inputs.update(inputs)
+    inputs = show_inputs
+    listings.update(show_listings)
+    pages['desk/show.json'] = encode(show)
+    front = research_front(active)
+    lines = line_section(active, graph, w['show'], front)
+    from .feed_strip import PAGE as STRIP_PAGE, page as feed_strip
+    strips = any(feed['chapters'] for feed in graph.get('feeds', []))
+    if strips:
+        pages[STRIP_PAGE] = feed_strip(graph['feeds'], active.source_language).encode('utf-8')
+    pages['desk/progress.html'] = show_page(active, w, 'desk/journal.html' in pages, lines=lines, strips=strips)
+    def translated(value, texts):
+        if isinstance(value, dict):
+            return {k: translated(v, texts) for k, v in value.items()}
+        if isinstance(value, list):
+            return [translated(v, texts) for v in value]
+        return texts.get(value.strip(), value) if isinstance(value, str) else value
+    # The investigation in another reader language: its captions, the family's translated texts, local names.
+    for lang, texts in memory.items():
+        lw = words(instance, lang)
+        shown_in = project_show(active, graph, lw['show'] | {'tree': lw['tree']}, asks=summaries)[0]
+        pages[f'desk/show.{lang}.json'] = encode(translated(shown_in, texts))
+        lines_in = line_section(active, graph, lw['show'], front, language=lang, texts=texts)
+        pages[f'desk/progress.{lang}.html'] = show_page(active, lw, 'desk/journal.html' in pages, lines=lines_in,
+                                                        language=lang, data=f'desk/show.{lang}.json', strips=strips)
+    # All desk languages render one checked correspondence projection.
+    from .correspondence import checked_letters, project as project_correspondence
+    letters, correspondence_inputs, correspondence_listings = checked_letters(active)
+    pages.update(project_correspondence(active, w, letters))
+    inputs.update(correspondence_inputs)
+    listings.update(correspondence_listings)
+    for lang, texts in memory.items():
+        names = {pid: form for pid, person in graph.get('people', {}).items()
+                 if isinstance(form := ((person.get('namePresentation') or {}).get('byLanguage') or {}).get(lang), str)
+                 and form.strip()}
+        pages.update(project_correspondence(active, words(instance, lang), letters, language=lang, texts=texts, local_names=names))
+    from .search_map import PAGE as SEARCH_MAP, project as project_map
+    pages.update(project_map(active, w, [(lang, words(instance, lang), texts) for lang, texts in memory.items()]))
+    from .feedback import owner_only, receipt, research_feedback
+    def read_mark(path):
+        raw = path.read_bytes() if path.is_file() else None
+        inputs[path] = raw
+        return raw
+    pages['desk/feedback.json'] = encode({p.stem: receipt(active, p.stem, read_mark)
+        for p, row in inbox_rows.items() if not owner_only(row) and not research_feedback(row)})
+    from familiar.instance.memory_visibility import check_delivery
+    check_delivery(active, pages)
+    return pages, inputs, listings
+
+
 @boundary('consume')
-def read_build(instance):
-    """Publication consumes a built artifact, not a second family rebuild."""
-    from .model import output
+def _build_manifest(instance):
     path = instance._inside('.secrets/desk-build.json')
     if not path.is_file():
         raise ValueError('Desk is not built; run desk build or desk serve --build')
@@ -360,15 +417,34 @@ def read_build(instance):
     if (manifest.get('family_id') != instance.id or manifest.get('decision_sha256') != sha(raw)
             or manifest.get('schema_version') != 1):
         raise ValueError('Desk decision changed; rebuild before publishing')
+    return manifest
+
+
+def _build_paths(instance, manifest):
+    from .model import output
     root = output(instance)
     actual = {p.relative_to(root).as_posix(): p for p in root.rglob('*') if p.is_file()}
     if set(actual) != set(manifest['files']):
         raise ValueError('Desk file selection changed; rebuild')
-    if any(sha(path.read_bytes()) != manifest['files'][name] for name, path in actual.items()):
-        raise ValueError('Desk file bytes changed; rebuild')
     for name in actual:
         relative(name)
     return actual
+
+
+def read_build(instance):
+    """Publication verifies all currently stored bytes before consuming the build."""
+    manifest = _build_manifest(instance)
+    check_photo_choices(instance, manifest.get('photo_choices', {}))
+    actual = _build_paths(instance, manifest)
+    if any(sha(path.read_bytes()) != manifest['files'][name] for name, path in actual.items()):
+        raise ValueError('Desk file bytes changed; rebuild')
+    return actual
+
+
+def check_photo_choices(instance, expected):
+    from .photo_choices import choice_files, choice_inbox, choice_state
+    if choice_state(choice_files(choice_inbox(instance)).values()) != expected:
+        raise ValueError('Desk photo choices changed; rebuild before serving or publishing')
 
 
 class CheckedDesk:
@@ -379,7 +455,9 @@ class CheckedDesk:
         self.lock = RLock()
         self.marker = instance._inside('.secrets/desk-build.json')
         if not self.marker.is_file():
-            read_build(instance)  # Preserve the actionable missing-build diagnostic.
+            _build_manifest(instance)  # Preserve the actionable missing-build diagnostic.
+        self.files, self.etags, self.file_metadata = {}, {}, {}
+        self.immutable_paths = {name for name in shell() if name.startswith('assets/')}
         self.reload()
 
     def stamp(self):
@@ -400,23 +478,38 @@ class CheckedDesk:
         return result
 
     def reload(self):
+        from familiar.instance.writer import _metadata
+
         self.invalid = True
         before = self.stamp()
-        paths = read_build(self.instance)
-        manifest = json.loads(self.marker.read_bytes())
-        files = {name: path.read_bytes() for name, path in paths.items()}
+        manifest = _build_manifest(self.instance)
+        self.photo_choices = manifest.get('photo_choices', {})
+        self.photo_choice_listing = object()
+        paths = _build_paths(self.instance, manifest)
+        files, etags, metadata = {}, {}, {}
+        for name, path in paths.items():
+            info = metadata[name] = _metadata(path)
+            digest = manifest['files'][name]
+            etag = etags[name] = '"' + digest + '"'
+            if info[3] and self.file_metadata.get(name) == info and self.etags.get(name) == etag:
+                files[name] = self.files[name]
+                continue
+            data = path.read_bytes()
+            if sha(data) != digest or _metadata(path) != info:
+                raise ValueError('Desk file bytes changed; rebuild: ' + name)
+            files[name] = data
         after = self.stamp()
         changed = [name for name in before.keys() | after.keys()
                    if before.get(name) != after.get(name)]
-        changed.extend(name for name, data in files.items() if sha(data) != manifest['files'][name])
         if changed:
             raise ValueError('Desk changed while checking build: ' + ', '.join(changed))
         self.active = source(self.instance)
         self.memory = None
         self.check_memory(files)
+        self.check_photo_choices()
         self.files = files
-        self.immutable_paths = {name for name in shell() if name.startswith('assets/')}
-        self.etags = {name: '"' + sha(data) + '"' for name, data in files.items()}
+        self.etags = etags
+        self.file_metadata = metadata
         self.metadata = before
         self.invalid = False
 
@@ -429,6 +522,14 @@ class CheckedDesk:
                 self.invalid = True
                 raise ValueError('Desk changed; rebuild')
             self.check_memory(self.files)
+            self.check_photo_choices()
+
+    def check_photo_choices(self):
+        from .photo_choices import choice_inbox, inbox_stamp
+        listing = inbox_stamp(choice_inbox(self.instance))
+        if listing != self.photo_choice_listing:
+            check_photo_choices(self.instance, self.photo_choices)
+            self.photo_choice_listing = listing
 
     def check_memory(self, files):
         from familiar.instance.memory_visibility import check_delivery, stamp
@@ -447,57 +548,41 @@ class CheckedDesk:
 
 @boundary('consume')
 def build(instance):
-    import sys
-
     from .model import excluded_work
 
     if message := excluded_work(instance):
         print(f'WARNING: {message}', flush=True)
-    if message := instance.engine_warning():
-        print(f'WARNING: {message}', file=sys.stderr)
     from familiar.instance.gate import QUARANTINE
     from familiar.instance.writer import state_memory, store_desk
     QUARANTINE.clear()
-    bundle = assemble(instance)
-    store_desk(instance, bundle)
-    # Quarantine never goes quiet: the build names what waits, publish counts it before sending.
-    waiting = [row for rows in QUARANTINE.values() for row in rows]
-    state_memory(instance, 'desk-quarantine.json', {'quarantine': waiting})
-    for row in waiting:
-        print(f"QUARANTINE: {row['file']} ({row['author']}): waits for {', '.join(row['waits'])}; not on the site")
+    with _assembled(instance, save=True) as bundle:
+        store_desk(instance, bundle)
+        # Quarantine never goes quiet: the build names what waits, publish counts it before sending.
+        waiting = [row for rows in QUARANTINE.values() for row in rows]
+        state_memory(instance, 'desk-quarantine.json', {'quarantine': waiting})
+        for row in waiting:
+            print(f"QUARANTINE: {row['file']} ({row['author']}): waits for {', '.join(row['waits'])}; not on the site")
     return len(bundle.files)
 
 
 @boundary('consume')
-def export_demo(instance, out, *, public_reader=False):
+def export_demo(instance, out, *, teaching_copy=False):
     """A portable, read-only desk for an explicitly fictional family only."""
     if instance.config.get('family', {}).get('fictional') is not True:
         raise ValueError('Static demo export requires family.fictional = true')
-    if public_reader:
-        from familiar.instance.gate import publication
-        from familiar.instance.writer import InputWatch
-        checked = publication(instance, 'reader')
-        decision(instance)
-        active = source(instance)
-        if active.id != instance.id or active.root != instance.root:
-            raise ValueError('Public demo reader must use its own family root')
-        watch = InputWatch(active)
-        stamp = watch.stamp()
-        checked.check(active)
-        bundle = _assemble_checked(instance, active, settings(instance), checked.files(),
-                                   watch, stamp, public_reader=True)
-    else:
-        bundle = assemble(instance)
-    from familiar.instance.gallery import photographs
-    files = hosted_files(bundle.files, personal=True, photos=photographs(instance),
-                         allow_draft_frames=not public_reader)
-    # Personal desk scripts require a feedback/auth server. The public demo has
-    # neither; retain only the reader, investigation and their static navigation.
-    omitted = {'desk/desk.js', 'desk/session.js', 'desk/tree-add.js', 'desk/tree-add.css',
-               'desk/access.html', 'desk/access.js', 'desk/access.css', 'desk/feedback.json',
-               'desk/correspondence.html', 'desk/correspondence.js', 'desk/correspondence.css'}
-    for name in omitted:
-        files.pop(name, None)
+    from familiar.instance.gate import publication
+    from familiar.instance.writer import InputWatch
+    decision(instance)
+    active = source(instance)
+    if active.id != instance.id or active.root != instance.root:
+        raise ValueError('Demo reader must use its own fictional family root')
+    watch = InputWatch(active)
+    stamp = watch.stamp()
+    checked = publication(active, 'reader', for_review=teaching_copy)
+    checked.check(active)
+    bundle = _assemble_checked(instance, active, settings(instance), checked.files(), watch, stamp,
+                               public_reader=True, teaching_copy=teaching_copy)
+    files = dict(bundle.files)
     def links(value, key=''):
         if isinstance(value, dict):
             return {k: links(v, k) for k, v in value.items()}
@@ -507,14 +592,15 @@ def export_demo(instance, out, *, public_reader=False):
             return value[1:]
         return value
     files['graph.json'] = encode(links(json.loads(files['graph.json'])))
+    language = json.loads(files['reader-profile.json'])['family']['source_language']
+    if language == 'ru':
+        notice = 'Вымышленная семья · учебная копия' if teaching_copy else 'Вымышленная семья · показ'
+    else:
+        notice = 'Fictional family · teaching copy' if teaching_copy else 'Fictional family · demonstration'
     for name, raw in list(files.items()):
         if not name.endswith('.html'):
             continue
         text = raw.decode('utf-8')
-        text = re.sub(r'<a data-desk-label="nav_correspondence"[^>]*>.*?</a>', '', text)
-        text = re.sub(r'<script\b[^>]*src="/(' + '|'.join(re.escape(n) for n in omitted)
-                      + r')"[^>]*></script>', '', text)
-        text = re.sub(r'<link\b[^>]*href="/desk/tree-add.css"[^>]*>', '', text)
         text = re.sub(r'((?:href|src)=")/(?!/)', r'\1', text)
         # Each real HTML file has a base back to the site root. Hash routes and
         # source documents therefore survive direct navigation and refresh on Pages.
@@ -524,17 +610,16 @@ def export_demo(instance, out, *, public_reader=False):
             text = re.sub(r'(<head\b[^>]*>)', r'\1' + head, text, count=1)
         else:
             text = re.sub(r'(<html\b[^>]*>)', r'\1<head>' + head + '</head>', text, count=1)
-        notice = ('Вымышленная семья · показ' if public_reader and instance.source_language == 'ru'
-                  else 'Fictional family · demonstration')
         text = re.sub(r'(<span class="desk-private-label">).*?(</span>)',
                       lambda m: m[1] + notice + m[2], text)
-        text = re.sub(r'<form\b[^>]*class="desk-answer".*?</form>', '', text, flags=re.DOTALL)
         files[name] = text.encode('utf-8')
     # This is a derived display, not a reader generation to be consumed again.
     manifest = json.loads(files['reader-manifest.json'])
+    if teaching_copy:
+        manifest['teaching_copy'] = True
     manifest['files'] = {name: sha(files[name]) for name in manifest['files']}
     files['reader-manifest.json'] = encode(manifest)
     files['.nojekyll'] = b''
     from familiar.instance.writer import save_demo_site
-    save_demo_site(instance, out, bundle)
+    save_demo_site(instance, out, replace(bundle, files=files))
     return len(files)

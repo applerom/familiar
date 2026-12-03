@@ -38,7 +38,7 @@ async function handler(event) {
   }
   // Reader resources are allow-listed. New desk service pages default to owner-only.
   if (user.role !== 'owner' && (path === '/api/access' || path === '/desk' || path.indexOf('/desk/') === 0 &&
-      !/^\/desk\/(?:desk\.(?:js|css)|tree-add\.(?:js|css)|asks\.(?:html|js|css)|asks-(?:links|reminders)\.json|session\.js|words\.json|stories\/[a-z0-9_-]+\.html)$/.test(path))) {
+      !/^\/desk\/(?:desk\.(?:js|css)|tree-add\.(?:js|css)|asks\.(?:html|js|css)|asks-(?:links|reminders)\.json|settings\.html|session\.js|words\.json|stories\/[a-z0-9_-]+\.html)$/.test(path))) {
     return response(403, 'This page is for the family owner. / Эта страница доступна хозяину семьи.');
   }
   r.headers['x-familiar-user'] = {value: user.sub};
@@ -55,8 +55,11 @@ function resourcePath(uri) {
     if (typeof uri !== 'string' || uri[0] !== '/') return null;
     const decoded = decodeURIComponent(uri).toLowerCase();
     if (decoded[0] !== '/' || /[%\\?#\s\x00-\x1f\x7f]/.test(decoded)) return null;
+    const segments = decoded.split('/');
     const parts = [];
-    for (const part of decoded.split('/')) {
+    // CloudFront Functions reject `for...of`; keep plain indexed loops here.
+    for (let i = 0; i < segments.length; i++) {
+      const part = segments[i];
       if (!part || part === '.') continue;
       if (part === '..') { if (!parts.length) return null; parts.pop(); }
       else { const clean = part.replace(/\.+$/, ''); if (!clean) return null; parts.push(clean); }
