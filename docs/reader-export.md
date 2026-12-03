@@ -259,7 +259,7 @@ on the page and in its reader manifest.
 reading: in that demo family prepare it with `feed review FEED --kind reader --out NEW-DIR`,
 read the pages in a browser, and confirm the ticket with `feed accept`. One independent review covers the
 changes since the last public tag, including any changed demo pages. When approved, push
-`main` and the new release tag and check the tag-triggered Demo site action.
+`main` and the new release tag and check the Demo site action that the push to `main` starts.
 
 ## Files
 
