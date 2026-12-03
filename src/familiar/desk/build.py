@@ -491,7 +491,7 @@ class CheckedDesk:
             info = metadata[name] = _metadata(path)
             digest = manifest['files'][name]
             etag = etags[name] = '"' + digest + '"'
-            if info[3] and self.file_metadata.get(name) == info and self.etags.get(name) == etag:
+            if info[-1] and self.file_metadata.get(name) == info and self.etags.get(name) == etag:
                 files[name] = self.files[name]
                 continue
             data = path.read_bytes()

@@ -81,7 +81,7 @@ def content_digest(value):
         after = _metadata(value.path)
         if after != before:
             # POSIX updates ctime when a hard link is added or removed.
-            if after[:2] != before[:2] or after[3] != before[3] or input_digest(value.path) != value.digest:
+            if after != before or input_digest(value.path) != value.digest:
                 raise ValueError('cached payload changed during build')
         return value.digest
     return hashlib.sha256(value).hexdigest()
