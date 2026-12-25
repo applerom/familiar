@@ -123,8 +123,8 @@ def _summary(data, page_titles):
     sections.append(w('papers') + '\n' + ('\n'.join(documented) or w('none')))
     permission_path = data.instance.path('research_permission')
     if permission_path.exists():
-        import json
-        permission = json.loads(permission_path.read_text(encoding='utf-8'))
+        from familiar.checks.engine import load
+        permission = load(permission_path, {})
         label = data.instance.language_pack_data.get(data.instance.source_language, {}).get('data', {}).get('table_intake', {}).get('words', {}).get('consent', 'Research permission')
         sections.append(label + ': ' + '; '.join(filter(None, (data.text(str(permission.get(k, ''))) for k in ('authorized_by', 'authorized_to', 'date', 'conveyed_via')))))
     firm, hearsay = {}, {}

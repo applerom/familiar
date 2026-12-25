@@ -12,7 +12,8 @@
       "p-daniel": {"id": "p-daniel", "facts": [{"text": "He signed.", "sources": ["clip"]}]}
     },
     "sources": {
-      "clip": {"title": "A sheet"},
+      "clip": {"title": "A sheet", "record": "clip"},
+      "clip-copy": {"title": "The same sheet, imported", "sheet": "clip"},
       "voice": {"kind": "memory", "text": "Unsigned recollection"},
       "son": {"kind": "family-memory", "subjects": ["p-daniel"], "text": "His own story"}
     },
@@ -23,7 +24,10 @@
         {"record": "clip", "subjects": ["p-amaro"], "asset": "/clip.png"},
         {"record": "clip", "subjects": ["p-amaro"], "excerpt": ["place"], "field": "place", "read": "The northern orchard on the old road from Quarry Bend"}
       ],
-      "game": {"truth": {"record": "/clip.png"}}
+      "game": {"truth": {"record": "/clip.png"}},
+      "flow": [{"after": 0, "do": {"kind": "game", "key": "inspect", "game": {
+        "inspect": true, "truth": {"record": "/clip.png", "text": "They both signed."}
+      }}}]
     }]}]
   }
 }

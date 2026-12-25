@@ -1,0 +1,11 @@
+[[land]]
+id = "quarry-bend"
+countries = []
+files = ["town.md"]
+measurements = ["pay.toml"]
+
+[[land]]
+id = "lajedo"
+countries = []
+files = []
+aliases = ["Lajedo do Vento"]

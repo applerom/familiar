@@ -10,8 +10,10 @@
 # - a known birth window disjoint from the source's birth cohort excludes a cell by epoch [review: engine lead]
 # - the life assessment excludes living and possibly living people from the recheck queue, counted separately [review: engine lead]
 # - collateral descendants stay outside the main planning denominator and queue; the line front derives from tree, versions and existing cells [review: engine lead]
-# - line fronts follow parent hypotheses from 0.30 and match questions by surname or explicit people; designated lines and ancestors' siblings lead the recheck queue [review: engine lead]
+# - a line follows the surname and the leading link through whichever parent carries it; line fronts follow parent hypotheses from 0.30 and match questions by surname or explicit people; designated lines and ancestors' siblings lead the recheck queue [review: engine lead]
 # - explicit people survive dictionary mismatch; local identity work precedes repeat searches and stopped sources wait [review: engine lead]
+# - coverage and next questions derive the same tree, chains and question lines [review: engine lead]
+# - a kept reading gives the same answers as a new one: the tree, the catalogue and the settings are built again from the family [review: engine lead]
 # - local reviews assess record links only; no search strength, forms, yield or availability comes from them [review: engine lead]
 # - a cell leaves recheck after three completed distinct passes without a new read record [review: engine lead]
 # CHANGES_WITH:
@@ -19,14 +21,16 @@
 # - docs/research-coverage.md
 # :END_MODULE_CONTRACT
 import json
+import pickle
 import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import NamedTuple
 
 from familiar.desk.search_volume import domain, name_key
-from familiar.instance.gate import boundary, fixed_inputs
-from familiar.tree.surnames import birth_names, decisions, gender_form
+from familiar.instance.gate import boundary, fixed_inputs, shared
+from familiar.tree.surnames import birth_names, clan_key, decisions, gender_form, married_surname
 
 from .search_ledger import (METHOD, Resolver, Tree, in_ledger_form, infer_people, is_review, read_rows,
                             read_versions, row_digest, row_tokens, search_files)
@@ -124,6 +128,18 @@ def outcome(row):
     return 'gap'
 
 
+def outside_source(row):
+    source = str(row.get('source'))
+    if row.get('source') and not METHOD.search(source):
+        return '~' + (domain(source) or name_key(source))[:60]
+    return None
+
+
+def assessed(row, tree):
+    kind, issues = outcome(row), query_issues(row, tree)
+    return ('query-dubious' if issues and kind != 'gap' else kind), issues
+
+
 def journal_read_places(row, kind, series):
     from .search_map import row_readings
 
@@ -145,13 +161,88 @@ def journal_read_places(row, kind, series):
     return places if len(places) == 1 else set()
 
 
+def planning_coverage(instance):
+    """One journal for the cards, the line front and the map of a build; callers read it and never change it."""
+    from familiar.instance.diagnostics import journal_memory
+    from familiar.instance.writer import build_held
+
+    def read():
+        kept = (journal_memory(instance) or {}).get('reading')
+        return restored(instance, kept) if kept else collect(instance, for_plan=True)
+    return shared(instance, 'planning-coverage', lambda: build_held(instance, 'planning-coverage', read))
+
+
+REBUILT = ('tree', 'resolver', 'play_settings', 'not_applicable')  # they hold the family and code, not a finding
+
+
+def restored(instance, kept):
+    """The reading that an earlier search report of the same inputs collected."""
+    data = kept['data'] | {'tree': Tree(instance, json.loads(kept['graph'])), 'resolver': Resolver(instance),
+                           'play_settings': PlaySettings(instance.config.get('research', {}))}
+    data['not_applicable'] = Unfit(data)
+    return data
+
+
+def planning_tree(instance, memory):
+    """Share the build with the privacy filter. Add planning estimates only to the research copy."""
+    if memory is not None and 'graph' in memory:
+        tree = Tree(instance, json.loads(memory['graph']))
+    else:
+        from familiar.tree.birth_guess import apply as birth_guess
+        from familiar.tree.builder import read_graph
+        tree = Tree(instance, json.loads(json.dumps(read_graph(instance), ensure_ascii=False)) if memory is not None else None)
+        birth_guess(instance, tree.graph, host_private=True)
+        if memory is not None:
+            memory['graph'] = json.dumps(tree.graph, ensure_ascii=False, separators=(',', ':'))
+    return tree
+
+
+def line_basis(instance, tree, versions, main_lines, focus_lines):
+    """The chains and questions common to the matrix and the next search."""
+    from familiar.tree.builder import read_json
+    metadata = read_json(instance.path('tree_metadata'), {})
+    root = (metadata.get('root') or tree.graph.get('root')
+            or next(iter(tree.people), None))
+    root = tree.aliases.get(root, root)
+    lines, collateral, line_weights, ancestor_siblings = family_lines(tree.graph, root)
+    main = {pid for line in lines for pid in line}
+    data = {'tree': tree, 'versions': versions, 'lines': lines, 'line_weights': line_weights,
+            'main_lines': main_lines, 'focus_lines': focus_lines, 'ancestor_siblings': ancestor_siblings,
+            'surname_forms': decisions(metadata), 'language': instance.source_language, 'question_lines': {}}
+    for name, chain, weights in question_lines(data):
+        data['question_lines'][chain[0]] = name
+        lines.append(chain)
+        line_weights[chain[0]] = weights
+        main.update(chain)
+    return data, main, collateral, root
+
+
 @fixed_inputs()
 def collect(instance, *, for_plan=False):
     """The journal as person-by-source cells, plus what could not be placed."""
-    tree, resolver, versions = Tree(instance), Resolver(instance), read_versions(instance)
-    from familiar.tree.birth_guess import apply as birth_guess
-    birth_guess(instance, tree.graph, host_private=True)
+    from familiar.instance.diagnostics import journal_memory
+    from familiar.instance.gate import file_bytes
+    from familiar.instance.writer import content_digest, semantic_digest
+    memory = journal_memory(instance) if for_plan else None
+    journals = {}
+    tree = planning_tree(instance, memory)
+    resolver, versions = Resolver(instance), read_versions(instance)
+    old = {}
+    if memory is not None:
+        from .search_variants import _entries
+        facts_key = semantic_digest([content_digest(memory['graph'].encode()), _entries(instance), resolver.catalog.sources,
+                                     resolver.catalog.coverage_places])
+        old = memory.get('journals', {}) if memory.get('facts_key') == facts_key else {}
+        memory['facts_key'] = facts_key
     table, threshold, mode, configured_lines = settings(instance)
+    levels = {}
+
+    def level_of(by):
+        key = (by.get('model'), by.get('effort'))
+        if key not in levels:
+            levels[key] = strength(by, table)
+        return levels[key]
+
     prefs = PlaySettings(instance.config.get('research', {}))
     main_lines = [keys for name in configured_lines if (keys := surname_keys(name, instance.source_language))]
     focus_lines = [surname_keys(name, instance.source_language) for name in prefs.focus]
@@ -164,6 +255,10 @@ def collect(instance, *, for_plan=False):
     place_search_rows = 0
     for path in search_files(instance):
         rows, _ = read_rows(path)
+        facts = {}
+        if memory is not None and rows:
+            digest = content_digest(file_bytes(path))
+            facts = journals[digest] = old.get(digest, {})
         for number, row in enumerate(rows or []):
             if not isinstance(row, dict):
                 continue
@@ -175,7 +270,9 @@ def collect(instance, *, for_plan=False):
                     observations.append({'source': sid, 'people': people, 'kind': outcome(row), 'row': row, 'cells': []})
                 continue
             unknown.update(p for p in row['people'] if not tree.person(p))
-            sid = resolver.row_source(row)
+            saved_facts = facts.get(str(number))
+            sid = saved_facts[0] if saved_facts else resolver.row_source(row)
+            resolved_source = sid
             if is_review(row):
                 for link in review_links(instance, row):
                     if not (person := tree.person(link.get('person'))):
@@ -187,20 +284,28 @@ def collect(instance, *, for_plan=False):
                             reviews[ident] = assessment
                 continue
             if not sid:
-                source_text = str(row.get('source'))
-                if METHOD.search(source_text) or not row.get('source'):
+                sid = outside_source(row)
+                if not sid:
                     if for_plan:
                         observations.append({'source': None, 'people': row['people'], 'kind': outcome(row), 'row': row, 'cells': []})
                     no_source += 1
                     continue
-                sid = '~' + (domain(source_text) or name_key(source_text))[:60]
-                titles.setdefault(sid, source_text[:80])
-            kind = outcome(row)
-            issues = query_issues(row, tree)
-            if issues and kind != 'gap':
-                kind = 'query-dubious'
+                titles.setdefault(sid, str(row['source'])[:80])
+            if saved_facts:
+                _, kind, issues, event, people, basis, scope, tokens, control, play, words = saved_facts[:11]
+                tokens = words if people else []  # the same list, kept once
+            else:
+                kind, issues = assessed(row, tree)
+                event = availability(row, kind == 'gap') if kind != 'unrecorded' else None
+                people, basis, scope = row_people(row, tree, resolver.catalog)
+                words = list(row_tokens(row)) if people or for_plan else []
+                tokens = words if people else []
+                control = control_basis(row) if people else None
+                play = query_label(row, source_classes(sid, resolver.catalog.sources.get(sid, {})))[0] if people else None
+                if memory is not None:
+                    facts[str(number)] = [resolved_source, kind, issues, event, people, basis, scope,
+                                          None, control, play, words]
             if kind != 'unrecorded':
-                event = availability(row, kind == 'gap')
                 previous = source_access.get(sid, {})
                 same_day_unordered = (event['at'][:10] == previous.get('at', '')[:10]
                                       and (len(event['at']) <= 10 or len(previous.get('at', '')) <= 10)
@@ -211,13 +316,12 @@ def collect(instance, *, for_plan=False):
                     source_access[sid] = event
                     access_journals[sid] = path
             by = row['by']
-            level = strength(by, table) if kind not in {'gap', 'unrecorded'} else 0
+            level = level_of(by) if kind not in {'gap', 'unrecorded'} else 0
             at = str(row.get('at') or '')[:10]
             used = sources.setdefault(sid, {'rows': 0, 'people': set()})
             used['rows'] += 1
-            people, basis, scope = row_people(row, tree, resolver.catalog)
             if for_plan:
-                observations.append({'source': sid, 'people': people, 'kind': kind, 'row': row,
+                observations.append({'source': sid, 'people': people, 'kind': kind, 'row': row, 'words': words,
                                      'cells': [(p['id'], sid) for pid in people if (p := tree.person(pid))]})
             no_people += not bool(people)
             if not people:
@@ -227,13 +331,28 @@ def collect(instance, *, for_plan=False):
                     for place in places:
                         place_searches.setdefault(place, Counter())[sid] += 1
                 continue
-            words = row_tokens(row)
+            words = set(tokens)
             forms = row['coverage'].get('forms') if isinstance(row.get('coverage'), dict) else None
             read = row['coverage'].get('read') if isinstance(row.get('coverage'), dict) else None
-            completed = kind == 'found' or kind.startswith('zero-') and type(read) in (int, float) and read > 0
+            has_read = type(read) in (int, float) and read > 0
+            completed = kind == 'found' or kind.startswith('zero-') and has_read
+            track_forms = has_read and kind in {'found', 'zero-controlled', 'zero-uncontrolled'}
+            asked = saved_facts[11] if saved_facts and len(saved_facts) > 11 else None
+            if asked:
+                scripts, phrases, saved = asked
+            elif track_forms:
+                query = row.get('query')
+                values = [v for k, v in query.items() if re.search(r'name|surname|фамил|имя', k, re.I)] if isinstance(query, dict) else [query]
+                scripts = {s for v in values if isinstance(v, str) and (s := script_of(v))}
+                phrases = {norm(form_data(f)['text']) for f in forms if isinstance(f, str)} if isinstance(forms, list) else set()
+            else:
+                scripts, phrases = set(), set()
             attempt = (row.get('id_as_written') or row.get('id') or row_digest(row)) if completed else None
-            play, _ = query_label(row, source_classes(sid, resolver.catalog.sources.get(sid, {})))
-            saved = references(row.get('saved')) if completed else set()
+            if not asked:
+                saved = references(row.get('saved')) if completed else set()
+                if memory is not None:
+                    facts[str(number)] = [*facts[str(number)][:11], [sorted(scripts), sorted(phrases), sorted(saved)]]
+            saved = set(saved)
             for pid in people:
                 person = tree.person(pid)
                 if not person:
@@ -251,14 +370,14 @@ def collect(instance, *, for_plan=False):
                 if attempt:
                     cell['attempts'].setdefault(attempt, (str(row.get('at') or ''), path, number, saved))
                 if kind == 'gap':
-                    refused = availability(row, True)
+                    refused = event
                     if refused['at'] >= (cell['latest_refusal'] or {}).get('at', ''):
                         cell['latest_refusal'] = refused
                 if issues:
                     cell['query_issues'].append({'search': row.get('id'), 'issues': issues})
-                if basis != 'question' and not set(words).intersection(tree.people[pid]['surnames']):
+                if basis != 'question' and words.isdisjoint(tree.people[pid]['surnames']):
                     cell['dictionary_mismatches'].append(row.get('id'))
-                if control := control_basis(row):
+                if control:
                     cell['controls'].add(control)
                 candidate = row.get('candidate_forms') or {}
                 if isinstance(candidate, dict):
@@ -273,20 +392,25 @@ def collect(instance, *, for_plan=False):
                 for form in forms if isinstance(forms, list) else [forms] if isinstance(forms, str) else []:
                     if isinstance(form, str) and form.strip():
                         cell['forms'][form.strip()[:80]] = True
-                if kind in {'found', 'zero-controlled', 'zero-uncontrolled'} and type(read) in (int, float) and read > 0:
+                if track_forms:
                     cell['words'].update(words)
-                    query = row.get('query')
-                    values = [v for k, v in query.items() if re.search(r'name|surname|фамил|имя', k, re.I)] if isinstance(query, dict) else [query]
-                    cell['query_scripts'].update(s for v in values if isinstance(v, str) and (s := script_of(v)))
-                    if isinstance(forms, list):
-                        cell['phrases'].update(norm(form_data(f)['text']) for f in forms if isinstance(f, str))
+                    cell['query_scripts'].update(scripts)
+                    cell['phrases'].update(phrases)
                 who = cell['who'].setdefault((by.get('agent'), by.get('model'), by.get('effort')), {'passes': 0, 'strength': level})
                 who['passes'] += 1
                 who['strength'] = max(who['strength'], level)
                 cell['strength'] = max(cell['strength'], level)
                 if kind == 'found':
                     found_by_source[sid] = found_by_source.get(sid, 0) + 1
-    for visit in record_visits(instance, tree, resolver, reviews):
+    kept = None
+    if memory is not None:
+        memory['journals'] = journals
+        # A new comparison can revise links in an older paper; an ordinary new search or record cannot.
+        review_key = semantic_digest([memory['facts_key'], sorted(reviews.items(), key=lambda item: str(item[0]))])
+        kept = memory['visits'] = memory.get('visits', {}) if memory.get('reviews') == review_key else {}
+        memory['reviews'] = review_key
+    visits = (dict(v, references=set(v['references'])) for v in record_visits(instance, tree, resolver, reviews, kept))
+    for visit in visits:
         if scope := visit['place_scope']:
             place_records.append(scope | {'record': visit['record'], 'source': visit['source']})
         if not visit['source']:
@@ -297,6 +421,7 @@ def collect(instance, *, for_plan=False):
             planning_events.setdefault(pid, []).extend(events)
         sid = visit['source']
         used = sources.setdefault(sid, {'rows': 0, 'people': set()})
+        by = visit['by']
         for pid in visit['people']:
             used['people'].add(pid)
             cell = cells.setdefault((pid, sid), new_cell())
@@ -311,7 +436,7 @@ def collect(instance, *, for_plan=False):
             if at := str(visit['at'])[:10]:
                 cell['first'] = min(at, cell['first'] or at)
                 cell['last'] = max(at, cell['last'] or at)
-            by = visit['by']; level = strength(by, table)
+            level = level_of(by)
             who = cell['who'].setdefault((by.get('agent'), by.get('model'), by.get('effort')), {'passes': 0, 'strength': 0})
             who['passes'] += 1; who['strength'] = max(who['strength'], level)
             cell['strength'] = max(cell['strength'], level)
@@ -319,21 +444,12 @@ def collect(instance, *, for_plan=False):
         cell['ceiling'] = stalled_passes(cell)
     named = {pid for pid, _ in cells} | {p['id'] for v in versions.values() for ident in v['people']
                                        if (p := tree.person(ident))}
-    from familiar.tree.builder import read_json
-    metadata = read_json(instance.path('tree_metadata'), {})
-    root = (metadata.get('root') or tree.graph.get('root')
-            or next(iter(tree.people), None))
-    root = tree.aliases.get(root, root)
+    basis, main, collateral, root = line_basis(instance, tree, versions, main_lines, focus_lines)
     distance = distances(tree.graph, root)
-    lines, collateral, line_weights, ancestor_siblings = family_lines(tree.graph, root)
-    main = {pid for line in lines for pid in line}
     side = sorted(collateral) if mode == 'full' else []
-    data = {'tree': tree, 'resolver': resolver, 'versions': versions, 'table': table, 'threshold': threshold,
+    data = basis | {'resolver': resolver, 'table': table, 'threshold': threshold,
             'cells': cells, 'sources': sources, 'legacy': legacy, 'no_people': no_people, 'no_source': no_source, 'unknown': sorted(unknown),
-            'side': side, 'named': named, 'lines': lines,
-            'collateral': collateral, 'collateral_mode': mode, 'line_weights': line_weights,
-            'main_lines': main_lines, 'focus_lines': focus_lines, 'play_settings': prefs,
-            'ancestor_siblings': ancestor_siblings, 'surname_forms': decisions(metadata), 'language': instance.source_language,
+            'side': side, 'named': named, 'collateral': collateral, 'collateral_mode': mode, 'play_settings': prefs,
             'observations': observations, 'read_acts': read_acts,
             'yield': found_by_source, 'titles': titles, 'distance': distance,
             'form_metadata': form_metadata(instance), 'planning_events': planning_events, 'source_access': source_access}
@@ -355,9 +471,29 @@ def collect(instance, *, for_plan=False):
                 sources.setdefault(sid, {'rows': 0, 'people': set()})
     contexts = {pid: planning_context(data, pid) for pid in [*focus, *side]}
     data['contexts'] = contexts
-    data['not_applicable'] = {(pid, sid): applicability(data, pid, sid, context)
-                              for pid, context in contexts.items() for sid in sources}
+    data['not_applicable'] = Unfit(data)
+    if memory is not None:
+        memory['collected'] = pickle.dumps({'graph': memory['graph'], 'data': {k: v for k, v in data.items() if k not in REBUILT}},
+                                           pickle.HIGHEST_PROTOCOL)
     return data
+
+
+class Unfit(dict):
+    """(person, source) → why the source cannot hold the person; each pair is weighed when it is first asked."""
+
+    def __init__(self, data):
+        super().__init__()
+        self.data = data
+
+    def __missing__(self, key):
+        self[key] = applicability(self.data, *key, self.data['contexts'][key[0]])
+        return self[key]
+
+    def get(self, key, default=None):
+        return self[key] if key[0] in self.data['contexts'] and key[1] in self.data['sources'] else default
+
+    def values(self):
+        return [self[pid, sid] for pid in self.data['contexts'] for sid in self.data['sources']]
 
 
 def new_cell():
@@ -419,15 +555,17 @@ def distances(graph, root):
 
 
 def family_lines(graph, root):
-    """Father chains split at mothers; collateral people retain their ancestor anchors."""
+    """Chains of the parent who carries the surname: the father, or the mother whose name the child has. Every other
+    parent starts a line; collateral people retain their ancestor anchors."""
     people = graph['people']
     children, spouses, siblings = (defaultdict(set) for _ in range(3))
     fathers, mothers = defaultdict(dict), defaultdict(dict)
     excluded = {'conflict', 'rejected', 'disproved'}
     edges = graph.get('edges', [])
     explicit = {(e.get('child'), e.get('parent')) for e in edges}
-    family_roles = {}
+    family_roles, weddings = {}, defaultdict(list)
     for family in graph.get('families', []):
+        weddings[family.get('wife')].append(family)
         if family.get('status') in excluded | {'hypothesis'}:
             continue
         father, mother = family.get('husband'), family.get('wife')
@@ -468,6 +606,44 @@ def family_lines(graph, root):
     def ranked(parents):
         return sorted(parents, key=lambda pid: (parents[pid] is not None, -(parents[pid] or 0), pid))
 
+    clans = {}
+
+    def clan(pid):
+        """The surname someone was born with, as keys; a wife known only by her husband's name has none."""
+        if pid not in clans:
+            person, wed = people[pid], weddings[pid]
+            near = {p: people[p] for p in [pid, *(f.get('husband') for f in wed)] if p in people}
+            keys = {clan_key(n['surname']) for n in birth_names({'people': near, 'families': wed})[pid] if n.get('surname')}
+            if not any(n.get('surname') for n in person.get('names') or []):  # the name entered whole
+                whole = clan_key(written_surname(person))
+                if whole and not any(whole == clan_key(written_surname(near[f['husband']])) for f in wed if f.get('husband') in near):
+                    keys.add(whole)
+            shown = (person.get('surnameDisplay') or {}).get('clan')
+            if shown and keys and not married_surname(person):
+                keys.add(('clan', shown))
+            clans[pid] = keys
+        return clans[pid]
+
+    def carrier(chain):
+        """The parent the surname came from. In a couple it is the father. Otherwise the parent of the same name comes
+        first, then the stronger link: a son of an unmarried mother has her name, and her father's line is his."""
+        paternal, maternal = fathers[chain[-1]], mothers[chain[-1]]
+        father = next(iter(ranked(paternal)), None)
+        alone = [m for m in ranked(maternal) if m not in spouses[father]]
+        if not alone or not (name := next((c for pid in reversed(chain) if (c := clan(pid))), None)):
+            return father
+        # Her name counts when she was born with it: recorded so, or her own father has it. Else it may be a husband's.
+        mother = next((m for m in alone if clan(m) & name and (
+            any(n.get('type') == 'birth' and n.get('surname') for n in people[m].get('names') or [])
+            or any(clan(f) & name for f in fathers[m]))), None)
+        if mother is None or father is None:
+            return mother or father
+
+        def lead(weight):
+            return 1.01 if weight is None else weight
+        same = not clan(father) or bool(clan(father) & name)
+        return father if same and lead(paternal[father]) >= lead(maternal[mother]) else mother
+
     starts = [(p, None) for p in [root, *sorted(spouses[root] - {root})]] if root in people else []
     lines, line_weights, ancestors, started = [], {}, set(), set()
     for start, weight in starts:
@@ -479,10 +655,10 @@ def family_lines(graph, root):
             chain.append(pid)
             weights.append(weight)
             paternal, maternal = ranked(fathers[pid]), sorted(mothers[pid])
-            starts.extend((mother, mothers[pid][mother]) for mother in maternal)
-            starts.extend((father, fathers[pid][father]) for father in paternal[1:])
+            followed, links = carrier(chain), mothers[pid] | fathers[pid]
+            starts.extend((parent, links[parent]) for parent in [*maternal, *paternal] if parent != followed)
             ancestors.update([*paternal, *maternal])
-            pid, weight = (paternal[0], fathers[pid][paternal[0]]) if paternal else (None, None)
+            pid, weight = followed, links.get(followed)
         lines.append(chain)
         line_weights[start] = weights
 
@@ -807,8 +983,13 @@ def line_surname(surname, language):
 
 def surname_keys(surname, language):
     if not isinstance(surname, str) or not (key := surname.strip().casefold()):
-        return set()
-    return {key, gender_form(key, 'm', language), gender_form(key, 'f', language), line_surname(key, language)}
+        return frozenset()
+    return _surname_keys(key, language)
+
+
+@lru_cache(maxsize=8192)
+def _surname_keys(key, language):
+    return frozenset({key, gender_form(key, 'm', language), gender_form(key, 'f', language), line_surname(key, language)})
 
 
 def line_names(data):
@@ -824,17 +1005,89 @@ def line_names(data):
             clan = clans.get(display.get('clan'))
             surname = clan['form'] if clan else next((n['surname'] for n in own_names[pid] if n.get('surname')), '')
             if surname:
-                for form in [surname, *(clan['variants'] if clan else [])]:
+                for form in [surname, *re.split(r'[(),/]', surname), *(clan['variants'] if clan else [])]:
                     forms.update(surname_keys(form, language))
                 break
+        if not surname and (surname := chain_name(data, chain)):
+            clan = next((row for row in data['surname_forms'] if surname_keys(surname, language)
+                         & set().union(*(surname_keys(f, language) for f in [row['form'], *row.get('variants', [])]))), None)
+            surname = clan['form'] if clan else surname
+            for form in [surname, *(clan.get('variants', []) if clan else [])]:
+                forms.update(surname_keys(form, language))
         order = next((i for i, keys in enumerate(main_lines) if keys & forms), len(main_lines))
         focus = next((i for i, keys in enumerate(focus_lines) if keys & forms), len(focus_lines))
         yield SearchLine(chain, line_surname(surname, language), forms, order,
                          bool(main_lines) and order == len(main_lines), focus)
 
 
+PATRONYMIC = re.compile(r'(?:овна|евна|ична|инична|ович|евич|ьич)$', re.IGNORECASE)
+
+
+def written_surname(person):
+    """The last word of a name entered whole ("Anna Calhau" in one field), or ''. Two words with a patronymic have none."""
+    for name in person.get('names') or []:
+        if name.get('surname'):
+            return name['surname']
+        words = re.split(r' [·(]|,', str(name.get('given') or name.get('display') or ''))[0].split()
+        if len(words) > 1 and words[-1][:1].isupper() and not (len(words) == 2 and PATRONYMIC.search(words[-1])):
+            return re.sub(r'(?<=[sc]k)ich$|ów$', lambda m: 'i' if m[0] == 'ich' else '', words[-1]) if words[-2] in {'z', 'ze'} else words[-1]
+    return ''
+
+
+def chain_name(data, chain):
+    """The surname of a chain none of whose people has one in its field: the fathers' first, never a husband's."""
+    if chain[0] in data.get('question_lines', {}):
+        return data['question_lines'][chain[0]]
+    people = data['tree'].graph['people']
+    for pid in chain[1:]:
+        if name := written_surname(people[pid]):
+            return name
+    name = written_surname(people[chain[0]])
+    husbands = {written_surname(people[f['husband']]) for f in data['tree'].graph.get('families', [])
+                if f.get('wife') == chain[0] and f.get('husband') in people}
+    return name if name and not any(surname_keys(name, data['language']) & surname_keys(h, data['language']) for h in husbands) else ''
+
+
+def question_lines(data):
+    """Clans the family's open questions name that no ancestral line carries: a chain of fathers for each.
+
+    A cousin's or a son-in-law's clan is worked on like any other. Of its people the chain starts with one linked to the
+    living, then with the one most questions are about."""
+    tree, language = data['tree'], data['language']
+    carried, found = {norm(f) for line in line_names(data) for f in line.forms}, {}
+    for question in data['versions'].values():
+        name = question.get('line')
+        if (question.get('status', question.get('state')) in OPEN_EXCLUSIONS or not isinstance(name, str)
+                or re.search(r'[/(]', name)):
+            continue
+        family = tree.surname_groups.get(norm(name), set()) | {norm(k) for k in surname_keys(name, language)}
+        if family & carried:
+            continue
+        entry = next((e for e in found.values() if e['forms'] & family), None) or found.setdefault(
+            name, {'name': name, 'forms': set(), 'people': Counter()})
+        entry['forms'] |= family
+        entry['people'].update({tree.aliases.get(p, p) for p in question['people'] if tree.person(p)})
+    if not found:
+        return []
+    linked, out = set().union(*links_to_living(tree.graph)), []
+    for entry in found.values():
+        chains = []
+        for pid in entry['people']:
+            if not {norm(k) for k in surname_keys(written_surname(tree.graph['people'][pid]), language)} & entry['forms']:
+                continue
+            lines, _, weights, _ = family_lines(tree.graph, pid)
+            chain = lines[0]
+            chains.append((pid in linked, sum(entry['people'][p] for p in chain), len(chain), chain, weights[pid]))
+        if chains:
+            *_, chain, weights = max(chains, key=lambda c: (*c[:3], c[3][0]))
+            out.append((entry['name'], chain, weights))
+    return out
+
+
 def selected_lines(data, name=None):
-    lines = sorted(line_names(data), key=lambda line: (line.focus_order, line.main_order))
+    lines = data.get('selected')
+    if lines is None:
+        lines = sorted(line_names(data), key=lambda line: (line.focus_order, line.main_order))
     if name is None:
         return lines
     keys = surname_keys(name, data['language'])
@@ -1142,7 +1395,9 @@ def journal_summary(journal, ru):
 @boundary('diagnostic')
 def coverage(instance, *, person=None, queue=None, lines=False, save=False, line=None, family=False):
     """Read a coverage view; save always writes the matrix and complete queue."""
-    data = collect(instance)
+    from familiar.instance.diagnostics import journal_memory
+    # A remembered report shares the plan's reading.
+    data = collect(instance) if journal_memory(instance) is None else planning_coverage(instance)
     view = matrix(data) if save or family else None
     if save:
         from familiar.instance.writer import mutate

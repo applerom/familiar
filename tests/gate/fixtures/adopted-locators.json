@@ -1,0 +1,22 @@
+[
+  {
+    "id": "index-first",
+    "kind": "index-entry",
+    "title": "A fictional index",
+    "source": {},
+    "fields": {"Entry": "Index"},
+    "language": [],
+    "records": ["index-next"],
+    "saved_result": "captures/index.txt"
+  },
+  {
+    "id": "index-next",
+    "kind": "index-entry",
+    "title": "Another fictional index",
+    "source": {},
+    "fields": {"Entry": "Index"},
+    "language": [],
+    "records": ["index-first"],
+    "saved_result": "archive:second.txt"
+  }
+]

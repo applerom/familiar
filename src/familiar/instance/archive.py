@@ -14,10 +14,11 @@ from datetime import date
 
 
 def declaration(instance):
+    from .gate import file_text, is_file
     path = instance.path('archive_rights')
-    if not path.is_file():
+    if not is_file(path):
         return None
-    value = json.loads(path.read_text(encoding='utf-8'))
+    value = json.loads(file_text(path))
     if (not isinstance(value, dict) or type(value.get('schema_version')) is not int or
             value['schema_version'] != 1 or value.get('kind') != 'family-photograph'):
         raise ValueError('archive declaration needs schema_version=1 and kind=family-photograph')

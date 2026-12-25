@@ -16,6 +16,7 @@
 import math
 import tomllib
 from datetime import date
+from pathlib import PureWindowsPath
 
 from familiar.rules.roles import method_root
 
@@ -25,6 +26,7 @@ REVIEW_CLASSES = frozenset(VOCABULARY['enums']['review_classes'])
 REVIEW_VERDICTS = frozenset(VOCABULARY['enums']['review_verdicts'])
 REVIEW_READERS = frozenset(VOCABULARY['enums']['review_readers'])
 REVIEW_WEIGHTS = frozenset(VOCABULARY['enums']['review_weights'])
+FACT_STATUSES = frozenset(VOCABULARY['enums']['fact_statuses'])
 CASE_STATES = frozenset(VOCABULARY['enums']['case_states'])
 OUTPUT_STATES = frozenset(VOCABULARY['enums']['output_states'])
 CLEAN, PREVIEW, STALE = VOCABULARY['enums']['output_states'][:3]
@@ -52,6 +54,8 @@ def saved_result_path(instance, locator):
     if locator.startswith('archive:'):
         from familiar.reader.scans import CaptureReference, capture_path
         return capture_path(instance, CaptureReference(locator))
+    if PureWindowsPath(locator).drive or locator[0] in '/\\':
+        return None  # a machine's own path: found in this folder, lost in the served copy and on every other machine
     from .model import InstanceError
     try:
         return instance.local(locator)
@@ -59,11 +63,26 @@ def saved_result_path(instance, locator):
         return None
 
 
+def saved_result_issue(instance, row):
+    """(rule, message) when an index entry names a saved result the served family cannot open."""
+    from .gate import is_file, observed
+    saved = row.get('saved_result')
+    if row.get('kind') != 'index-entry' or saved is None:
+        return None
+    if not isinstance(saved, str) or not saved.strip():
+        return 'instance.saved-result-must-be-a-local-path', 'saved_result must be a family-relative or archive: path, or null'
+    if not (target := saved_result_path(instance, saved)) or not is_file(observed(target)):
+        return 'instance.saved-result-file-missing-or-outside-instance', (
+            f'saved_result {saved!r}: restore the file or name it by its path inside the family (captures/...) or archive:')
+    return None
+
+
 def require_container(path, value, *, form=None):
     # Corpus record ids may themselves be "documents" or "evidence". Apply a
     # feed schema only beside feed.json; evidence callers select it explicitly.
+    from .gate import is_file
     form = form or (path.stem if path.name in {'documents.json', 'chapters.json'}
-                    and (path.parent / 'feed.json').is_file() else None)
+                    and is_file(path.parent / 'feed.json') else None)
     shapes = {'documents': (dict, 'объект по идентификаторам: {"paper": {"record": "paper", "caption": "…", "source": "…", "snippets": []}}'),
               'chapters': (list, 'массив объектов глав: [{"id": "first", "title": "…", "text": "…", "people": [], "records": []}]'),
               'evidence': (dict, 'объект: {"sources": [], "edges": []}')}

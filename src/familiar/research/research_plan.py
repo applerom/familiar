@@ -6,8 +6,8 @@ from familiar.instance import asks, blanks, correspondence
 from familiar.instance.gate import boundary, fixed_inputs
 from familiar.tree.life import _birth_bounds
 
-from .coverage import (CLOSED_OPTIONS, OPEN_EXCLUSIONS, applicability, collect, control_basis, line_members,
-                       selected_lines, surname_keys)
+from .coverage import (CLOSED_OPTIONS, OPEN_EXCLUSIONS, applicability, control_basis, line_members,
+                       planning_coverage, selected_lines, surname_keys)
 from .coverage_context import contains, episode_fit, planning_windows, script_of, text
 from .search_ledger import row_digest
 from .search_plays import (bridge_link, links_to_living, place_term, query_label, query_mode, query_places,
@@ -494,7 +494,7 @@ def plan_line(data, line, entries, asks_on_disk, letters_on_disk, lang, horizon=
 @boundary('diagnostic')
 @fixed_inputs()
 def plan(instance, *, line=None):
-    data = collect(instance, for_plan=True)
+    data = planning_coverage(instance).copy()
     data['living'], data['linked'] = links_to_living(data['tree'].graph)
     data['family_connection'] = family_connection(data['tree'].graph, data['lines'][0][0] if data['lines'] else None)
     entries = place_entries(instance)
@@ -530,9 +530,18 @@ def plan(instance, *, line=None):
     from familiar.tree.builder import people_index
     from .life import frontier, frontier_text
     known = people_index(data['tree'].graph)
-    feeds = frontier(instance, known=known) if line is None else []
+    from familiar.instance.diagnostics import journal_memory
+    memory = journal_memory(instance)
+    if line is not None:
+        feeds = []
+    elif memory is not None and 'frontier' in memory:
+        feeds = memory['frontier']
+    else:
+        feeds = frontier(instance, known=known)
+        if memory is not None:
+            memory['frontier'] = feeds
     view = {'schema': 1, 'lines': lines, 'feed_frontier': feeds}
-    text = markdown_plan(view, lang, words)
+    text = markdown_plan(view, lang, words, brief=line is None and len(lines) > 1)
     if feeds:
         text += '\n' + frontier_text(feeds, lang)
     return view, protected_names(instance, people=known).sub('…', text)
@@ -672,12 +681,17 @@ def horizon_lines(horizon, signs, lang):
     return out
 
 
+def cut(text, width=420):
+    return text if len(text) <= width else text[:width].rsplit(' ', 1)[0] + ' …'
+
+
 def period_label(period):
     first, last = period
     return str(first) if first == last else f'{first}–{last}'
 
 
-def markdown_plan(view, lang, words):
+def markdown_plan(view, lang, words, *, brief=False):
+    """One line is a page. All lines together keep the joint, the open books and the next step of each."""
     from .access_ledger import plan_lines
     heading = 'План поиска' if lang == 'ru' else 'Research plan'
     table = '| Подход | Состояние | Журнал |' if lang == 'ru' else '| Approach | State | Journal |'
@@ -692,13 +706,17 @@ def markdown_plan(view, lang, words):
     out = [f'# {heading}', '']
     for line in view['lines']:
         out.extend([f"## {line['surname'] or line['start']}", ''])
-        if horizon := line.get('horizon'):
+        if (horizon := line.get('horizon')) and not brief:
             out.extend(horizon_lines(horizon, line['signs'], lang))
         if line.get('thin'):
             out.extend(thin_lines(line['thin'], lang))
-        out.extend(plan_lines(line['access'], words, lang))
-        out.extend([table, '|---|---|---|'])
-        for play in line['plays']:
+        if not brief:
+            out.extend(plan_lines(line['access'], words, lang))
+            out.extend([table, '|---|---|---|'])
+        idle = [p['title'] for p in line['plays'] if p['state'] in {'not-applicable', 'disabled', 'closed'}]
+        for play in () if brief else line['plays']:
+            if play['title'] in idle:
+                continue
             state = states[play['state']]
             if play['state'] == 'not-applicable':
                 state += ' · ' + ', '.join(play['needs'])
@@ -725,7 +743,9 @@ def markdown_plan(view, lang, words):
                 label = 'открытый период' if lang == 'ru' else 'open period'
                 activity += f' · {label} {period_label(period)}'
             out.append(f"| {play['title']} | {state} | {activity} |")
-        out.extend(['', f"{no_play} · {len(line['unrecorded_play'])}"])
+        if not brief:
+            out.extend(['', *([('Не применимы сейчас: ' if lang == 'ru' else 'Not applicable now: ') + ', '.join(idle)] if idle else []),
+                        f"{no_play} · {len(line['unrecorded_play'])}"])
         next_play = next((p for p in line['plays'] if 'next' in p), None)
         if record := line.get('open_record'):
             first = ', '.join(f"{r['title']} {period_label(r['years'])}" for r in record['read_first'])
@@ -741,15 +761,15 @@ def markdown_plan(view, lang, words):
         elif next_play:
             out.extend(['', f"**{write_next}** · {next_play['next']}"])
         if line.get('meanwhile'):
-            out.extend(['', f"**{words['plan']['meanwhile']}** · {line['meanwhile']}"])
+            out.extend(['', f"**{words['plan']['meanwhile']}** · {cut(line['meanwhile'])}"])
         if line.get('closed_road'):
-            out.extend(['', f"**{words['plan']['closed_road']}** · {line['closed_road']}"])
-        if any(play.get('place_form_gaps') for play in line['plays']):
-            out.extend(['', 'Формы места у хранителя' if lang == 'ru' else 'Place forms by keeper'])
-        for play in line['plays']:
-            for gap in play.get('place_form_gaps', []):
-                axes = [*gap['missing_languages'], *gap['missing_scripts']]
-                marker = (' (язык форм не размечен)' if lang == 'ru' else ' (forms lack language tags)') if gap['has_untagged_forms'] else ''
-                out.append(f"- {gap['place']} × {gap['country']} · {', '.join(axes)}{marker}")
+            out.extend(['', f"**{words['plan']['closed_road']}** · {cut(line['closed_road'])}"])
+        gaps = {}
+        for gap in (gap for play in line['plays'] for gap in play.get('place_form_gaps', [])):
+            gaps.setdefault(gap['place'], []).extend([*gap['missing_languages'], *gap['missing_scripts']])
+        if gaps and not brief:
+            shown = '; '.join(f"{place} ({', '.join(dict.fromkeys(axes))})" for place, axes in list(gaps.items())[:8])
+            out.extend(['', ('Формы места у хранителя, чего не хватает' if lang == 'ru' else 'Place forms by keeper, missing')
+                        + f" ({len(gaps)}): {shown}" + (' …' if len(gaps) > 8 else '')])
         out.append('')
     return '\n'.join(out)

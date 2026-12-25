@@ -9,7 +9,7 @@
       return response.ok ? await response.json() : fallback;
     } catch { return fallback; }
   };
-  const config = await json('words.json', {});
+  const config = await (window.familiarWords ??= json('words.json', {}));
   // The conversation in the reader's language when the build made one; otherwise the family's own.
   const suffixOf = lang => lang !== config.source_language && (config.asks_languages || []).includes(lang) ? '.' + lang : '';
   let suffix = suffixOf(document.documentElement.lang);

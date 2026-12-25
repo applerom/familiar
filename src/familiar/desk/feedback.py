@@ -5,6 +5,7 @@
 # - accepted feedback is bounded literal text, never a tree mutation [review: engine lead]
 # - correspondence feedback is owner-only, including remarks from its page [review: engine lead]
 # - add_person fields stay the narrator's bounded strings beside the readable text [review: engine lead]
+# - a guest's correction and withdrawal preserve the literal original and its scan [review: W591]
 # - amendment replies are private envelopes and settle only an offer served to an authorized reader [review: engine lead]
 # - a message may carry attached files instead of words; their list is declared, the bytes are checked by the server [review: engine lead]
 # CHANGES_WITH:
@@ -21,7 +22,8 @@ from urllib.parse import unquote
 from familiar.instance.asks import FEEDBACK, WANTS, key
 
 from .feedback_offer import amendment_reply
-from .photo_choices import PHOTO_CHOICE
+from .photo_choices import CHOICE_KINDS, RESEARCH_SHARE, research_share_payload
+from familiar.instance.paper_withdrawals import KIND as PAPER_WITHDRAWAL
 
 FIELDS = {'id', 'text', 'kind', 'page', 'person', 'question', 'ask_id', 'finding',
           'client_time', 'subject', 'anchor', 'relation', 'place', 'where', 'screen',
@@ -47,6 +49,31 @@ def new_person_valid(data):
     return (data.get('kind') == 'add_person' and isinstance(person, dict) and not set(person) - set(NEW_PERSON)
             and all(isinstance(v, str) and len(v) <= NEW_PERSON[k] for k, v in person.items())
             and all(person.get(k, '') in v | {''} for k, v in CHOICES.items()))
+
+
+def guest_person_proposal(row):
+    return bool(row.get('guest_cut') and row.get('kind') == 'add_person')
+
+
+def guest_proposal_source(instance, row, read=None):
+    contact = row.get('correspondent_id', '')
+    if contact and all(c in 'abcdefghijklmnopqrstuvwxyz0123456789-' for c in contact):
+        path = instance._inside('family/people-we-talk-to/' + contact + '.json')
+        raw = read(path) if read else path.read_bytes() if path.is_file() else None
+        if raw and (name := json.loads(raw).get('name')):
+            return name
+    return contact or row.get('sender', {}).get('username', '')
+
+
+def latest_guest_proposal(instance, row):
+    """Follow the same immutable successor key as the hosted inbox."""
+    while guest_person_proposal(row):
+        successor = uuid.uuid5(uuid.UUID(row['id']), 'guest-person-change')
+        path = instance._inside(f'family/feedback/inbox/{successor}.json')
+        if not path.is_file():
+            return row
+        row = json.loads(path.read_bytes())
+    return None  # The last envelope is a withdrawal.
 
 
 def owner_only(data):
@@ -90,7 +117,7 @@ def ask_valid(data):
 
 
 def research_feedback(data):
-    return data.get('kind') in FEEDBACK or data.get('kind') == PHOTO_CHOICE or amendment_reply(data)
+    return data.get('kind') in FEEDBACK | CHOICE_KINDS | {PAPER_WITHDRAWAL} or amendment_reply(data)
 
 
 def preserve_tender(instance, data):
@@ -115,7 +142,7 @@ def validate(body):
             or not all(isinstance(data.get(k, ''), str) for k in FIELDS)
             or not (1 if 'files' not in data else 0) <= len(data.get('text', '').strip()) <= 6000
             or len(data.get('text', '')) > 6000
-            or not data.get('kind', '').strip()
+            or not data.get('kind', '').strip() or data.get('kind') == 'withdraw_person'
             or any(len(data.get(k, '')) > limit for k, limit in LIMITS.items())
             or not data.get('page', '').startswith('/') or data['page'].startswith('//')):
         raise ValueError('invalid_feedback')
@@ -123,6 +150,12 @@ def validate(body):
         raise ValueError('invalid_feedback')
     if not new_person_valid(data) or not ask_valid(data):
         raise ValueError('invalid_feedback')
+    if data['kind'] == PAPER_WITHDRAWAL:
+        from .papers import valid_request
+        if not valid_request(data):
+            raise ValueError('invalid_feedback')
+    if data['kind'] == RESEARCH_SHARE:
+        research_share_payload(data)
     from familiar.instance.correspondence import ACTIONS, token
     if data['kind'] in ACTIONS:
         token(data.get('subject'))

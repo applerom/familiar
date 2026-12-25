@@ -75,8 +75,10 @@
       const row=document.createElement('article'); row.className='access-user';
       const heading=document.createElement('h3'); heading.textContent=user.username + (user.self ? ' · ваш вход' : '');
       const details=document.createElement('p');
-      details.textContent=(people.find(p => p.id===user.person)?.name || 'Без привязки к человеку дерева') + ' · ' +
-        (user.role==='owner' ? 'Хозяин' : 'Родной') + ' · ' + (user.enabled ? 'Включён' : 'Отключён');
+      const subject=user.role==='guest' ? 'Гость · /g/'+user.guest_cut+'/' :
+        (people.find(p => p.id===user.person)?.name || 'Без привязки к человеку дерева') + ' · ' +
+        (user.role==='owner' ? 'Хозяин' : 'Родной');
+      details.textContent=subject+' · '+(user.enabled ? 'Включён' : 'Отключён');
       row.append(heading,details);
       if (!user.self) {
         const actions=document.createElement('div'); actions.className='access-actions';

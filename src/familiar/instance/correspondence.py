@@ -24,7 +24,7 @@ from .gate import boundary
 
 STATES = {'draft', 'ready', 'sent', 'answered', 'closed', 'not_needed'}
 CHANNELS = {'forum', 'archive', 'message'}
-PLANNING = {'aim', 'priority', 'cost', 'cost_note', 'kind', 'how', 'relevance', 'pack'}
+PLANNING = {'aim', 'priority', 'cost', 'cost_note', 'kind', 'how', 'relevance', 'pack', 'talk'}
 PACK_TEXT = ('title', 'settles', 'cost', 'manual')
 EDITABLE = {'title', 'recipient', 'channel', 'destination', 'follow_up', 'language',
             'text', 'people', 'question', 'request', 'sender', 'subject'} | PLANNING
@@ -111,8 +111,14 @@ def validate(row, *, migrating=False):
 
 
 def rows(instance):
-    return [(p, json.loads(p.read_text(encoding='utf-8')))
-            for p in sorted(instance.path('correspondence').glob('*.json'))]
+    from .gate import file_text
+    found = []
+    for path in sorted(instance.path('correspondence').glob('*.json')):
+        try:
+            found.append((path, json.loads(file_text(path))))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'{path}:{exc.lineno}:{exc.colno}: {exc.msg}') from exc
+    return found
 
 
 def version_options(question):
@@ -140,7 +146,10 @@ def record(instance, identity):
     path = instance.path('correspondence') / (token(identity) + '.json')
     if not path.is_file():
         raise ValueError('No such correspondence')
-    row = json.loads(path.read_text(encoding='utf-8'))
+    try:
+        row = json.loads(path.read_text(encoding='utf-8'))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{path}:{exc.lineno}:{exc.colno}: {exc.msg}') from exc
     validate(row)
     if row['id'] != identity:
         raise ValueError('Correspondence ID differs from its filename')
@@ -157,7 +166,7 @@ def sent(row, by, at, **extra):
     row.update(state='sent', sent={'by': by, 'at': at, **extra})
 
 
-def reply_changes(instance, row, raw, *, by, at, source, meaning='', literal_text=None,
+def reply_original(instance, row, raw, *, by, at, source, meaning='', literal_text=None,
                   extension='.txt', outcome=None, **extra):
     if row['state'] not in {'sent', 'answered'}:
         raise ValueError('Mark correspondence sent before adding a reply')
@@ -169,16 +178,24 @@ def reply_changes(instance, row, raw, *, by, at, source, meaning='', literal_tex
         raise ValueError('Reply is empty; supply UTF-8 text')
     digest = hashlib.sha256(raw).hexdigest()
     extension = extension.lower() if re.fullmatch(r'\.[a-zA-Z0-9]{1,12}', extension) else '.bin'
-    original = instance.path('originals') / 'correspondence' / row['id'] / (digest + extension)
+    # A reply's original may live outside the family root (host-mapped originals): keep its family name.
+    name = instance.named('originals', 'correspondence', row['id'], digest + extension)
+    original = instance.local(name)
     if original.exists() and original.read_bytes() != raw:
         raise ValueError('Original reply collision')
     if outcome == 'dont_know' or no_knowledge(text):
         extra.update(outcome='dont_know', asked_with=reply_context(row))
     row.setdefault('replies', []).append({'text': text, 'by': by, 'at': at, 'source': source,
-        'meaning': meaning, 'original': original.relative_to(instance.root).as_posix(),
+        'meaning': meaning, 'original': name,
         'original_sha256': digest, 'transcript': literal_text is not None, **extra})
     row['state'] = 'answered'
-    return {original: raw}
+    if original.is_relative_to(instance.root):
+        return original, raw
+    # The family writer touches only the root; a host-mapped original is write-once by its digest, kept first.
+    if not original.exists():
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(raw)
+    return None
 
 
 @boundary('transaction')
@@ -191,7 +208,7 @@ def apply_feedback(instance, data, *, local=False):
 
 
 def _apply_feedback(instance, data, *, local):
-    from .writer import mutate
+    from .writer import write_correspondence
     mark = instance._inside('family/feedback/read/' + data['id'] + '.json')
     if mark.exists():
         return
@@ -205,7 +222,7 @@ def _apply_feedback(instance, data, *, local):
                       or principal.get('role') != 'owner'):
         reason = 'Not applied: correspondence requires a personal owner login'
     principal = principal if isinstance(principal, dict) else {}
-    changes = {}
+    path = letter = original = None
     if reason is None:
         try:
             path, row = record(instance, data.get('subject'))
@@ -216,20 +233,19 @@ def _apply_feedback(instance, data, *, local):
             elif data['kind'] == 'correspondence_sent':
                 sent(row, by, at, principal=principal, feedback=data['id'])
             else:
-                changes.update(reply_changes(instance, row, data['text'].encode('utf-8'),
+                original = reply_original(instance, row, data['text'].encode('utf-8'),
                     by=row['recipient'], at=at, source=row.get('follow_up') or row.get('destination') or row['channel'],
-                    received_by=principal, feedback=data['id']))
+                    received_by=principal, feedback=data['id'])
             validate(row)
             receipt['status'] = 'addressed'
             if reason is None:
-                changes[path] = row
+                letter = row
         except (ValueError, TypeError, KeyError) as error:
-            changes.clear()
+            letter = original = None
             reason = 'Not applied: ' + ' '.join(str(error).split())
     if reason:
         receipt['reason'] = reason
-    changes[mark] = receipt
-    mutate(instance, changes)
+    write_correspondence(instance, path, letter, original=original, receipt=(mark, receipt))
     return reason
 
 
@@ -243,8 +259,8 @@ def change(instance, action, **options):
 def _change(instance, action, *, identity=None, value=None, by=None, at=None,
            raw=None, source=None, meaning='', reply_number=None, literal_text=None, extension='.txt',
            outcome=None):
-    from .writer import mutate, write_correspondence
-    changes = {}
+    from .writer import write_correspondence
+    original = None
     if action == 'create':
         if not isinstance(value, dict):
             raise ValueError('Correspondence must be an object; use research form correspondence')
@@ -258,11 +274,15 @@ def _change(instance, action, *, identity=None, value=None, by=None, at=None,
     else:
         path, row = record(instance, identity)
         if action == 'update':
-            if not isinstance(value, dict) or set(value) - EDITABLE - {'state'}:
-                raise ValueError('Update only letter fields; use sent, reply, interpret or close for history')
+            if not isinstance(value, dict):
+                raise ValueError('Update takes an object with the changed letter fields')
+            if extra := set(value) - EDITABLE - {'state'}:
+                raise ValueError('Not letter fields: ' + ', '.join(sorted(extra))
+                                 + '; use sent, reply, interpret or close for history')
             historical = bool(row.get('sent')) or row['state'] == 'closed'
-            if historical and set(value) - PLANNING - {'state'}:
-                raise ValueError('A sent letter is literal history; create a new letter to send again')
+            if historical and (literal := set(value) - PLANNING - {'state'}):
+                raise ValueError('A sent letter is literal history (' + ', '.join(sorted(literal))
+                                 + '); create a new letter to send again')
             allowed_states = {'not_needed', row['state']} if historical else {'draft', 'ready', 'not_needed'}
             if row['state'] == 'not_needed' and row.get('sent'):
                 allowed_states.add('answered' if row.get('replies') else 'sent')
@@ -276,9 +296,9 @@ def _change(instance, action, *, identity=None, value=None, by=None, at=None,
         elif action == 'sent':
             sent(row, by, at or now())
         elif action == 'reply':
-            changes.update(reply_changes(instance, row, raw, by=by, at=at or now(),
+            original = reply_original(instance, row, raw, by=by, at=at or now(),
                 source=source, meaning=meaning, literal_text=literal_text, extension=extension,
-                outcome=outcome))
+                outcome=outcome)
         elif action == 'interpret':
             if not 1 <= reply_number <= len(row.get('replies', [])):
                 raise ValueError('Reply number is outside this correspondence')
@@ -288,11 +308,7 @@ def _change(instance, action, *, identity=None, value=None, by=None, at=None,
         else:
             raise ValueError('Unknown correspondence action')
     validate(row)
-    if changes:
-        changes[path] = row
-        mutate(instance, changes)
-    else:
-        write_correspondence(instance, path, row, create=action == 'create')
+    write_correspondence(instance, path, row, create=action == 'create', original=original)
     return row['id']
 
 

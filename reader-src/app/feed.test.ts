@@ -1,5 +1,15 @@
 import {expect, test} from 'bun:test';
 import {shareChapter} from './feed';
+import {localizeGraph} from './localize';
+
+test('a line heading follows the card while a story title and a supplied translation stay as written', () => {
+  const people = {a: {namePresentation: {birthSurnameByLanguage: {en: 'Pike', ru: 'Пайк'}}}};
+  const line = {line: 'Pike', sign_at: 'a', title: {en: 'Pike line'}};
+  const feeds = [line, {...line, title: {en: 'A river'}}, {...line, title: {...line.title, ru: 'Наша семья'}}];
+  expect(localizeGraph({people, feeds}, 'ru').feeds.map((f: any) => f.title.ru))
+    .toEqual(['Род Пайк', undefined, 'Наша семья']);
+  expect(line.title).toEqual({en: 'Pike line'});
+});
 
 test('a shared chapter link carries only its destination', async () => {
   const savedLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');

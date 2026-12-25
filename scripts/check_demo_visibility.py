@@ -12,7 +12,9 @@ from familiar.instance.gate import GateBlocked, publication
 from familiar.instance.model import Instance
 from familiar.instance.packs import bundled_root
 from familiar.instance.review import attest, review_ticket
+from familiar.reader.export import encode
 from familiar.reader.graph import _assemble
+from familiar.reader.parts import START, TREE
 
 # Deceased cards, unique full papers. Declare intentional changes in CHANGELOG.
 EXPECTED = {'public': (6, 1), 'home': (6, 3)}
@@ -75,7 +77,9 @@ def check_demo_projection(instance, out, *, teaching_copy, prohibited):
     export_demo(instance, out, teaching_copy=teaching_copy)
     files = {path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob('*') if path.is_file()}
     graph = files['graph.json']
-    if any(name in files or name.encode() in graph for name in prohibited):
+    parts = [raw for name, raw in files.items() if name.startswith('graph/')]
+    if any(name in files or name.encode() in graph or any(name.encode() in part for part in parts)
+           for name in prohibited):
         raise ValueError('Outside demo carries a closed sign or a family-only keepsake')
     manifest = json.loads(files['reader-manifest.json'])
     if bool(manifest.get('teaching_copy')) != teaching_copy or (b'teaching copy' in files['index.html']) != teaching_copy:
@@ -132,7 +136,9 @@ def check_sign_renditions(instance):
         checked = publication(instance, 'reader', for_review=True).files()
         if frame not in checked or copies(checked):
             raise ValueError('Public reader either lost the context or carries bytes of the closed sign')
-        with patch('familiar.reader.assets.image_restrictions', side_effect=lambda _, names: (names, set())):
+        # In the control keep the direct exclusions and turn off only propagation.
+        with patch('familiar.reader.assets.image_restrictions', autospec=True,
+                   side_effect=lambda instance, names, digests=(): (names, set(digests))):
             vulnerable = copies(publication(instance, 'reader', for_review=True).files())
         if not {alias, copy} <= vulnerable or not any(name.startswith('sources/scans/') for name in vulnerable):
             raise ValueError('Negative control must recover alternate names for the sign and its derivatives')
@@ -244,9 +250,12 @@ def check_public_desk(root, out):
     if hits := [name for name, raw in files.items() if marker.encode() in raw]:
         raise ValueError('Unchecked desk wording in ' + ', '.join(hits))
     papers = {name for name in checked if name.endswith('.html')}
+    # A desk names the two staged entry points. All other fields must
+    # still match the exact reviewed profile, including the family title.
+    profile = encode(json.loads(checked['reader-profile.json']) | {'data': TREE, 'opening': START})
     if (not papers or {name for name in files if name.endswith('.html')} != papers | {'index.html'}
             or b'>Tree</span>' not in files['index.html']
-            or files['reader-profile.json'] != checked['reader-profile.json']):
+            or files['reader-profile.json'] != profile or not {TREE, START} <= files.keys()):
         raise ValueError('Public desk must carry bundled labels and the checked profile and papers')
 
     config.write_text(config.read_text(encoding='utf-8').replace(

@@ -1,4 +1,5 @@
 'use client';
+import {locales} from './languages';
 import {useEffect,useRef,useState} from 'react';
 import type {Picture} from './feed';
 import type {Language} from './i18n';
@@ -9,12 +10,12 @@ type Part={label:Row;place:Row;picture:Picture;alternate?:Picture;group?:string;
  rect:[number,number,number,number];at:[number,number]};
 export type Assembly={title:Row;ask:Row;after:Row;ground:Picture;parts:Part[];compare?:Row;difference?:Row};
 
-const words={
+const words=locales('assembly.words',{
  ru:{show:'Посмотреть готовый рисунок',retry:'Попробуй другое место.'},
  pl:{show:'Zobacz gotowy rysunek',retry:'Spróbuj w innym miejscu.'},
  en:{show:'See the finished picture',retry:'Try another spot.'},
  sv:{show:'Se den färdiga bilden',retry:'Prova en annan plats.'}
-};
+});
 
 export function AssemblyCard({assembly,language,labels}:{assembly:Assembly;language:Language;labels:Row}){
  const {parts,ground}=assembly;

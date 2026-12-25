@@ -3,6 +3,7 @@
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
 # - authoring helpers reject paths outside their family catalogs [review: engine lead]
+# - a cut and its frame enter the media manifest in the transaction that saves them [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (declared reader surfaces and default-deny policy)
 # - MOD-FAMILY-WRITER (the sole filesystem and generation boundary)
@@ -28,8 +29,32 @@ def parse_box(text, size):
 from familiar.instance.gate import boundary
 
 
+def register(manifest, changes, media, asset, raw, row):
+    """One manifest row beside the bytes it names; a row someone else wrote for this path keeps its id and rights."""
+    from .studio import clean_image
+    path = media / asset.lstrip('/')
+    try:
+        data = clean_image(raw, path)
+    except ValueError:
+        data = raw  # Not a web picture: kept as it came, and the import names it if a page shows it.
+    changes[path] = data
+    rel = asset.lstrip('/')
+    known = next((item for item in manifest['assets'] if item['export'] == rel), None)
+    if known is None:
+        manifest['assets'].append(known := {**row, 'file': rel, 'export': rel})
+    elif known['file'] != rel:
+        raise ValueError(f'{rel}: media/manifest.json keeps this picture in {known["file"]}; use a new document key')
+    known['sha256'] = hashlib.sha256(data).hexdigest()
+
+
 @boundary('writer')
 def add(instance, feed, key, frame, box, reading, source=None, where=None, dry_run=False, record=None, caption=None):
+    from familiar.instance.writer import studio_lock
+    with studio_lock(instance):
+        return _add(instance, feed, key, frame, box, reading, source, where, dry_run, record, caption)
+
+
+def _add(instance, feed, key, frame, box, reading, source, where, dry_run, record, caption):
     if not all((frame, box, reading)):
         raise ValueError('provide FRAME BOX READING or --index READING')
     from PIL import Image
@@ -100,9 +125,17 @@ def add(instance, feed, key, frame, box, reading, source=None, where=None, dry_r
             from io import BytesIO
             buffer = BytesIO()
             im.convert('RGB').crop(rect).save(buffer, 'JPEG', quality=92)
-            changes[PUB / full_rel.lstrip('/')] = frame.read_bytes()
-            changes[PUB / asset.lstrip('/')] = buffer.getvalue()
-            report.append('Crop and full frame prepared; inspect the crop before trusting the reading')
+            manifest_path = PUB / 'manifest.json'
+            manifest = (json.loads(manifest_path.read_text(encoding='utf-8-sig')) if manifest_path.is_file()
+                        else {'schema_version': 1, 'assets': []})
+            origin = {'record': entry['record']} if entry.get('record') else 'feed doc'
+            register(manifest, changes, PUB, full_rel, frame.read_bytes(),
+                     {'id': f'{feed}-{key}-full', 'kind': 'document-scan', 'origin': origin})
+            register(manifest, changes, PUB, asset, buffer.getvalue(),
+                     {'id': f'{feed}-{key}-{n}', 'kind': 'crop', 'origin': origin})
+            changes[manifest_path] = manifest
+            report.append(f'Saved and entered in media/manifest.json: {asset}. Look at the crop, then show it with '
+                          f'R: doc={key} | caption=... or picture: file=media{asset} | caption=...')
     if not dry_run:
         from familiar.instance.writer import mutate
         changes[docs_path] = docs

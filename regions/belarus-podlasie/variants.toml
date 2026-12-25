@@ -31,6 +31,7 @@ forms = [
   { "text" = "Іван", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Iwan", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Ioannes", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Иоанн", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -231,6 +232,8 @@ forms = [
   { "text" = "Вінцэнт", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Vincent", "script" = "Latn", "language" = "en", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Vincentius", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Винцентий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Винцент", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -292,6 +295,7 @@ forms = [
   { "text" = "Григорий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Рыгор", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Gregorius", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Гжегож", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -321,6 +325,7 @@ forms = [
   { "text" = "Andreas", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Андрей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Андрэй", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Анджей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -350,6 +355,7 @@ forms = [
   { "text" = "Стефан", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Сцяпан", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Stephanus", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Штефан", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -394,6 +400,7 @@ forms = [
   { "text" = "Матвей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Матфей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Matthaeus", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Матей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -510,6 +517,7 @@ forms = [
   { "text" = "Emilia", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Эмилия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Emily", "script" = "Latn", "language" = "en", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Емилия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -540,6 +548,8 @@ forms = [
   { "text" = "Софія", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Sophia", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Зофья", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Зофия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "София", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -556,6 +566,7 @@ forms = [
   { "text" = "Кацярына", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Catharina", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Катажина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Катарина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -600,6 +611,8 @@ forms = [
   { "text" = "Христина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Хрысціна", "script" = "Cyrl", "language" = "be", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Christina", "script" = "Latn", "language" = "la", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Кристина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Крыстына", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -638,6 +651,7 @@ forms = [
   { "text" = "Franciszka", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Франтишка", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Францишка", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Франциска", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -748,6 +762,7 @@ basis = "перенесено из рабочего словаря написа�
 forms = [
   { "text" = "Filip", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Филип", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Филипп", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -760,6 +775,8 @@ basis = "перенесено из рабочего словаря написа�
 forms = [
   { "text" = "Teodor", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Теодор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Фёдор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Феодор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -773,6 +790,7 @@ forms = [
   { "text" = "Daniel", "script" = "Latn", "language" = "en", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Дэниел", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
   { "text" = "Даниэль", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Даниил", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
 [[variant]]
@@ -1016,3 +1034,553 @@ forms = [
   { "text" = "Petryków", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
 ]
 
+[[variant]]
+id = "ludwika"
+kind = "given_name"
+canonical = "Ludwika"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Ludwika", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Людвика", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "ludwik"
+kind = "given_name"
+canonical = "Ludwik"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Ludwik", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Людвик", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "rozalia"
+kind = "given_name"
+canonical = "Rozalia"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Rozalia", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Розалия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "marcela"
+kind = "given_name"
+canonical = "Marcela"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Marcela", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Марцела", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Марцеля", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "szymon"
+kind = "given_name"
+canonical = "Szymon"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Szymon", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Шимон", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Сымон", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Симон", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Семён", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Симеон", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "anastazja"
+kind = "given_name"
+canonical = "Anastazja"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Anastazja", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Анастасия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Анастазия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "dorota"
+kind = "given_name"
+canonical = "Dorota"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Dorota", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Дорота", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Дорофея", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "paulina"
+kind = "given_name"
+canonical = "Paulina"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Paulina", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Паулина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Павлина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "jozefa"
+kind = "given_name"
+canonical = "Józefa"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Józefa", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юзефа", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Иосифа", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "elzbieta"
+kind = "given_name"
+canonical = "Elżbieta"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Elżbieta", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Эльжбета", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Елизавета", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "karolina"
+kind = "given_name"
+canonical = "Karolina"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Karolina", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Каролина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "jakub"
+kind = "given_name"
+canonical = "Jakub"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Jakub", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Якуб", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Яков", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Иаков", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "jerzy"
+kind = "given_name"
+canonical = "Jerzy"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Jerzy", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Ежи", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юрий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Георгий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Егор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "bronislaw"
+kind = "given_name"
+canonical = "Bronisław"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Bronisław", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Бронислав", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "stefania"
+kind = "given_name"
+canonical = "Stefania"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Stefania", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Стефания", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "michalina"
+kind = "given_name"
+canonical = "Michalina"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Michalina", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Михалина", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "konstanty"
+kind = "given_name"
+canonical = "Konstanty"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Konstanty", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Константин", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Констанций", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "cecylia"
+kind = "given_name"
+canonical = "Cecylia"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Cecylia", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Цецилия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "felicjan"
+kind = "given_name"
+canonical = "Felicjan"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Felicjan", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Фелициан", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "urszula"
+kind = "given_name"
+canonical = "Urszula"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Urszula", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Уршула", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Урсула", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "daria"
+kind = "given_name"
+canonical = "Daria"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Daria", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Дария", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Дарья", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "wladyslaw"
+kind = "given_name"
+canonical = "Władysław"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Władysław", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Владислав", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "barbara"
+kind = "given_name"
+canonical = "Barbara"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Barbara", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Барбара", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Варвара", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "teodora"
+kind = "given_name"
+canonical = "Teodora"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Teodora", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Теодора", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Феодора", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "tekla"
+kind = "given_name"
+canonical = "Tekla"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Tekla", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Текля", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Текла", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Фёкла", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "justyn"
+kind = "given_name"
+canonical = "Justyn"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Justyn", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юстин", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "hieronim"
+kind = "given_name"
+canonical = "Hieronim"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Hieronim", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Героним", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Иероним", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "julia"
+kind = "given_name"
+canonical = "Julia"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Julia", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юлия", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "teresa"
+kind = "given_name"
+canonical = "Teresa"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Teresa", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Тереса", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Тереза", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "joanna"
+kind = "given_name"
+canonical = "Joanna"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Joanna", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Иоанна", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Йоанна", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "izydor"
+kind = "given_name"
+canonical = "Izydor"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Izydor", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Исидор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Изидор", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "julian"
+kind = "given_name"
+canonical = "Julian"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Julian", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юлиан", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "bartlomiej"
+kind = "given_name"
+canonical = "Bartłomiej"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Bartłomiej", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Бартоломей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Варфоломей", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "wawrzyniec"
+kind = "given_name"
+canonical = "Wawrzyniec"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Wawrzyniec", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Вавжинец", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Лаврентий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "apolonia"
+kind = "given_name"
+canonical = "Apolonia"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Apolonia", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Аполония", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Аполлония", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "eliasz"
+kind = "given_name"
+canonical = "Eliasz"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Eliasz", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Элиаш", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Илья", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "benedykt"
+kind = "given_name"
+canonical = "Benedykt"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Benedykt", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Бенедикт", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Венедикт", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "demetriusz"
+kind = "given_name"
+canonical = "Demetriusz"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Demetriusz", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Димитрий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Дмитрий", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "julianna"
+kind = "given_name"
+canonical = "Julianna"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Julianna", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Юлианна", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Ульяна", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "gabriel"
+kind = "given_name"
+canonical = "Gabriel"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Gabriel", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Габриель", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Гавриил", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "marek"
+kind = "given_name"
+canonical = "Marek"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Marek", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Марек", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Марк", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "kazimiera"
+kind = "given_name"
+canonical = "Kazimiera"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Kazimiera", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Казимира", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]
+
+[[variant]]
+id = "aleksandra"
+kind = "given_name"
+canonical = "Aleksandra"
+context = "кандидаты для поиска имени; перевод, уменьшительная форма и созвучие не устанавливают тождество человека"
+status = "reported"
+basis = "формы одного имени в книгах разных лет и языков"
+forms = [
+  { "text" = "Aleksandra", "script" = "Latn", "language" = "pl", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+  { "text" = "Александра", "script" = "Cyrl", "language" = "ru", "years" = [1600, 2026], "status" = "unverified", "basis" = "широкое окно поиска; время употребления формы не установлено" },
+]

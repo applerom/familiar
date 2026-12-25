@@ -13,6 +13,14 @@ mutual references. Packages remain atomic.
 When `research contribute` saves new cards, its private result includes likely
 repeats and their disagreements. `tree duplicates` runs the same comparison
 over the working tree. These observations leave identity decisions to the editor.
+A paper is one sheet for the reader. Sources sharing a record are one paper;
+sources sharing a document address or the very same picture are one paper for
+the people both belong to. The source with the largest picture shows it, and
+each source keeps its own title and citations. `tree papers` lists the repeats
+that no key joins; the editor joins one by writing the sheet's record into the
+repeat's `sheet`; its own `record` stays what its kind requires. A source's
+`named` people are those its record names; its
+`subjects` also carry every chapter and citation around it, for disclosure only.
 A verified card fact may carry `card_details.birth_age` with `date` of the act
 and that person's recorded `age`. Use `age` on an attributed event or its
 typed subject when the source provides it there.
@@ -61,9 +69,10 @@ Advice names the item, protected subjects and life status, and the next action:
 clarify life status or separate a deceased-only excerpt.
 Public feed status is built from the projected feeds and their reading state.
 Before sealing a public packet we scan its serialized files and names for
-wording from withheld papers. Permissible names and independently shown
-historical facts or checked literal readings retain their public use.
-An occurrence of withheld wording stops the build and names the file.
+identifiable wording from withheld papers, including names, passages, full dates
+and document numbers. Ordinary words, independently shown historical facts and
+checked literal readings retain their public use. A match stops the build and
+reports the file and up to ten matching terms with their source records.
 A living or unknown person's full document and its record-linked card details
 remain excluded. The build can continue with that omission. Conflicting
 subjects still refuse it. A paper with stated `subjects` is judged by them when a
@@ -167,7 +176,7 @@ verdict. They copy mutable forms and only referenced corpus records/captures,
 with declared media and original files. Unrelated working research cannot
 enter a local reader or change its input watch. Public adapters reset that
 scope and retain the full gate for adopted family data. Immutable archive bytes may be linked
-in scratch; staged mutations detach links, and publication still checks exact
+in scratch; publication still checks exact
 input digests. Scratch leases permit cleanup only after a day and confirmed
 owner-process exit; old unmarked system-temp copies are outside auto-cleanup.
 
@@ -274,9 +283,21 @@ is blocked: a chapter draft with an unresolved reference must not stop a
 relative's memory from being recorded. Hand edits are expected; the family
 check reports them, and the output gate is where they matter.
 
-`instance/writer.py` is the engine's only writer: confined paths, staged and
-atomic writes, diagnostics in a state root disjoint from every input. This is a
+`instance/writer.py` is the engine's only writer: confined paths, atomic
+writes, diagnostics in a state root disjoint from every input. This is a
 discipline of engine code, not a trust guarantee.
+
+A family edit copies and hashes nothing it does not write. Under the lock
+`family-write.lock` the proposed bytes lie over the live files of one read
+scope (`fixed_inputs`), `validate_changes` checks them against what they name,
+the bytes they replace are compared once more, and each file is swapped whole;
+a failure puts the old ones back. An edit of another writer that lands while we
+wait is a conflict, never overwritten. A new contribution merges the tree;
+an edit of its roots (snapshot, identities, evidence, associations, privacy,
+metadata), an ask or an editorial card also assesses who is alive. Editing by
+hand takes no lock: a reference deleted in that second is named by the next
+`instance check`. A reader that a transaction can reach opens files through
+`gate.file_text`, `is_file` and `files_under`, or it sees the old bytes.
 
 ## Extending
 
@@ -336,14 +357,14 @@ deceased people. Nested prose inherits chapter subjects unless declared separate
 No omissions are turned into permission requests.
 
 Across intakes the registered public age is over 100. The private family display
-uses 75 and over for unknown status. A paper's date bounds only the people
-attributed in its own record: structured subjects, people, relatives, field
-subjects, or the established primary person. A citation alone carries no date.
-A child's own recorded event, including a birth or baptism attributed in a
-record, can bound a parent on a link at weight 0.30 or above. Import precautions
-leave the family declaration open. Card estimates stay separate from recorded
-events. Family decisions retain basis, author, date and
-an explicit revocation flag; a positive living privacy declaration always wins.
+uses 75 and over for unknown status. Outside, a recorded birth, stated age or
+witnessed participation can establish a person's age bound. A child's recorded
+birth can bound a parent across a verified link. A citation alone carries no date.
+The family display also accepts attributed family memory and kinship, including
+links at weight 0.30 or above. Import precautions leave the family declaration
+open. Card estimates stay separate from recorded events. Family decisions retain
+basis, author, date and an explicit revocation flag. A positive living privacy
+declaration always wins.
 
 A document `excerpt` selects exact literal record field keys with recorded
 `field_subjects`. Missing assignments, substituted reading, scan assets and full

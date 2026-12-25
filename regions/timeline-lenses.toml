@@ -1,0 +1,90 @@
+# Keep theme identifiers common across languages. Sources are leads for further research.
+[landscape]
+themes = ["geography", "disaster", "roads", "land", "water"]
+name = { en = "Landscape, borders and natural disasters", ru = "Ландшафт, границы и природные бедствия", pl = "Krajobraz, granice i klęski żywiołowe" }
+question = { en = "Where did the boundary, road or path of destruction run that year?", ru = "Где проходила граница, дорога или полоса разрушения в этот год?", pl = "Którędy w tym roku biegła granica, droga lub strefa zniszczeń?" }
+source = { en = "Maps from two periods, survey plans, flood and eruption reports, Smithsonian Global Volcanism Program", ru = "Карты двух эпох, межевые планы, отчёты о наводнениях и извержениях, Smithsonian Global Volcanism Program", pl = "Mapy z dwóch epok, plany geodezyjne, opisy powodzi i erupcji, Smithsonian Global Volcanism Program" }
+
+[weather]
+themes = ["weather", "harvest", "climate"]
+name = { en = "Weather and harvests", ru = "Погода и урожай", pl = "Pogoda i zbiory" }
+question = { en = "What was observed here, and when? Which readings came only from a nearby station?", ru = "Что наблюдали именно здесь и когда? Что измерили только на соседней станции?", pl = "Co i kiedy zaobserwowano na miejscu? Co zmierzono tylko na sąsiedniej stacji?" }
+source = { en = "Daily logs of nearby stations, their coordinates and moves, diaries, newspapers and dated photographs", ru = "Суточные журналы ближайших станций, их координаты и история переноса, дневники, газеты и датированные снимки", pl = "Dzienne obserwacje najbliższych stacji, ich współrzędne i dzieje przenosin, dzienniki, prasa i datowane zdjęcia" }
+
+[sky]
+themes = ["astronomy"]
+name = { en = "Astronomical events", ru = "Небесные явления", pl = "Zjawiska na niebie" }
+question = { en = "What could people see from this latitude? Did anyone nearby see it in the weather that day?", ru = "Что можно было видеть с этой широты и есть ли местное наблюдение при тогдашней погоде?", pl = "Co widać z tej szerokości geograficznej? Czy ktoś na miejscu widział zjawisko przy ówczesnej pogodzie?" }
+source = { en = "NASA eclipse catalogues, local ephemerides, observatory logs and eyewitness accounts", ru = "Каталоги затмений NASA, эфемериды для координат места, протоколы обсерваторий и очевидцы", pl = "Katalogi zaćmień NASA, efemerydy dla danego miejsca, dzienniki obserwatoriów i relacje świadków" }
+
+[conflict]
+themes = ["war", "service", "concealment", "camp", "revolt"]
+name = { en = "War, uprisings and coercion", ru = "Война, восстания и принуждение", pl = "Wojna, powstania i przymus" }
+question = { en = "When did troops reach this road or village? Who had to serve, leave home or supply them?", ru = "Когда силы достигли этой дороги или деревни? Кто был мобилизован, перемещён или обложен поставками?", pl = "Kiedy wojska dotarły do tej drogi lub wsi? Kogo zmobilizowano, przesiedlono lub obciążono dostawami?" }
+source = { en = "Unit itineraries and war diaries, civil orders, requisition lists, refugee and casualty rolls, battle maps", ru = "Маршрут и журнал части, приказы гражданской власти, списки реквизиций, беженцев и потерь, карты боевых действий", pl = "Trasa i dziennik jednostki, zarządzenia władz cywilnych, wykazy rekwizycji, uchodźców i strat, mapy działań" }
+
+[health]
+themes = ["medicine", "hygiene", "epidemic", "health"]
+name = { en = "Health, illness and epidemics", ru = "Здоровье, болезни и эпидемии", pl = "Zdrowie, choroby i epidemie" }
+question = { en = "Who made the diagnosis, if anyone? Is there independent local evidence of an outbreak?", ru = "Назван ли диагноз и кем? Есть ли независимое местное свидетельство массовой болезни?", pl = "Czy podano rozpoznanie i kto je postawił? Czy niezależne lokalne źródło potwierdza epidemię?" }
+source = { en = "Original wording of death records, local public health reports, hospital and burial registers", ru = "Акты смерти с исходной формулировкой, санитарные отчёты по местностям, больничные и кладбищенские книги", pl = "Oryginalna treść aktów zgonu, miejscowe raporty sanitarne, księgi szpitalne i cmentarne" }
+
+[population]
+themes = ["birth", "funeral", "wedding", "children", "courtship", "demography", "neighbours"]
+name = { en = "Population and households", ru = "Население и состав дворов", pl = "Ludność i skład gospodarstw" }
+question = { en = "Did lives change, did the parish boundaries shift, or did the records survive or count people differently?", ru = "Изменилась жизнь жителей, состав прихода, сохранность книг или метод учёта?", pl = "Czy zmieniło się życie mieszkańców, granice parafii, stan zachowania ksiąg czy sposób liczenia?" }
+source = { en = "Household lists, censuses and parish registers, with population totals, parish boundaries and gaps", ru = "Подворные списки, переписи и метрические ряды с численностью населения, границами прихода и пропусками", pl = "Wykazy gospodarstw, spisy ludności, serie ksiąg metrykalnych, liczba mieszkańców, granice parafii i luki" }
+
+[faith]
+themes = ["faith", "worship", "baptism", "parish", "feasts", "beliefs", "funeral"]
+name = { en = "Faith and parishes", ru = "Вероисповедание и приходы", pl = "Wyznanie i parafie" }
+question = { en = "Which congregation served the village that year? Where did the records of each rite go?", ru = "К какой общине относилось селение в тот год и куда поступали акты разных обрядов?", pl = "Do której wspólnoty należała w tym roku wieś? Gdzie trafiały akta poszczególnych obrządków?" }
+source = { en = "Visitation reports, parish decrees, conversion and confession lists, registers of nearby congregations", ru = "Визитации, указы о приходах, ведомости о переходах, списки исповеди, книги соседних общин", pl = "Akta wizytacji, dekrety parafialne, wykazy konwersji, spisy spowiadających się i księgi sąsiednich wspólnot" }
+
+[mobility]
+themes = ["emigration", "migration", "arrival", "crossing", "passports", "camp", "visiting"]
+name = { en = "Migration and resettlement", ru = "Переселение и миграция", pl = "Migracje i przesiedlenia" }
+question = { en = "Which legs of the journey can we trace? Who knew why the person left?", ru = "Какие этапы пути засвидетельствованы? Кто засвидетельствовал причину отъезда?", pl = "Które etapy drogi znamy? Kto znał powód wyjazdu?" }
+source = { en = "Passenger lists at both ends, visas, resettlement files, travel permits and letters", ru = "Пассажирские списки обеих сторон, визы, дела переселенцев, разрешения на проезд и письма", pl = "Listy pasażerów w porcie wyjazdu i przyjazdu, wizy, akta osadnicze, pozwolenia na podróż i listy" }
+
+[state]
+themes = ["law", "dues", "assembly", "passports", "service", "papers", "registration"]
+name = { en = "Government, politics and legal status", ru = "Власть, политика и правовой статус", pl = "Władza, polityka i status prawny" }
+question = { en = "Which places, social groups, occupations and ages did this decision cover, and from what date?", ru = "На какие земли, сословия, профессии и возрасты распространялось решение, с какой даты?", pl = "Jakie ziemie, stany, zawody i grupy wiekowe obejmowała decyzja i od kiedy?" }
+source = { en = "Published laws, effective dates, local circulars, electoral rolls and registers of social estates", ru = "Опубликованные законы, дата вступления в силу, местные циркуляры, избирательные и сословные списки", pl = "Ogłoszone ustawy, daty wejścia w życie, lokalne okólniki, spisy wyborców i wykazy stanowe" }
+
+[justice]
+themes = ["justice", "court", "custody"]
+name = { en = "Courts, police and detention", ru = "Суд, полиция и места заключения", pl = "Sądy, policja i więzienia" }
+question = { en = "What part did this person play? Which record might tell us how the case ended?", ru = "В каком качестве фигурирует человек? Какой документ сообщит решение или исход дела?", pl = "W jakiej roli występuje ta osoba? Które akta pokażą zakończenie sprawy?" }
+source = { en = "Case registers, petitions, minutes, judgments, prison and prisoner transfer logs, court naturalization records", ru = "Реестры дел, прошения, протоколы, приговоры, тюремные и этапные журналы, судебные книги натурализации", pl = "Repertoria, podania, protokoły, wyroki, księgi więzienne i transportowe oraz sądowe akta naturalizacji" }
+
+[livelihood]
+themes = ["work", "trades", "pay", "animals", "textile", "industry", "technology"]
+name = { en = "Work, technology and industry", ru = "Занятия, техника и промышленность", pl = "Praca, technika i przemysł" }
+question = { en = "Who could get the new job or machine? How did local conditions differ between workers?", ru = "Кому была доступна новая работа или машина? Чем местные условия отличались для разных работников?", pl = "Kto miał dostęp do nowej pracy lub maszyny? Jak różniły się warunki pracy na miejscu?" }
+source = { en = "Trade and factory directories, service records, payrolls, equipment inventories and workshop lists", ru = "Справочники ремесленников и фабрик, послужные и платёжные ведомости, описи инвентаря и ремонтных мастерских", pl = "Spisy rzemieślników i fabryk, akta służbowe, listy płac, inwentarze sprzętu i wykazy warsztatów" }
+
+[economy]
+themes = ["land", "credit", "money", "markets", "fair", "dues", "pay", "dowry", "depression", "retail", "shops", "trade", "food", "prices"]
+name = { en = "Earnings, property, credit and trade", ru = "Доход, собственность, кредит и обмен", pl = "Zarobki, własność, kredyt i handel" }
+question = { en = "Was this the asking price or the sale price? What was actually paid? How much work would it take to earn that sum here?", ru = "Это запрошенная цена или сумма сделки? Сколько действительно заплатили? Сколько нужно было здесь работать за такие деньги?", pl = "Czy to cena wywoławcza, czy uzyskana? Ile zapłacono? Jak długo trzeba było tu pracować na tę sumę?" }
+source = { en = "Deeds, invoices, wages, loan registers, price lists, trading permits and cooperative or collective farm records", ru = "Купчие, счета и оклады, списки заёмщиков, ведомости цен, разрешения на торговлю, фонды артелей и колхозов", pl = "Akty sprzedaży, rachunki, płace, rejestry pożyczek, cenniki, zezwolenia na handel oraz akta spółdzielni i kołchozów" }
+
+[services]
+themes = ["transport", "roads", "light", "post", "telephone", "telegraph", "school", "electricity", "radio", "rail", "housing", "communications"]
+name = { en = "Roads, communication and public services", ru = "Дороги, связь и общественные услуги", pl = "Drogi, łączność i usługi publiczne" }
+question = { en = "Was the service running? Did this house get connected, or this person make a trip or a purchase?", ru = "Есть ли след действующей услуги, подключения дома, поездки или покупки конкретного человека?", pl = "Czy usługa już działała? Czy podłączono ten dom, czy ta osoba odbyła podróż lub coś kupiła?" }
+source = { en = "Timetables, tickets, traffic logs, telephone and address directories, estimates and connection records", ru = "Расписания и билеты, журналы движения, телефонные книги, адресные справочники, сметы и акты подключения", pl = "Rozkłady jazdy, bilety, dzienniki ruchu, książki telefoniczne i adresowe, kosztorysy oraz protokoły przyłączeń" }
+
+[culture]
+themes = ["dress", "cinema", "media", "school", "music", "language", "news", "press", "photography", "public-image", "games", "leisure", "house", "housing", "table", "food", "tavern", "remembrance", "nicknames", "feasts", "beliefs", "wedding", "courtship", "children", "visiting", "fair", "assembly"]
+name = { en = "Culture, education and everyday life", ru = "Культура, обучение и повседневность", pl = "Kultura, nauka i codzienność" }
+question = { en = "What could we show or hear? What ties that detail to this place and these people?", ru = "Какую деталь можно показать или услышать? Что связывает её с этим местом и людьми?", pl = "Co można pokazać lub usłyszeć? Co łączy ten szczegół z miejscem i ludźmi?" }
+source = { en = "School chronicles and registers, posters, programmes, photographs, films, newspapers and museum collections", ru = "Школьные хроники и списки, афиши и программы, фотографии и киносъёмка, газеты и вещественные коллекции", pl = "Kroniki i spisy szkolne, afisze, programy, zdjęcia, filmy, prasa i zbiory muzealne" }
+
+[records]
+themes = ["registration", "papers", "parish", "coverage", "archive"]
+name = { en = "Where records were made and kept", ru = "Где и как вели и хранили документы", pl = "Prowadzenie i przechowywanie akt" }
+question = { en = "Which years, villages and types of entries did we inspect? Who might have taken over, and where could we check?", ru = "Какие годы, селения и виды актов просмотрены? Куда мог перейти учёт и какой источник это проверит?", pl = "Które lata, wsie i rodzaje akt sprawdziliśmy? Kto mógł przejąć rejestrację i gdzie to sprawdzić?" }
+source = { en = "Volume covers and filming limits, inventories of originals and duplicates, institutional history, adjoining volumes and indexes", ru = "Обложки и границы съёмок, описи оригиналов и дубликатов, история фондообразователя, соседние книги и указатели", pl = "Okładki i zakres mikrofilmów, inwentarze oryginałów i duplikatów, dzieje twórcy zespołu, sąsiednie księgi i indeksy" }

@@ -14,11 +14,15 @@ CHANGES_WITH:
 */
 (async () => {
   if (!document.querySelector('#root')) return;
+  const base = new URL('../', document.currentScript.src);
   const identity = await window.familiarDeskIdentity;
   if (identity?.role === 'reader') return;
-  const [graph, show, allWords, profile] = await Promise.all(['/graph.json', '/desk/show.json', '/desk/words.json', '/reader-profile.json']
-    .map(async path => (await fetch(path)).json()));
-  // Words follow the reader's language; the sheet is made in the language shown when it loads.
+  const {data: graph, profile} = await window.familiarReader;
+  const allWords = await (window.familiarWords ??= fetch(new URL('desk/words.json', base)).then(r => r.json()));
+  const guest = allWords.guest;
+  if (guest && identity?.role !== 'guest') return;
+  const show = guest ? {} : await fetch('/desk/show.json').then(r => r.json());
+  // The page can change language after the sheet has been built.
   const wordsIn = () => allWords.languages?.[document.documentElement.lang] || allWords;
   let words = wordsIn(), w = words.show;
   const people = graph.people || {}, family = profile.family?.id || document.title;
@@ -26,7 +30,7 @@ CHANGES_WITH:
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const display = id => {
     const person = people[id], name = person?.names?.[0];
-    return name?.display || [name?.given, name?.patronymic, name?.surname].filter(Boolean).join(' ') || w.self;
+    return person?.namePresentation?.byLanguage?.[document.documentElement.lang] || (guest && person?.name) || name?.display || [name?.given, name?.patronymic, name?.surname].filter(Boolean).join(' ') || w.self;
   };
   const tileSelector = 'button.tree-tile[data-person]';
   const current = () => {
@@ -37,25 +41,34 @@ CHANGES_WITH:
   };
   const cardPerson = card => card.dataset.person;
   let local = [];
-  try { local = JSON.parse(localStorage.getItem(storage) || '[]'); } catch (_) { /* optional */ }
+  try { if (!guest) local = JSON.parse(localStorage.getItem(storage) || '[]'); } catch (_) { /* optional */ }
   const reviewed = new Set(show.reviewed_pending || []);
-  let pending = [...new Map([...show.pending, ...local].filter(p => !reviewed.has(p.id)).map(p => [p.id, p])).values()];
+  let pending = guest ? window.familiarGuestProposals?.() || [] :
+    [...new Map([...(show.pending || []), ...local].filter(p => !reviewed.has(p.id)).map(p => [p.id, p])).values()];
   const save = () => { try { localStorage.setItem(storage, JSON.stringify(pending)); } catch (_) { /* server keeps received messages */ } };
-  save();
+  if (!guest) save();
   // One sheet adds one person with plain fields; the summary text stays the readable literal message.
   const dialog = el('dialog', 'desk-add-sheet'), form = el('form'), heading = el('h2');
+  heading.id = 'desk-add-heading'; dialog.setAttribute('aria-labelledby', heading.id);
   const beside = el('p', 'desk-beside', w.add_one_form);
   const whose = el('select', 'desk-whose'); whose.name = 'anchor';
   const year = id => (people[id]?.events || []).find(e => e.type === 'birth')?.date?.match(/\d{4}/)?.[0];
   const label = id => display(id) + (year(id) ? ' · ' + year(id) : '');
-  for (const id of Object.keys(people).sort((a, b) => label(a).localeCompare(label(b)))) {
+  for (const id of guest ? [] : Object.keys(people).sort((a, b) => label(a).localeCompare(label(b)))) {
     const option = el('option', '', label(id)); option.value = id; whose.append(option);
   }
   whose.onchange = () => { context.anchor = whose.value; messageId = null; };
   const relations = el('div', 'desk-rel'); relations.setAttribute('role', 'group');
-  const field = (key, wide = false) => {
-    const box = el('label', wide ? 'desk-field wide' : 'desk-field', w['add_' + key]), input = el('input');
-    input.name = key; input.placeholder = w['add_' + key + '_ex'] || ''; input.maxLength = 200; input.autocomplete = 'off';
+  // Keep the text node separate so changing a label never replaces its input.
+  const captions = new Map();
+  const caption = (tag, cls, key) => {
+    const box = el(tag, cls), node = document.createTextNode(w[key] || '');
+    box.append(node); captions.set(node, key); return box;
+  };
+  const field = (key, wide = false, title = 'add_' + key) => {
+    const box = caption('label', wide ? 'desk-field wide' : 'desk-field', title), input = el('input');
+    input.name = key; input.placeholder = guest ? '' : w['add_' + key + '_ex'] || '';
+    input.maxLength = guest ? 120 : 200; input.autocomplete = 'off';
     box.append(input); return box;
   };
   const choice = (name, options) => {
@@ -75,40 +88,67 @@ CHANGES_WITH:
   const picked = group => [...group.children].find(b => b.getAttribute('aria-pressed') === 'true')?.value || '';
   const kinWords = field('kin_words', true);
   const nameRow = el('div', 'desk-fields'), born = el('div', 'desk-fields'), died = el('div', 'desk-fields'), told = field('told_by', true);
-  nameRow.append(field('surname'), field('given'), field('patronymic'), field('maiden_surname'));
+  nameRow.append(field('surname'), field('given'));
+  if (!guest) nameRow.append(field('patronymic'));
+  nameRow.append(field('maiden_surname', guest));
   born.append(field('birth'), field('birth_place'));
-  died.append(field('death'), field('death_place'));
+  if (guest) died.append(field('death', false, 'add_birth'), field('death_place', false, 'guest_death_place'));
+  else died.append(field('death'), field('death_place'));
   const living = choice('living', ['alive', 'dead', 'unknown']), known = choice('known_from', ['memory', 'told', 'document']);
-  const note = el('label', 'desk-field wide', w.add_note), text = el('textarea', 'desk-say');
-  text.name = 'note'; text.maxLength = 4000; text.rows = 3; text.placeholder = w.add_note_ex; note.append(text);
-  const part = (key, ...nodes) => { const box = el('div', 'desk-part'); box.append(el('p', 'desk-part-title', w[key]), ...nodes); return box; };
+  const note = caption('label', 'desk-field wide', 'add_note'), text = el('textarea', 'desk-say');
+  text.name = 'note'; text.maxLength = guest ? 1200 : 4000; text.rows = guest ? 2 : 3;
+  text.placeholder = guest ? '' : w.add_note_ex; note.append(text);
+  const part = (key, ...nodes) => { const box = el('div', 'desk-part'); box.append(caption('p', 'desk-part-title', key), ...nodes); return box; };
   const many = el('p', 'desk-many', w.add_many);
   const status = el('p', 'desk-add-status'); status.setAttribute('role', 'status');
   const row = el('div', 'desk-sheet-row'), submit = el('button', 'desk-primary', words.send), close = el('button', '', words.close);
   submit.type = 'submit'; close.type = 'button'; close.onclick = () => dialog.close();
   row.append(submit, close);
-  form.append(heading, beside, part('add_whose', whose), part('add_relation', relations, kinWords), nameRow, part('add_born', born),
-    part('add_living', living, died), part('add_known_from', known, told), note, status, row, many);
+  const attachmentTray = el('div'), attached = el('small'), withdraw = caption('button', 'desk-proposal-withdraw', 'guest_withdraw');
+  const dates = el('details', 'desk-proposal-details');
+  let files;
+  if (guest) {
+    dialog.classList.add('desk-guest-add');
+    dates.append(caption('summary', '', 'guest_details'), part('add_born', born), part('add_died', died), note);
+    withdraw.type = 'button'; row.append(withdraw);
+    form.append(heading, beside, part('add_relation', relations), nameRow, dates, attachmentTray, attached, status, row);
+  } else {
+    form.append(heading, beside, part('add_whose', whose), part('add_relation', relations, kinWords), nameRow, part('add_born', born),
+      part('add_living', living, died), part('add_known_from', known, told), note, status, row, many);
+  }
   const sent = el('div', 'desk-add-done'), doneText = el('p', 'desk-add-done-text'), doneRow = el('div', 'desk-sheet-row');
   const more = el('button', 'desk-primary', w.add_more), finish = el('button', '', w.add_finish);
   more.type = 'button'; finish.type = 'button'; doneRow.append(more, finish); sent.append(doneText, doneRow, el('p', 'desk-many', w.add_many));
   sent.hidden = true; dialog.append(form, sent); document.body.append(dialog);
-  const inputs = () => [...form.querySelectorAll('input,textarea')];
+  const inputs = () => [...form.querySelectorAll('.desk-field input,.desk-field textarea')];
   let context = {}, relation = '', messageId = null;
   function sync() {
-    died.hidden = picked(living) !== 'dead'; told.hidden = picked(known) !== 'told'; kinWords.hidden = relation !== 'relative';
+    died.hidden = !guest && picked(living) !== 'dead'; told.hidden = picked(known) !== 'told'; kinWords.hidden = relation !== 'relative';
     messageId = null; status.textContent = '';
   }
-  function open(anchor, selected = '', place = '') {
-    context = {anchor, place}; relation = selected; status.textContent = '';
-    for (const input of inputs()) input.value = '';
-    whose.value = anchor; whose.closest('.desk-part').hidden = selected === 'self' || !people[anchor];
+  function open(anchor, selected = '', place = '', proposal = null) {
+    if (submit.disabled || guest && !proposal && !people[anchor]?.name) return;
+    context = {anchor, place, proposal}; relation = selected; status.textContent = '';
+    for (const input of inputs()) input.value = proposal?.new_person?.[input.name] || '';
+    if (guest) {
+      files ??= window.familiarDeskAttach?.(attachmentTray,
+        () => { if (!submit.disabled) messageId = null; }, message => { status.textContent = message; });
+      files?.clear(); attachmentTray.hidden = !!proposal;
+      attached.textContent = proposal?.file_count ? '📎 ' + proposal.file_count : '';
+      dates.open = false;
+      beside.textContent = anchor ? display(anchor) : proposal.where?.split(' · ')[1] || '';
+      submit.textContent = proposal ? w.guest_save : words.send;
+      withdraw.hidden = !proposal;
+    } else {
+      whose.value = anchor; whose.closest('.desk-part').hidden = selected === 'self' || !people[anchor];
+    }
     for (const group of [living, known]) for (const b of group.children) b.setAttribute('aria-pressed', 'false');
     form.hidden = false; sent.hidden = true; sync();
     close.textContent = ['self', 'mother', 'father', 'mothers_mother', 'mothers_father', 'fathers_mother', 'fathers_father'].includes(place) ? w.dont_know : words.close;
-    heading.textContent = w.add_heading; relations.replaceChildren();
-    const base = ['father', 'mother', 'sibling', 'child', 'spouse', 'relative'];
-    const choices = selected === 'self' ? ['self'] : selected && !base.includes(selected) ? [selected, ...base] : base;
+    heading.textContent = proposal ? w.guest_edit : w.add_heading; relations.replaceChildren();
+    const kinds = ['father', 'mother', 'sibling', 'child', 'spouse'];
+    if (!guest) kinds.push('relative');
+    const choices = selected === 'self' ? ['self'] : selected && !kinds.includes(selected) ? [selected, ...kinds] : kinds;
     for (const value of choices) {
       const button = el('button', '', w['add_rel_' + value]); button.type = 'button'; button.setAttribute('aria-pressed', String(value === relation));
       button.onclick = () => { relation = value; for (const b of relations.children) b.setAttribute('aria-pressed', String(b === button)); sync(); };
@@ -119,13 +159,13 @@ CHANGES_WITH:
     dialog.scrollTop = 0;
     (relation ? form.querySelector('input[name=surname]') : relations.firstChild).focus({preventScroll: true});
   }
-  window.familiarDeskAddPerson = (anchor, selected = '') => open(people[anchor] ? anchor : current(), selected);
+  if (!guest) window.familiarDeskAddPerson = (anchor, selected = '') => open(people[anchor] ? anchor : current(), selected);
   more.onclick = () => open(context.anchor);
   finish.onclick = () => dialog.close();
   function summary(person, rel) {
     const name = [person.surname, person.given, person.patronymic].filter(Boolean).join(' ');
     const lines = [(name || w['add_rel_' + rel]) + (person.maiden_surname ? ' (' + w.add_maiden_short + ' ' + person.maiden_surname + ')' : ''),
-      (person.kin_words || w['add_rel_' + rel]) + ' · ' + display(context.anchor)];
+      (person.kin_words || w['add_rel_' + rel]) + ' · ' + (guest ? beside.textContent : display(context.anchor))];
     const line = (key, ...values) => { const v = values.filter(Boolean).join(', '); if (v) lines.push(w[key] + ': ' + v); };
     line('add_born', person.birth, person.birth_place);
     if (person.death || person.death_place) line('add_died', person.death, person.death_place);
@@ -139,24 +179,49 @@ CHANGES_WITH:
     const person = {};
     for (const input of inputs()) if (input.value.trim() && !input.closest('[hidden]')) person[input.name] = input.value.trim();
     for (const group of [living, known]) if (picked(group)) person[group.dataset.name] = picked(group);
+    if (guest && (!relation || !(person.given || person.surname))) { status.textContent = w.guest_need; return; }
     if (!relation && !person.surname && !person.given && !person.kin_words) { status.textContent = w.add_need; return; }
     const rel = relation || 'relative';
     submit.disabled = true; status.textContent = words.sending; messageId ||= crypto.randomUUID();
     try {
-      const item = await window.familiarDeskSend({id: messageId, kind: 'add_person', subject: context.anchor,
-        ...context, person: context.anchor, where: w.beside_caption.replace('{name}', display(context.anchor)),
-        relation: rel, new_person: person, text: summary(person, rel)});
+      const details = {id: messageId, kind: 'add_person', subject: context.anchor, anchor: context.anchor,
+        place: context.place, person: context.anchor, where: w.beside_caption.replace('{name}', display(context.anchor)),
+        relation: rel, new_person: person, text: summary(person, rel)};
+      if (guest) {
+        const name = beside.textContent.replace(/[\r\n<>]/g, ' ').trim().slice(0, 200);
+        details.guestLocation = context.anchor ? context.anchor + (name ? ' · ' + name : '') : context.proposal.where;
+        if (context.proposal) Object.assign(details, {previous:context.proposal.id, file_count:context.proposal.file_count});
+        files?.lock(true); close.disabled = withdraw.disabled = true;
+        await (files && !context.proposal ? files.send(details) : window.familiarDeskSend(details));
+        dialog.close();
+        return;
+      }
+      const item = await window.familiarDeskSend(details);
       pending.push({...item, at: item.client_time}); save(); refresh(true);
       doneText.textContent = words.received + '. ' + w.add_done + '\n' + item.text.split('\n')[0];
       form.hidden = true; sent.hidden = false; more.focus({preventScroll: true});
+    } catch (error) {
+      if (error.file) files?.mark(error.file, 'refused');
+      status.textContent = error.message || words.failed;
+    }
+    finally { submit.disabled = close.disabled = withdraw.disabled = false; files?.lock(false); }
+  };
+  dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
+  withdraw.onclick = async () => {
+    if (!context.proposal || !window.confirm(w.guest_withdraw_confirm)) return;
+    submit.disabled = close.disabled = withdraw.disabled = true;
+    status.textContent = words.sending;
+    try {
+      await window.familiarDeskSend({kind:'withdraw_person', previous:context.proposal.id, text:'', guestLocation:context.anchor});
+      dialog.close();
     } catch (error) { status.textContent = error.message || words.failed; }
-    finally { submit.disabled = false; }
+    finally { submit.disabled = close.disabled = withdraw.disabled = false; }
   };
   form.oninput = () => { messageId = null; };
   let layer = null, fingerprint = '';
   const buildKey = 'familiar-desk-building:' + family;
   let building = false;
-  try { building = sessionStorage.getItem(buildKey) === '1'; } catch (_) { /* session only */ }
+  try { if (!guest) building = sessionStorage.getItem(buildKey) === '1'; } catch (_) { /* session only */ }
   const toggle = el('button', 'desk-build');
   toggle.type = 'button';
   toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/>'
@@ -169,24 +234,50 @@ CHANGES_WITH:
     refresh(true);
   }
   toggle.onclick = () => setBuilding(!building); done.onclick = () => setBuilding(false);
-  // One quiet line at the end of the person's card opens the sheet; the tree itself carries no entry but the builder toggle.
-  const kin = el('p', 'desk-add-kin'), kinLink = el('button', 'link', '+ ' + w.add_person);
+  // The guest opens the sheet beside the card heading. The family builder keeps its own entry.
+  const kin = el(guest ? 'div' : 'p', 'desk-add-kin'), kinLink = el('button', 'link', '+ ' + w.add_person);
   kinLink.type = 'button'; kinLink.onclick = () => open(kin.dataset.person);
   kin.append(kinLink);
+  const nearby = el('div', 'desk-proposals');
+  if (guest) kin.append(nearby);
+  function editProposal(item) { open(item.anchor, item.relation, '', item); }
+  const proposalName = item => [item.new_person.surname, item.new_person.given].filter(Boolean).join(' ');
+  if (guest) {
+    window.familiarGuestEdit = editProposal;
+    document.addEventListener('familiar-guest-proposals', () => {
+      pending = window.familiarGuestProposals(); refresh();
+    });
+  }
   new MutationObserver(() => {
     words = wordsIn(); w = words.show; kinLink.textContent = '+ ' + w.add_person;
-    done.textContent = w.build_done; hint.firstChild.textContent = w.build_hint; controls();
+    for (const [node, key] of captions) node.data = w[key] || '';
+    done.textContent = w.build_done; hint.firstChild.textContent = w.build_hint;
+    delete nearby.dataset.pending;
+    refresh(true);
   }).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   function panelEntry() {
-    const panel = document.querySelector('.panel[data-feedback-person]'), body = panel?.querySelector('.body');
+    const panel = document.querySelector('.panel[data-feedback-person]');
+    const body = panel?.querySelector(guest ? '.body > header' : '.body');
     const id = panel?.dataset.feedbackPerson;
-    if (!body || !people[id]) { kin.remove(); return; }
+    if (!body || !people[id] || guest && !people[id].name) { kin.remove(); return; }
     kin.dataset.person = id;
-    if (kin.parentNode !== body || kin.nextSibling) body.append(kin);
+    if (guest ? body.nextElementSibling !== kin : kin.parentNode !== body || kin.nextSibling) {
+      if (guest) body.after(kin);
+      else body.append(kin);
+    }
+    if (!guest) return;
+    const here = pending.filter(item => item.anchor === id), key = here.map(item => item.id).join('|');
+    if (nearby.dataset.pending === key) return;
+    nearby.dataset.pending = key;
+    nearby.replaceChildren(...here.map(item => {
+      const button = el('button', 'link', proposalName(item) + ' · ' + w.guest_pending);
+      button.type = 'button'; button.onclick = () => editProposal(item); return button;
+    }));
   }
   function controls() {
     const stage = document.querySelector('.stage');
     panelEntry();
+    if (guest) return;
     const group = document.querySelector('.stage .controls');
     toggle.setAttribute('aria-pressed', String(building));
     toggle.title = building ? w.build_done : w.build_tree; toggle.setAttribute('aria-label', toggle.title);
@@ -222,7 +313,8 @@ CHANGES_WITH:
   }
   function refresh(force = false) {
     const world = document.querySelector('.stage .world');
-    if (Object.keys(people).length < 3) {
+    if (guest) panelEntry();
+    if (!guest && Object.keys(people).length < 3) {
       const stage = document.querySelector('.stage') || document.querySelector('#root');
       const key = 'builder:' + pending.map(p => p.id).join('|');
       if (!force && fingerprint === key && document.querySelector('.desk-builder-scene')) return;
@@ -270,11 +362,15 @@ CHANGES_WITH:
       if (!location && !item) return;
       const spot = location || {x: clamp(x, bounds.left, bounds.right - width), y: clamp(y, bounds.top, bounds.bottom - height), width, height};
       x = spot.x; y = spot.y; occupied.push(spot);
-      const card = el(item ? 'article' : 'button', item ? 'desk-pending-card' : 'desk-ghost');
+      const card = el(item && !guest ? 'article' : 'button', item ? 'desk-pending-card' : 'desk-ghost');
       card.dataset.relation = relationName;
       card.style.left = x + 'px'; card.style.top = y + 'px'; card.style.width = width + 'px';
       card.onpointerdown = event => event.stopPropagation();
-      if (item) { card.append(el('b', '', item.text.split(/[\n,]/)[0].slice(0, 120)), el('small', '', w['add_rel_' + item.relation] || item.relation), el('span', '', w.pending)); }
+      if (item) {
+        const name = guest ? proposalName(item) : item.text.split(/[\n,]/)[0].slice(0, 120);
+        card.append(el('b', '', name), el('small', '', w['add_rel_' + item.relation] || item.relation), el('span', '', guest ? w.guest_pending : w.pending));
+        if (guest) { card.type = 'button'; card.onclick = () => editProposal(item); }
+      }
       else { card.type = 'button'; card.title = title || w['ghost_' + relationName] || w[relationName]; card.setAttribute('aria-label', card.title);
         // In a tight row the place is a plain plus; its name shows on hover and to screen readers.
         if (width < 100) { card.classList.add('compact'); card.append(el('span', 'desk-plus', '+')); } else card.append(el('span', 'desk-plus', '+'), el('span', '', card.title));
@@ -337,11 +433,11 @@ CHANGES_WITH:
     }
   }
   let timer = null;
-  document.addEventListener('contextmenu', event => {
+  if (!guest) document.addEventListener('contextmenu', event => {
     const card = event.target.closest('.world ' + tileSelector); if (!card) return;
     const id = cardPerson(card); if (!id) return; event.preventDefault(); open(id);
   });
-  document.addEventListener('pointerdown', event => {
+  if (!guest) document.addEventListener('pointerdown', event => {
     // A second finger makes it a pinch, never a long press.
     clearTimeout(timer); if (!event.isPrimary) return;
     const card = event.target.closest('.world ' + tileSelector); if (!card || event.pointerType === 'mouse') return;

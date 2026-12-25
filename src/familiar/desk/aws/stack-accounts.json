@@ -14,6 +14,19 @@
     "AccessRuntimeKey": {
       "Type": "String",
       "Default": ""
+    },
+    "DeskHost": {"Type": "String", "Default": ""},
+    "CloudFrontHost": {"Type": "String", "Default": ""},
+    "RedirectOldHost": {"Type": "String", "Default": "false", "AllowedValues": ["true", "false"]},
+    "CertificateArn": {"Type": "String", "Default": ""},
+    "HostedZoneId": {"Type": "String", "Default": ""},
+    "ReserveConcurrency": {
+      "Type": "String",
+      "Default": "true",
+      "AllowedValues": [
+        "true",
+        "false"
+      ]
     }
   },
   "Resources": {
@@ -46,6 +59,12 @@
         },
         "LifecycleConfiguration": {
           "Rules": [
+            {
+              "Id": "AbortIncompleteUploads",
+              "Status": "Enabled",
+              "Prefix": "",
+              "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 2}
+            },
             {
               "Id": "ExpireRateSlots",
               "Status": "Enabled",
@@ -102,6 +121,7 @@
     },
     "Login": {
       "Type": "AWS::CloudFront::Function",
+      "DependsOn": "UserClient",
       "Properties": {
         "Name": {
           "Fn::Sub": "${AWS::StackName}-login"
@@ -211,6 +231,13 @@
                   "Action": "s3:GetObject",
                   "Resource": {
                     "Fn::Sub": "${Bucket.Arn}/site/desk/feedback.json"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "${Bucket.Arn}/site/g/*/proposal-anchors.json"
                   }
                 },
                 {
@@ -370,9 +397,20 @@
           ]
         },
         "MemorySize": 1024,
+        "ReservedConcurrentExecutions": {
+          "Fn::If": [
+            "HasConcurrencyReservation",
+            5,
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        },
         "Timeout": 120,
         "Environment": {
           "Variables": {
+            "CUSTOM_DESK_HOST": {"Ref": "DeskHost"},
+            "CLOUDFRONT_HOST": {"Ref": "CloudFrontHost"},
             "BUCKET": {
               "Ref": "Bucket"
             },
@@ -482,9 +520,12 @@
           "HttpVersion": "http2and3",
           "IPV6Enabled": true,
           "PriceClass": "PriceClass_100",
-          "ViewerCertificate": {
-            "CloudFrontDefaultCertificate": true
-          },
+          "Aliases": {"Fn::If": ["HasDeskHost", [{"Ref": "DeskHost"}], {"Ref": "AWS::NoValue"}]},
+          "ViewerCertificate": {"Fn::If": ["HasDeskHost", {
+            "AcmCertificateArn": {"Ref": "CertificateArn"},
+            "SslSupportMethod": "sni-only",
+            "MinimumProtocolVersion": "TLSv1.2_2025"
+          }, {"CloudFrontDefaultCertificate": true}]},
           "Origins": [
             {
               "Id": "site",
@@ -754,7 +795,7 @@
         },
         "Policies": {
           "PasswordPolicy": {
-            "MinimumLength": 6,
+            "MinimumLength": 15,
             "RequireLowercase": false,
             "RequireUppercase": false,
             "RequireNumbers": false,
@@ -790,6 +831,33 @@
         ]
       }
     },
+    "DeskDns": {
+      "Type": "AWS::Route53::RecordSetGroup",
+      "Condition": "HasDeskHost",
+      "Properties": {
+        "HostedZoneId": {"Ref": "HostedZoneId"},
+        "RecordSets": [
+          {
+            "Name": {"Ref": "DeskHost"},
+            "Type": "A",
+            "AliasTarget": {
+              "DNSName": {"Fn::GetAtt": ["Distribution", "DomainName"]},
+              "HostedZoneId": "Z2FDTNDATAQYW2",
+              "EvaluateTargetHealth": false
+            }
+          },
+          {
+            "Name": {"Ref": "DeskHost"},
+            "Type": "AAAA",
+            "AliasTarget": {
+              "DNSName": {"Fn::GetAtt": ["Distribution", "DomainName"]},
+              "HostedZoneId": "Z2FDTNDATAQYW2",
+              "EvaluateTargetHealth": false
+            }
+          }
+        ]
+      }
+    },
     "UserClient": {
       "Type": "AWS::Cognito::UserPoolClient",
       "Properties": {
@@ -810,10 +878,12 @@
           "aws.cognito.signin.user.admin"
         ],
         "CallbackURLs": [
-          "https://localhost/auth/callback"
+          {"Fn::If": ["HasDeskHost", {"Fn::Sub": "https://${DeskHost}/auth/callback"}, {"Ref": "AWS::NoValue"}]},
+          {"Fn::If": ["UseCloudFrontLogin", {"Fn::Sub": "https://${CloudFrontHost}/auth/callback"}, {"Ref": "AWS::NoValue"}]}
         ],
         "LogoutURLs": [
-          "https://localhost/auth/login"
+          {"Fn::If": ["HasDeskHost", {"Fn::Sub": "https://${DeskHost}/auth/login"}, {"Ref": "AWS::NoValue"}]},
+          {"Fn::If": ["UseCloudFrontLogin", {"Fn::Sub": "https://${CloudFrontHost}/auth/login"}, {"Ref": "AWS::NoValue"}]}
         ],
         "ReadAttributes": [
           "sub",
@@ -900,9 +970,11 @@
       }
     },
     "Url": {
-      "Value": {
-        "Fn::Sub": "https://${Distribution.DomainName}"
-      }
+      "Value": {"Fn::If": ["HasDeskHost", {"Fn::Sub": "https://${DeskHost}"}, {"Fn::Sub": "https://${Distribution.DomainName}"}]}
+    },
+    "CloudFrontUrl": {
+      "Condition": "HasDeskHost",
+      "Value": {"Fn::Sub": "https://${Distribution.DomainName}"}
     },
     "FeedbackUrl": {
       "Value": {
@@ -932,6 +1004,11 @@
     }
   },
   "Conditions": {
+    "HasDeskHost": {"Fn::Not": [{"Fn::Equals": [{"Ref": "DeskHost"}, ""]}]},
+    "UseCloudFrontLogin": {"Fn::And": [
+      {"Fn::Not": [{"Fn::Equals": [{"Ref": "CloudFrontHost"}, ""]}]},
+      {"Fn::Equals": [{"Ref": "RedirectOldHost"}, "false"]}
+    ]},
     "HasAccessRuntime": {
       "Fn::Not": [
         {
@@ -942,6 +1019,14 @@
             ""
           ]
         }
+      ]
+    },
+    "HasConcurrencyReservation": {
+      "Fn::Equals": [
+        {
+          "Ref": "ReserveConcurrency"
+        },
+        "true"
       ]
     }
   }

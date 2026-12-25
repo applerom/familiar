@@ -1,5 +1,6 @@
 {
   "_about": "Save as records/<id>.json (nested folders allowed); id must equal the filename stem. kind: home-paper | archive-record | index-entry. Required: id, kind, title, source, language (array; [] when unknown), fields (object). Supply nonempty fields OR nonempty literal reading; do not invent a transcript. Optional saved_result on index-entry is a family-relative or archive: path to the saved result. Optional subjects: [{person: canonical-person-id, role: child, written: literal name}]. Set subjects_complete: true only after checking all subjects of the whole document, including initials. Check only your files: instance check --path records/your-folder or --prefix records/your-prefix. Optional record_role=analysis for researcher comparisons/summaries, or catalogue for source maps/catalogues: retained as material, excluded from personal source visits.",
+  "_acts": "For every read act, put all named people in acts[].named beside fields and reading. Give event (baptism, marriage, death, etc.), date, number, place and parish as far as read. Each person needs role and literal written. Optional: nominative given, patronymic, surname and maiden, of for phrases such as 'wife of …', place, doubt, order (2 for the second pair), and person for an independently identified tree ID. Roles: child father mother godfather godmother groom bride groom-father groom-mother bride-father bride-mother witness guarantor deceased spouse declarant signer signed-for. signer puts the signature, for himself or for another (name whom in of); signed-for is the one who could not write and for whom another signed. These rows remain private research evidence. Subjects have their own declaration.",
   "id": "bea-paper",
   "kind": "home-paper",
   "title": "Invented certificate",
@@ -14,6 +15,19 @@
     "Name": "Bea Example"
   },
   "reading": null,
+  "acts": [
+    {
+      "event": "baptism",
+      "date": "1901-02-03",
+      "number": "2",
+      "place": "Example Village",
+      "parish": "Example Parish",
+      "named": [
+        {"role": "child", "written": "Bea Example", "given": "Bea", "surname": "Example"},
+        {"role": "godmother", "written": "Anne Reed", "given": "Anne", "surname": "Reed", "doubt": false}
+      ]
+    }
+  ],
   "interest": {
     "level": null,
     "tell": null

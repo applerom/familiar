@@ -26,7 +26,7 @@ export const PlayFeed=createContext('');
 const MUTE_KEY='reader-play-mute';
 let audio:AudioContext|null=null;
 const isMuted=()=>{try{return readerStorage.getItem(MUTE_KEY)==='1'}catch{return false}};
-type Sfx='hit'|'miss'|'tick'|'done'|'treasure'|'shake'|'low'|'high'|'pick';
+type Sfx='trot'|'steps'|'oars'|'autumn'|'hit'|'miss'|'tick'|'done'|'treasure'|'shake'|'low'|'high'|'pick'|'whistle'|'horn'|'bell'|'snap';
 export function sfx(kind:Sfx){
  if(typeof window==='undefined'||isMuted())return;
  try{
@@ -37,7 +37,20 @@ export function sfx(kind:Sfx){
    o.frequency.setValueAtTime(f,t+at);if(to)o.frequency.exponentialRampToValueAtTime(to,t+at+dur);
    g.gain.setValueAtTime(0,t+at);g.gain.linearRampToValueAtTime(vol,t+at+.012);g.gain.exponentialRampToValueAtTime(.0001,t+at+dur);
    o.connect(g).connect(ac.destination);o.start(t+at);o.stop(t+at+dur+.05)};
-  if(kind==='hit'){note(784,0,.16);note(1175,.08,.3)}
+  if(kind==='autumn'){
+   [147,220,294,349,330,294,392,440].forEach((f,i)=>{note(f,i*.165,.87,'triangle',.064);note(2*f,i*.165,.41,'sine',.02)});
+   note(73.42,0,2.2,'sine',.11);note(110,.85,1.35,'sine',.09)
+  }
+  else if(kind==='trot'||kind==='steps'){
+   const beats=kind==='steps'?[0,.32,.64]:[0,.085,.24,.315,.49,.58,.72];
+   beats.forEach((v,i)=>{note(i%2?184:135,v,.087,'triangle',.12,59);note(511,v,.041,'sine',.044,161)})
+  }
+  else if(kind==='oars'){for(const at of [0,.48,.96]){note(160,at,.33,'sine',.08,81);note(240,at+.07,.23,'sine',.03,472)}}
+  else if(kind==='whistle'){note(1320,0,.24,'sine',.085,2020);note(1920,.25,.19,'sine',.07,1350)}
+  else if(kind==='horn'){for(const f of [132,199,262])note(f,0,1.5,'triangle',.1,f*.96)}
+  else if(kind==='bell'){for(const at of [0,.24]){note(907,at,.7,'sine',.15);note(2110,at,.34,'sine',.05)}}
+  else if(kind==='snap'){note(240,0,.11,'triangle',.23,80);note(740,.024,.044,'square',.06,180)}
+  else if(kind==='hit'){note(784,0,.16);note(1175,.08,.3)}
   else if(kind==='miss')note(260,0,.18,'sine',.09,200);
   else if(kind==='tick')note(1500,0,.035,'square',.03);
   else if(kind==='pick')note(660,0,.09,'triangle',.08);
@@ -77,8 +90,8 @@ function feedPrizes(feed:Feed){
  for(const c of feed.chapters){
   const pics=[c.picture,...(c.figures||[]).flatMap(f=>[f,f.ours]),...(c.extras||[]).flatMap(x=>[x.picture,x.picture?.ours])].filter(Boolean) as Picture[];
   for(const p of pics){(p.spots||[]).forEach((s,k)=>s.find&&keys.add(`find:${p.asset}#${k}`));const pn=p.pano;if(pn)(pn.spots||[]).forEach((s,k)=>s.find&&keys.add(`find:${pn.asset}#${k}`))}
-  if(c.game)keys.add(`game:${feed.id}/${c.id||inLanguage(c.year,'')}`);
-  for(const beat of c.flow||[])if(beat.do?.kind==='game')keys.add(`game:${beat.do.key}`);
+  if(c.game&&!c.game.inspect)keys.add(`game:${feed.id}/${c.id||inLanguage(c.year,'')}`);
+  for(const beat of c.flow||[])if(beat.do?.kind==='game'&&!beat.do.game.inspect)keys.add(`game:${beat.do.key}`);
  }
  return keys;
 }
@@ -261,6 +274,8 @@ function StoryGameCard({game,kids,labels,language,doc,id}:{game:Game;kids:boolea
  useEffect(()=>()=>{timers.current.forEach(x=>clearTimeout(x))},[]);
  const later=(f:()=>void,ms:number)=>{timers.current.push(window.setTimeout(f,ms))};
  const k=(a?:Row|string,b?:Row|string)=>tr(kids&&b?b:a,language);
+ const quiz=game.steps.length===1&&!game.steps[0].draw&&!game.steps[0].choices?.some(c=>c.gain||c.icon);
+ const words={be:['Пытанне да аповеду','Адказаць'],uk:['Запитання до розповіді','Відповісти'],ru:['Вопрос к рассказу','Ответить'],pl:['Pytanie do opowieści','Odpowiedz'],en:['Story question','Answer'],sv:['Fråga om berättelsen','Svara']}[language];
  const n=game.steps.length;const st=stage>=0&&stage<n?game.steps[stage]:null;
  const go=()=>{setStage(x=>x+1);setPick(null);setRoll(null);setPhase('idle');sfx('pick');later(()=>card.current?.scrollIntoView({block:'nearest',behavior:'smooth'}),50)};
  const choose=(j:number)=>{if(pick!==null||!st?.choices)return;setPick(j);const c=st.choices[j];if(c.gain)setBag(b=>[...b,{icon:c.icon,gain:c.gain!}]);sfx(c.gain?'hit':'pick')};
@@ -275,8 +290,8 @@ function StoryGameCard({game,kids,labels,language,doc,id}:{game:Game;kids:boolea
  const open=()=>{setOpened(true);sfx('treasure');chestAdd(`game:${id}`,{label:game.reward||game.title,feed,kind:'game'})};
  const restart=()=>{setStage(-1);setPick(null);setRoll(null);setPhase('idle');setBag([]);setOpened(false)};
  return <section ref={card} className={'feed-game'+(stage<0?' fresh':'')}>
-  <h3>🎲 {tr(game.title,language)}</h3>
-  {stage<0&&<>{(game.intro||game.kids)&&<p>{k(game.intro,game.kids)}</p>}<button className="game-go big" onClick={go}>▶ {labels.playStart}</button></>}
+  <h3>{quiz?words[0]:'🎲 '+tr(game.title,language)}</h3>
+  {stage<0&&<>{(game.intro||game.kids)&&<p>{k(game.intro,game.kids)}</p>}<button className="game-go big" onClick={go}>{quiz?words[1]:'▶ '+labels.playStart}</button></>}
   {stage>=0&&bag.length>0&&<div className="game-bag"><small>🎒 {labels.playBag}:</small>{bag.map((b,j)=><span key={j} className="game-bag-item">{tr(b.gain,language)}</span>)}</div>}
   {st&&<div className="game-step" key={stage}>
    <div className="game-dots" aria-hidden="true">{game.steps.map((_,j)=><i key={j} className={j<stage?'done':j===stage?'now':''}/>)}</div>

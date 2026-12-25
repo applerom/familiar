@@ -112,12 +112,21 @@ def validate_horizons(data):
     return data.get('lines', {})
 
 
+def _load_json(path, raw):
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{path}:{exc.lineno}:{exc.colno}: {exc.msg}') from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f'{path}: {exc}') from exc
+
+
 def horizons(instance, raw=None):
     """Lines closed for questions to relatives: {line: entry}. The family said nobody is left to ask."""
     path = instance.path('horizons')
     if raw is None:
         raw = path.read_bytes() if path.is_file() else None
-    return validate_horizons(json.loads(raw)) if raw else {}
+    return validate_horizons(_load_json(path, raw)) if raw is not None else {}
 
 
 def row_lines(row):
@@ -153,7 +162,7 @@ def set_horizon(instance, line, entry=None):
     """Close a line for questions (entry) or open it again (None). Weights and answered asks stay as they are."""
     from .writer import mutate
     path = instance.path('horizons')
-    before = json.loads(path.read_bytes()) if path.is_file() else None
+    before = _load_json(path, path.read_bytes()) if path.is_file() else None
     lines = dict(validate_horizons(before or {}))
     if not wording(line):
         raise ValueError('A horizon needs a line name')
@@ -171,8 +180,9 @@ def set_horizon(instance, line, entry=None):
 
 
 def rows(folder):
+    from .gate import file_bytes
     for path in sorted(folder.rglob('*.json')):
-        yield path, json.loads(path.read_bytes())
+        yield path, _load_json(path, file_bytes(path))
 
 
 def get(instance, identity):
@@ -343,9 +353,15 @@ def migrate(instance):
 
     for path, raw in old.items():
         if path.suffix == '.jsonl':
-            values = [json.loads(line) for line in raw.decode('utf-8-sig').splitlines() if line.strip()]
+            values = []
+            for lineno, line in enumerate(raw.decode('utf-8-sig').splitlines(), 1):
+                if line.strip():
+                    try:
+                        values.append(json.loads(line))
+                    except json.JSONDecodeError as exc:
+                        raise ValueError(f'{path}:{lineno}:{exc.colno}: {exc.msg}') from exc
         else:
-            value = json.loads(raw)
+            value = _load_json(path, raw)
             values = value if isinstance(value, list) else [value]
         for row in values:
             carry(row, key(row.get('id')))
@@ -404,7 +420,7 @@ def execute(args):
         if args.ask_action == 'migrate':
             print(f'Moved {migrate(instance)} asks')
         else:
-            print(change(instance, args.ask_action, json.loads(args.input.read_bytes()), getattr(args, 'identity', None),
+            print(change(instance, args.ask_action, _load_json(args.input, args.input.read_bytes()), getattr(args, 'identity', None),
                          despite_horizon=args.despite_horizon))
         return 0
     except (OSError, TypeError, ValueError, KeyError) as exc:

@@ -10,14 +10,14 @@
 # - MOD-PUBLICATION (declared coverage surface, host-private only)
 # - MOD-FAMILY-GATE (attaches the block to the host-private reader graph from the host's own instance, since the display snapshot holds no journals)
 # :END_MODULE_CONTRACT
-from .coverage import cell_view, collect, recheck, title
+from .coverage import cell_view, planning_coverage, recheck, title
 
 SHOWN = 12
 
 
 def person_blocks(instance):
     """{person id: block} for the people the journal or an open version names; {} when there is nothing to show."""
-    data = collect(instance)
+    data = planning_coverage(instance)
     if not data['sources']:
         return {}
     queue = {}

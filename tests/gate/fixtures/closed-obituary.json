@@ -1,0 +1,32 @@
+{
+  "records": [
+    {"id": "closed-obituary", "kind": "index-entry", "date": "2012-01-03", "privacy": "living-possible", "fields": {"Family": "Wiltrune"}, "language": []},
+    {"id": "unavailable-wedding", "kind": "index-entry", "date": "1864-06-07", "privacy": "living-possible", "fields": {"Marriage": "1864"}, "reading": "They married in June 1864.", "language": []},
+    {"id": "private-comments", "kind": "index-entry", "privacy": "living-possible", "fields": {"Question": "A list of questions for home."}, "language": []},
+    {"id": "waterside-register", "kind": "archive-record", "privacy": "dead", "title": "Ferry register", "language": [], "date": "1820-04-04", "fields": {"Schedule": "A ferry every morning."}},
+    {"id": "withdrawn-register", "kind": "archive-record", "privacy": "dead", "title": "Second ferry register", "language": [], "date": "1821-04-04", "fields": {"Accession": "04.04.2005"}}
+  ],
+  "sources": [
+    {"id": "private-comments", "kind": "index-entry", "record": "private-comments", "title": "Family comments"},
+    {"id": "m-rosa-came-to-marry", "kind": "memory", "record": "m-rosa-came-to-marry"}
+  ],
+  "facts": [
+    {"text": "The obituary names Wiltrune. Amaro Ferrolho died in 2012.", "status": "verified", "sources": ["closed-obituary"]},
+    {"text": "They married in June 1864.", "status": "verified", "sources": ["unavailable-wedding"]},
+    {"text": "The yard ought to be investigated again.", "status": "export", "sources": ["private-comments"]}
+  ],
+  "summary": "Walter Pike worked nearby. Amaro mended his coat. Ada and Daniel watched from the garden.",
+  "readings": ["Walter Pike worked nearby. Amaro mended his coat. […]", "Joaquina and Ada raised six children.", "The surnames were […] and Ferrolho.", "Repeat certificate […].", "Elias Wintermarch stood sponsor in 1925.", "Elias Wintermarch stood as godfather.", "They married in June 1864.", "Amaro Ferrolho died in 2012.", "60%", "Quarry Bend arrivals register"],
+  "historical_act": {"event": "baptism", "date": "1925-04-19", "named": [{"role": "godfather", "given": "Elias", "surname": "Wintermarch", "written": "Elias Wintermarch"}]},
+  "chapter_more": [{"text": "Elias Wintermarch stood as godfather.", "people": ["JOAQUINA"], "sources": ["doc-helena-baptism"]}],
+  "whole_more": [
+    {"text": "The ferry register was reprinted in 2005. It is the record we found on 04.04.2005.", "people": ["JOAQUINA"], "sources": ["waterside-register"]},
+    {"text": "A separate register lists the fares.", "people": ["JOAQUINA"], "sources": ["withdrawn-register"]}
+  ],
+  "withdrawal": {"paper": "withdrawn-register", "reason": "private-document"},
+  "undated_people": [
+    {"id": "p-ada", "name": "Ada Wintermarch", "names": [{"display": "Walter"}, {"display": "Amaro"}], "sex": "f", "events": []},
+    {"id": "p-alma", "name": "Alma Ferrolho", "sex": "f", "events": []}
+  ],
+  "parent_link": {"type": "parent", "from": "p-amaro", "to": "p-alma", "status": "verified", "sources": ["m-rosa-came-to-marry"]}
+}

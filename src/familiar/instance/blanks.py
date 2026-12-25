@@ -205,7 +205,7 @@ def offers(family, versions, feedback, asks):
         if about.get('person') and row.get('state') != 'proposed':
             covered[family.id(about['person'])].update(WANTS[w] for w in row.get('wants', []) if w in WANTS)
     result = {}
-    for pid in family.own:
+    for pid in sorted(family.own):  # The same family gives the same bytes on every build.
         if not family.askable(pid):
             continue
         fields = family.missing(pid)

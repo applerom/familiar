@@ -22,14 +22,14 @@ from functools import lru_cache
 from urllib.parse import unquote_plus
 
 from familiar.desk.search_volume import ALIASES, Sources, domain, name_key
-from familiar.instance.gate import boundary
+from familiar.instance.gate import boundary, file_text
 from familiar.intake.names import _form as latin_form
 
 from .search_variants import _entries, norm
 
 EFFORT = re.compile(r'(?<![a-z0-9])(xhigh|max|high|medium|low)(?![a-z0-9])', re.I)
-MODEL = re.compile(r'gpt[-\s]?[\d.]+[-\s]?(?:sol|terra)|claude[-\s]?(?:opus|sonnet|haiku)(?:[-\s]?[\d.]+)?|'
-                   r'(?<![a-z0-9])(?:sol|terra|opus|sonnet|haiku)(?![a-z0-9])|(?<![a-z0-9])(?:codex|claude)(?![a-z0-9])', re.I)
+MODEL = re.compile(r'gpt[-\s]?[\d.]+[-\s]?(?:astra|sol|terra)|claude[-\s]?(?:opus|sonnet|haiku)(?:[-\s]?\d+(?:[.-]\d+)*)?|'
+                   r'(?<![a-z0-9])(?:astra|sol|terra|opus|sonnet|haiku)(?![a-z0-9])|(?<![a-z0-9])(?:codex|claude)(?![a-z0-9])', re.I)
 HUMAN = re.compile(r'(?<![\w])(owner|host|human|хозяин|владелец)(?![\w])', re.I)
 WEB = re.compile(r'google|web[- ]?search|веб-?поиск', re.I)
 WORD = re.compile(r'[^\W\d_]+[\w*?]*')
@@ -44,7 +44,7 @@ def parse_by(value):
                 'effort': value.get('effort') or None}
     text = str(value or '').strip()
     found = list(MODEL.finditer(text))
-    specific = [m for m in found if re.search(r'sol|terra|opus|sonnet|haiku', m.group(0), re.I)]
+    specific = [m for m in found if re.search(r'astra|sol|terra|opus|sonnet|haiku', m.group(0), re.I)]
     model = (specific or found or [None])[0]
     stripped = text
     for m in sorted(found, key=lambda m: -m.start()):
@@ -69,49 +69,56 @@ class Resolver:
         self.known = set(self.catalog.sources) | set(ALIASES)
         self._resolved_text = lru_cache(maxsize=4096)(self._resolve_text)
 
-    def source(self, text):
+    def source(self, text, *, suggest=True):
         """(id, hint): an id of the catalogue, or None with the nearest id as advice."""
         if isinstance(text, dict):
             for key in ('id', 'source_id', 'kind', 'url', 'domain', 'title', 'name', 'holder'):
-                if text.get(key) and (sid := self.source(text[key])[0]):
+                if text.get(key) and (sid := self.source(text[key], suggest=False)[0]):
                     return sid, None
             return None, None
         if not isinstance(text, str) or not text.strip():
             return None, None
-        return self._resolved_text(text)
+        sid = self._resolved_text(text)
+        if sid or not suggest or METHOD.search(text):
+            return sid, None
+        near = difflib.get_close_matches(name_key(text), sorted(self.known), n=1, cutoff=.5)
+        return None, near[0] if near else None
 
     def _resolve_text(self, text):
         if METHOD.search(text):
-            return None, None
+            return None
         text = {'pamyat': 'pamyat-naroda', 'ww1': 'gwar', 'szukaj': 'szukajwarchiwach', 'web': 'web-search'}.get(text, text)
         if text in self.known:
-            return text, None
+            return text
         sid = self.catalog.canonical(text)
         if sid in self.known:
-            return sid, None
+            return sid
         if WEB.search(text) and domain(text) not in {'docs.google.com', 'drive.google.com'}:
-            return 'web-search', None
-        near = difflib.get_close_matches(name_key(text), sorted(self.known), n=1, cutoff=.5)
-        return None, near[0] if near else None
+            return 'web-search'
+        return None
 
     def row_source(self, row):
         query = row.get('query') if isinstance(row.get('query'), dict) else {}
         # Historical imports used one id. Recover a channel from preserved text/URLs before that generic id wins.
+        declared, _ = self.source(row.get('source'), suggest=False)
+        if declared and not declared.startswith('familysearch'):
+            return declared
         raw = json.dumps({k: row.get(k) for k in ('source', 'source_as_written', 'query', 'url', 'final_url')}, ensure_ascii=False).lower()
-        declared, _ = self.source(row.get('source'))
-        if (not declared or declared.startswith('familysearch')) and ('familysearch' in raw or 'family search' in raw):
+        if 'familysearch' in raw or 'family search' in raw:
             if re.search(r'full[- ._]?text|/search/full', raw):
                 return 'familysearch-fulltext'
             if re.search(r'familysearch-tree|/tree/|/search/tree|familysearch[^"\n]{0,12}tree', raw):
                 return 'familysearch-tree'
             if re.search(r'familysearch[- ._]?(?:records|catalog)|familysearch[^"\n]{0,12}records|/search/record|/ark:/|/search/catalog|/search/film', raw):
                 return 'familysearch-records'
-        for text in [row.get('source'), row.get('site'), row.get('url'), row.get('final_url'), query.get('site'), query.get('url')]:
-            source, _ = self.source(text)
+        if declared:
+            return declared
+        for text in [row.get('site'), row.get('url'), row.get('final_url'), query.get('site'), query.get('url')]:
+            source, _ = self.source(text, suggest=False)
             if source:
                 return source
         for url in re.findall(r'https?://[^\s<>"\)]+', json.dumps(row.get('query'), ensure_ascii=False) + ' ' + str(row.get('source') or '')):
-            source, _ = self.source(url)
+            source, _ = self.source(url, suggest=False)
             if source:
                 return source
         return None
@@ -208,10 +215,12 @@ class Tree:
         words = set(words) | {self.latin_form(w) for w in words} - {''}
         by_surname = set()
         for word in words:
-            by_surname |= self.exact.get(word, set())
+            if people := self.exact.get(word):
+                by_surname |= people
             for k in range(4, len(word) + 1):
-                by_surname |= self.stems.get(word[:k], set())
-        return sorted(p for p in by_surname if self.people[p]['givens'] & words)
+                if people := self.stems.get(word[:k]):
+                    by_surname |= people
+        return sorted(p for p in by_surname if not words.isdisjoint(self.people[p]['givens']))
 
     def missing_surnames(self, pid, words):
         """Tree surname and dictionary surname/given-name forms not covered, including query masks."""
@@ -232,7 +241,7 @@ def read_versions(instance):
     base = instance.path('versions')
     for file in sorted(base.rglob('*.json')) if base.exists() else []:
         try:
-            data = json.loads(file.read_text(encoding='utf-8-sig'))
+            data = json.loads(file_text(file, 'utf-8-sig'))
         except (ValueError, OSError):
             continue
         if isinstance(data, dict) and isinstance(data.get('id'), str):
@@ -267,7 +276,7 @@ def search_files(instance):
 def read_rows(path):
     """(rows, single): the objects of one journal file, None when it is broken (reported, never rewritten)."""
     try:
-        text = path.read_text(encoding='utf-8-sig')
+        text = file_text(path, 'utf-8-sig')
         if path.suffix == '.jsonl':
             return [json.loads(line) for line in text.splitlines() if line.strip()], False
         data = json.loads(text)

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "author": "demo",
+  "sources": {"demo-enumeration": {"kind": "archive-record", "record": "demo-enumeration"}},
+  "facts": {
+    "p-amaro": [{"label": "document", "text": "Demo enumeration", "status": "export", "sources": ["demo-enumeration"]}]
+  }
+}

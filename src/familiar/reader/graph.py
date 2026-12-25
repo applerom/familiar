@@ -15,6 +15,7 @@
 # - MOD-PUBLICATION (declared reader surfaces and default-deny policy)
 # - MOD-FAMILY-WRITER (the sole filesystem and generation boundary)
 # - MOD-FEED-SERVICE (materialization supplies the exact reviewed reader bytes)
+# - MOD-PAPER-IDENTITY (repeats of one paper are marked before publication)
 # - docs/reader-export.md
 # :END_MODULE_CONTRACT
 import copy
@@ -98,7 +99,7 @@ def _intake_person(person, source_map, records, telling, wording, labels):
         sources = [graph.get('sources', {}).get(sid, {}) for sid in fact.get('sources', [])]
         memory_items = [memories[sid][1] for sid in fact.get('sources', []) if sid in memories]
         # A saved copy of the family's own answer carries the telling; it is not a document about the person.
-        carriers = {i['original'] for i in memory_items if i.get('original')}
+        carriers = [i['original'] for i in memory_items if i.get('original')]  # a list: a locator may be structured
         documents = [records[s.get('record', sid)] for sid, s in zip(fact.get('sources', []), sources)
                      if s.get('record', sid) in records
                      and (records[s.get('record', sid)].get('source') or {}).get('locator') not in carriers]
@@ -106,6 +107,8 @@ def _intake_person(person, source_map, records, telling, wording, labels):
             fact['testimony'] = 'uncertain' if (fact.get('status') in {'hypothesis', 'conflict'} or
                 any(item.get('strength') == 'hearsay' for item in memory_items)) else 'firm'
         field = fact.get('label')
+        if field == 'notes' or any(i.get('role') == 'note' for i in memory_items):
+            fact['audience'] = 'owner'
         if labels.get(field):
             fact['label'] = labels[field]
         if documents:
@@ -150,6 +153,7 @@ def _intake_person(person, source_map, records, telling, wording, labels):
         if not isinstance(claim, dict):
             continue
         if field == 'names':
+            fact['_name_claim'] = True
             text = ' '.join(str(claim[k]) for k in ('given', 'patronymic', 'surname', 'married_name') if claim.get(k))
         elif field == 'events':
             fact['eventType'] = claim.get('type')
@@ -173,6 +177,11 @@ def paper_attribution(graph):
     sources = graph['sources']
     for person in graph['people'].values():
         for fact in person.get('facts', []):
+            # This line is assembled from a structured input, not a quotation.
+            # The literal spelling and the citation remain in names[] and in the paper.
+            if fact.pop('_name_claim', None) and (titles := person.get('namePresentation', {}).get('byLanguage')):
+                fact['text'] = titles
+                fact.pop('_paper_attribution', None)
             heading = fact.pop('_paper_heading', None)
             wording = fact.pop('_paper_attribution', None)
             if not (heading or wording):
@@ -233,8 +242,8 @@ def _card_dates(pid, person, evidence):
     return person
 
 
-def _assemble(instance, *, for_review=False, host_private=False, paper_words=None):
-    graph = _build(instance, family_display=host_private)
+def _assemble(instance, *, for_review=False, host_private=False, paper_words=None, withdrawals=None, owner_notes=None, guest=None):
+    graph = _build(instance, family_display=host_private or guest is not None)
     research = graph.get('research', {})
     errors = research.get('contributions', {}).get('errors', [])
     if errors:
@@ -260,14 +269,16 @@ def _assemble(instance, *, for_review=False, host_private=False, paper_words=Non
                 status['family_memory'] = True
     graph['feeds'] = []
     for folder in folders(instance):
+        if guest and not guest.includes(folder):
+            continue
         feed, _ = _materialize(instance, folder)
         graph['feeds'].append(feed)
-    if not host_private:
+    if not host_private and not guest:
         from familiar.feeds.flow import require_finished
         require_finished(graph['feeds'])
     from familiar.reader.experiences import play, world
     play(instance, graph)
-    world(instance, graph)
+    world(instance, graph, branch=guest is not None)
     intake_prose(instance, graph)
     for person in graph['people'].values():
         for key in ('identityHistory', 'working'):
@@ -276,9 +287,22 @@ def _assemble(instance, *, for_review=False, host_private=False, paper_words=Non
             fact.pop('_contribution_file', None)
             fact['eventKey'] = hashlib.sha256(json.dumps([fact.get('label'), fact.get('text'), fact.get('sources')], ensure_ascii=False).encode()).hexdigest()[:24]
     card_dates(graph['people'], evidence)
+    from familiar.tree.papers import mark
+    mark(instance, graph)
     from familiar.instance.publication import restrict_graph
-    graph = restrict_graph(instance, graph, host_private=host_private, paper_words=paper_words)
+    graph = restrict_graph(instance, graph, host_private=host_private, paper_words=paper_words,
+                           withdrawals=withdrawals, guest=guest)
+    from familiar.tree.reader_names import picture_captions
+    picture_captions(graph, instance.reader_languages, instance.source_language)
     for person in graph['people'].values():
+        # Restriction has already removed inferred parts. From here on even
+        # a consumer of the plain title sees the same complete name as a tile.
+        shown = person.get('namePresentation', {})
+        if title := shown.get('byLanguage', {}).get(instance.source_language):
+            person['name'] = person['treeName'] = title
+            for key in ('display', 'full'):
+                if key in shown:
+                    shown[key] = title
         if person.get('living') is False:
             if _workshop(person.get('summary')):
                 person.pop('summary')
@@ -288,6 +312,16 @@ def _assemble(instance, *, for_review=False, host_private=False, paper_words=Non
     # after the restriction: hidden dates cannot anchor a guess, protected people receive none
     from familiar.tree.birth_guess import apply as guess_births
     guess_births(instance, graph, host_private=host_private, projected=True)
+    if guest:
+        # Keep the household's estimate. A second calculation after removing
+        # younger relatives silently moves the estimated births of their elders.
+        for pid in guest.ids.keys() & guest.open:
+            original, shown = instance._guest_people[pid], graph['people'][pid]
+            if guess := original.get('birthGuess'):
+                shown['birthGuess'] = guess
+    from familiar.reader.card_reading import separate_notes, story_translations
+    separate_notes(instance, graph, owner_notes)
+    story_translations(instance, graph)
     translate_cards(instance, graph)
     for key in ('originalPeople', 'originalEdges', 'workingVersion', 'gallerySelection', 'distinct', 'plan', 'validation', 'context'):
         graph.pop(key, None)
@@ -316,6 +350,14 @@ def show_probable_identities(graph):
             other = people[match['alias']]
             match.pop('card', None)
             match['card'] = _possible_card(other, sources)
+            if local := (other.get('namePresentation') or {}).get('byLanguage'):
+                match['name'] = local
+    for person in people.values():
+        shown = person.get('namePresentation', {})
+        if marriages := shown.get('marriedBySpouse'):
+            shown['marriedBySpouse'] = {
+                aliases.get(spouse, spouse): forms for spouse, forms in marriages.items()
+            }
     _present_kinship(graph, aliases, {m['alias']: m['weight'] for rows in selected.values() for m in rows})
     graph['presentationAliases'] = aliases
     for alias in aliases:

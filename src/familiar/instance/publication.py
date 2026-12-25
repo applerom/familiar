@@ -5,7 +5,7 @@
 # - draft frames and photographs with unnamed faces have no public reader path [review: engine lead]
 # - publication asset failures retain each unique URL across feeds [review: engine lead]
 # - family display retains held documents and record-linked details regardless of life status [review: engine lead]
-# - public packet bytes are checked for text from withheld papers before sealing [review: engine lead]
+# - public packet bytes are checked for names, passages with optional terminal punctuation and other identifiable wording from withheld papers before sealing [test: tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes]
 # - photo treatments inherit original privacy [review: engine lead]
 # - living name parts inferred by researchers are omitted from canonical names; reported kin wording remains permissible kinship [review: engine lead]
 # - chapter attachments keep their own flow positions after disclosure filters [test: tests/gate/test_data_guarantees.py::test_play_in_flow]
@@ -62,6 +62,7 @@ SCHEMAS['event'] = fields('type tag date place value note text place_text cause'
 SCHEMAS['note'] = fields('text plain') | fields('provenance', ['reference'])
 SCHEMAS['fact'] = fields('text label basis decision') | fields('record eventKey', 'reference') | fields('status accepted weight confidence derived testimony', 'scalar') | fields('sources', ['reference'])
 SCHEMAS['fact'] |= fields('uncertainty eventType detailOnly', 'scalar')
+SCHEMAS['fact'] |= fields('toldBy') | fields('audience', 'scalar', 'never')
 SCHEMAS['snippet'] = fields('asset', 'reference') | fields('field read')
 SCHEMAS['document'] = fields('kind caption source where read title field') | fields('asset full record', 'reference') | fields('fictional image_seen kids moreOnly', 'scalar') | fields('subjects excerpt', ['reference']) | fields('parts snippets', ['snippet'])
 SCHEMAS['image'] = fields('caption alt title description source credit holder license url disclosure') | fields('asset full record', 'reference') | fields('generated kind role is_portrait reconstruction subject_living subject_child fictional', 'scalar') | fields('subjects', ['reference']) | fields('orig ours', 'image')
@@ -101,8 +102,17 @@ SCHEMAS['game-step'] = fields('q') | fields('choices', ['choice']) | fields('dra
 SCHEMAS['game-truth'] = fields('text') | fields('record', 'reference')
 SCHEMAS['route-point'] = fields('x y', 'scalar') | fields('label')
 SCHEMAS['game-route'] = fields('asset', 'reference') | fields('points', ['route-point'])
-SCHEMAS['game'] = (fields('title intro kids reward') | fields('steps', ['game-step'])
+SCHEMAS['game'] = (fields('title intro kids reward') | fields('steps', ['game-step']) | fields('inspect', 'scalar')
                    | fields('truth', 'game-truth') | fields('route', 'game-route'))
+SCHEMAS['episode-role'] = fields('name to street') | fields('row line', 'scalar')
+SCHEMAS['episode'] = (fields('kind year depart land', 'scalar') | fields('hero paper', 'reference')
+                      | fields('title intro end port arrival') | fields('roles', ['episode-role'])
+                      | fields('lines', ('map', 'text')))
+# A meadow counts the reader's own years beside other lives: the family's view only.
+SCHEMAS['meadow-voice'] = fields('sound until summer', 'scalar')
+SCHEMAS['meadow'] = fields('from through', 'scalar') | fields('voices', ['meadow-voice'])
+SCHEMAS['episode']['meadow'] = Field('meadow', 'host-private')
+SCHEMAS['game']['episode'] = Field('episode')
 SCHEMAS['image'] |= fields('spots', ['spot']) | fields('pano', 'pano')
 SCHEMAS['chapter']['game'] = Field('game')
 SCHEMAS['flow']['do'] = Field('activity')
@@ -146,16 +156,19 @@ SCHEMAS['person']['coverage'] = Field('coverage', 'host-private')
 # What was told or read and what we propose instead: the family's own card, never a public field.
 SCHEMAS['amendment'] = fields('original value basis') | fields('id', 'reference') | fields('field origin state weight leading revision', 'scalar') | fields('sources', ['reference'])
 SCHEMAS['person']['amendments'] = Field(['amendment'], 'host-private')
-SCHEMAS['person'] |= fields('story storyMore') | fields('illustrations', ['image']) | fields('relationshipUncertain', 'scalar')
+SCHEMAS['person'] |= fields('story storyMore') | fields('ownerNotes', ['text'], 'never') | fields('illustrations', ['image']) | fields('relationshipUncertain', 'scalar')
 SCHEMAS['person'] |= fields('portrait', 'image')
+SCHEMAS['person']['storyTranslationsStale'] = Field(['scalar'], 'host-private')
 SCHEMAS['image'] |= fields('sid sourceSid originalAsset', 'reference') | fields('photo cardOnly', 'scalar') | fields('mentionRole basis') | fields('crop face', ['scalar'])
-SCHEMAS['name-presentation'] = fields('display full sourceName note patronymic maidenSurname byLanguage') | fields('isWoman isWife surnameUnknown maidenStatus', 'scalar') | fields('maidenSources', ['reference'])
+SCHEMAS['name-presentation'] = fields('display full sourceName homeName note patronymic maidenSurname byLanguage givenByLanguage birthNameByLanguage birthSurnameByLanguage') | fields('marriedBySpouse', ('map', 'text')) | fields('readerClan', 'reference') | fields('isWoman isWife surnameUnknown maidenStatus', 'scalar') | fields('maidenSources', ['reference'])
 SCHEMAS['confirmation'] = fields('basis') | fields('level research identityAccepted', 'scalar') | fields('sources', ['reference'])
 SCHEMAS['retired-fact'] = SCHEMAS['fact'] | fields('retiredBecause')
 SCHEMAS['card'] = fields('birth death place placeRole birthKind deathKind connectionNote connectionShort dateBasis dateReference')
+SCHEMAS['card-kin'] = fields('parents spouses children', ['reference'])
+SCHEMAS['card']['leadingKin'] = Field('card-kin')
 SCHEMAS['family'] = fields('id husband wife', 'reference') | fields('children provenance', ['reference']) | fields('events', ['event']) | fields('status derived weight', 'scalar') | fields('basis')
 SCHEMAS['edge'] = fields('from to parent child family identity', 'reference') | fields('type status role confidence weight missing missing_max main_line', 'scalar') | fields('sources', ['reference']) | fields('text note basis') | fields('derived', 'scalar')
-SCHEMAS['source'] = fields('excerpt subjects', ['reference']) | fields('title description text') | fields('id record asset image photoAsset', 'reference') | fields('kind', 'scalar') | fields('assetIn', ('map', 'reference'))
+SCHEMAS['source'] = fields('excerpt subjects named', ['reference']) | fields('title description text') | fields('id record asset image photoAsset paper', 'reference') | fields('kind', 'scalar') | fields('assetIn', ('map', 'reference'))
 SCHEMAS['source']['paperPlace'] = Field('text', 'host-private')
 SCHEMAS['contribution-status'] = fields('applied errors warnings', ['text'])
 SCHEMAS['research'] = fields('updates highlights', ['fact']) | fields('contributions', 'contribution-status')
@@ -168,6 +181,7 @@ SCHEMAS['marked-sheets'] = (
     fields('records', ('map', ('map', 'sheet'))) | fields('sources', ('map', 'sheet')))
 SCHEMAS['graph']['markedSheets'] = Field('marked-sheets', 'host-private')
 SCHEMAS['graph']['worldMap'] = Field('world')
+SCHEMAS['graph']['placeNames'] = Field(('map', 'text'))
 SCHEMAS['graph']['presentationAliases'] = Field(('map', 'reference'), 'host-private')
 SCHEMAS['announcement'] = fields('person paper feed chapter', 'reference') | fields('expires', 'scalar')
 SCHEMAS['graph']['announcements'] = Field(['announcement'])
@@ -180,14 +194,14 @@ SCHEMAS['correspondence-reply'] = fields('text by at meaning') | fields('feedbac
 SCHEMAS['correspondence-person'] = fields('name') | fields('id', 'reference')
 SCHEMAS['correspondence-pack'] = fields('order step', 'scalar') | fields('title settles cost manual')
 SCHEMAS['correspondence-item'] = (fields('title subject recipient text sender context sent_by sent_at how relevance cost_note destination')
-    | fields('id state language destination_link follow_up cost kind', 'reference')
-    | fields('line settles why_now')
+    | fields('id state language destination_link follow_up cost kind place place_key', 'reference')
+    | fields('line settles why_now place_label')
     | fields('people', ['correspondence-person'])
-    | fields('has_aim score shelved free_first', 'scalar')
+    | fields('has_aim score shelved free_first priority', 'scalar')
     | fields('pack', 'correspondence-pack')
     | fields('replies', ['correspondence-reply']))
 SCHEMAS['correspondence-view'] = fields('text') | fields('items', ['correspondence-item'])
-SCHEMAS['record'] = fields('interest', policy='never') | fields('id', 'reference') | fields('kind fictional privacy', 'scalar') | fields('title reading') | fields('fields', 'literal') | fields('events', ['event'])
+SCHEMAS['record'] = fields('interest acts', policy='never') | fields('id', 'reference') | fields('kind fictional privacy', 'scalar') | fields('title reading') | fields('fields', 'literal') | fields('events', ['event'])
 # Storage-only forms have explicit never rules; diagnostics are not reader outputs.
 STORAGE_ONLY = {
     'archive-rights': 'schema_version kind holder declared_by declared_at effective_from permissions',
@@ -213,6 +227,29 @@ def event_kind(event):
         return 'address'
     value = kind or tag
     return EVENT_KINDS.get(value, value)
+
+
+def _address_rows(tree):
+    """{field: keys or positions of its rows that hold an address}, for the tree's top-level fields."""
+    found = {}
+    for key, value in tree.items():
+        rows = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+        if held := [k for k, row in rows if isinstance(row, (dict, list)) and _holds_address(row)]:
+            found[key] = held
+    return found
+
+
+def _holds_address(value):
+    waiting = [value]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, dict):
+            if event_kind(node) == 'address':
+                return True
+            waiting.extend(child for child in node.values() if isinstance(child, (dict, list)))
+        else:
+            waiting.extend(child for child in node if isinstance(child, (dict, list)))
+    return False
 
 
 def plain_text(text):
@@ -291,28 +328,42 @@ def confirmed_name(person):
                     if name.get(k) and k not in name.get('inferred_parts', {}))
 
 
-def restrict_graph(instance, graph, *, host_private=False, paper_words=None):
+def restrict_graph(instance, graph, *, host_private=False, paper_words=None, withdrawals=None, guest=None):
     from familiar.checks.engine import _known_people, life_status, load
 
     from .edition import apply
     apply(instance, graph)
     from familiar.tree.builder import read_json
+    from familiar.tree.reader_names import apply as reader_names
     from familiar.tree.surnames import apply as surname_display
-    surname_display(instance, graph, read_json(instance.path('tree_metadata'), {}))
+    metadata = read_json(instance.path('tree_metadata'), {})
+    surname_display(instance, graph, metadata)
+    reader_names(instance, graph, metadata, fallbacks=guest.surname_fallbacks if guest else None)
+    if guest is not None:
+        guest.narrow(instance, graph)
     from .subjects import attribute_documents
-    withheld = attribute_documents(instance, graph, family_display=host_private)
+    if withdrawals is None:
+        from .paper_withdrawals import Withdrawals
+        withdrawals = Withdrawals(instance)
+    withheld = attribute_documents(instance, graph, family_display=host_private, withdrawals=withdrawals)
     if host_private:
         from .restorations import hide_refused
         graph, refused = hide_refused(instance, graph)
         withheld.update(refused)
     graph = private_graph(instance, graph, host_private=host_private, withheld=withheld, amendments=True,
-                          disclosed=paper_words)
+                          disclosed=paper_words, withdrawals=withdrawals,
+                          whole_feeds=guest.whole_feeds if guest else (), omissions=guest.blocked if guest else None)
     if host_private:
         return graph
     privacy = load(instance.path('privacy'), {})
     known = _known_people(instance)
     for pid, person in list(graph.get('people', {}).items()):
         person.pop('probableIdentities', None)
+        if marriages := (person.get('namePresentation') or {}).get('marriedBySpouse'):
+            person['namePresentation']['marriedBySpouse'] = {
+                spouse: forms for spouse, forms in marriages.items()
+                if not spouse or life_status(known.get(spouse, {'id': spouse}), privacy) == 'dead'
+            }
         if life_status(known.get(pid, {'id': pid}), privacy) == 'dead':
             # The imported living flag is a source classification; a reader gets
             # the effective assessment, including the common age horizon.
@@ -328,6 +379,8 @@ def restrict_graph(instance, graph, *, host_private=False, paper_words=None):
             # A living person's name in the reader's language is still only the name.
             if (local := (person.get('namePresentation') or {}).get('byLanguage')) and result['name'] == person.get('name'):
                 result['namePresentation'] = {'byLanguage': local}
+                if home := person['namePresentation'].get('homeName'):
+                    result['namePresentation']['homeName'] = home
             graph['people'][pid] = result
     # Card explanations can contain dates, evidence and superseded claims.
     statuses = graph.get('cardStatuses', {})
@@ -352,9 +405,9 @@ def restrict_graph(instance, graph, *, host_private=False, paper_words=None):
         if (any(life_status(known[pid], privacy) != 'dead' for pid in resolved.people) or
                 any(map(protected_record, resolved.records.values()))):
             if paper_words is not None:
-                paper_words.withhold(source)
+                paper_words.withhold(instance, source.get('record') or sid, source)
                 for rid, record in resolved.records.items():
-                    paper_words.withhold_record(corpus_paper_words(instance, rid, record))
+                    paper_words.withhold_record(rid, corpus_paper_words(instance, rid, record))
             graph['sources'][sid] = {key: val for key, val in source.items() if key in {'id', 'kind'}}
     for collection in ('edges', 'associations'):
         for edge in graph.get(collection, []):
@@ -365,19 +418,22 @@ def restrict_graph(instance, graph, *, host_private=False, paper_words=None):
     return graph
 
 
-def restrict_feed(instance, feed, *, paper_words=None):
-    from .subjects import attribute_documents
+def edition_tree(instance):
     from familiar.tree.builder import read_graph
     from familiar.tree.contributions import _clone
     from .edition import apply
-    from .gate import shared
-    base = shared(instance, 'edition-attribution-graph',
-                  lambda: apply(instance, _clone(read_graph(instance))))
-    graph = _clone(base)
+    return apply(instance, _clone(read_graph(instance)))
+
+
+def restrict_feed(instance, feed, *, paper_words=None):
+    from .subjects import attribute_documents, attributed_tree
+    from .paper_withdrawals import Withdrawals
+    withdrawals = Withdrawals(instance)
+    graph, state = attributed_tree(instance, lambda: edition_tree(instance), withdrawals)
     graph['feeds'] = [copy.deepcopy(feed)]
-    withheld = attribute_documents(instance, graph)
+    withheld = attribute_documents(instance, graph, withdrawals=withdrawals, state=state)
     return private_graph(instance, graph, host_private=False, withheld=withheld, disclosed=paper_words,
-                         feeds_only=paper_words is None)['feeds'][0]
+                         feeds_only=paper_words is None, withdrawals=withdrawals)['feeds'][0]
 
 
 def public_references(instance, value, *, graph=None):
@@ -429,7 +485,7 @@ def scan(instance, value, shape, *, host_private=False, paper_words=None):
     if shape == 'graph' and not host_private and 'markedSheets' in value:
         value = {key: child for key, child in value.items() if key != 'markedSheets'}
     surfaces = []
-    projected = project(value, shape, instance.languages, surfaces)
+    projected = project(value, shape, instance.reader_languages if shape in ('graph', 'profile') else instance.languages, surfaces)
     # Recheck pairs on the exact declared bytes, including the local host projection.
     from .restorations import restorations
     if any(restorations(projected)):
@@ -554,15 +610,20 @@ def quotation_filter(instance, records):
 
 _PAPER_TEXT = ('caption', 'title', 'alt', 'description', 'read', 'reading', 'text',
                'date', 'place', 'place_text', 'where', 'fields', 'parts', 'snippets', 'events')
-_LABEL_WORD = re.compile(r'(?<!\w)[^\W\d_]{6,}(?!\w)')
-PUBLIC_SCAN_SCOPE = ('The scan catches literal wording, dates in digits and words, and distinctive words from '
+_PAPER_LETTERS = re.compile(r'[^\W\d_]+')
+_PAPER_TOKEN = re.compile(r'\w+')
+_PAPER_NUMBER = re.compile(r'(?:\d{5,}|(?:№|no\.)\s*\d+(?:[/.-]\d+)*)', re.I)
+_PAPER_DAY_AND_YEAR = re.compile(r'\b(?:\d{1,2}(?:st|nd|rd|th)?\b.*\b\d{4}|\d{4}\b.*\b\d{1,2})\b', re.I)
+_PAPER_SENTENCE = re.compile(r'(?<=[.!?])\s+')
+_PAPER_ANCHOR_WIDTH = 12
+PUBLIC_SCAN_SCOPE = ('The scan catches literal wording, dates in digits and words, and names from '
                      'withheld papers. Independent reading is needed to catch an author’s free retelling.')
 _COMMON_LABEL_WORDS = set('''
-    archive archives archival baptism baptisms certificate certificates census censuses confirmation
+    a an the archive archives archival baptism baptisms certificate certificates census censuses confirmation
     description document documents entry entries fictional historical invented maiden marriage marriages
     participant passenger passengers register registers registration registry residence source sources visitor witness
     dokument dokumenty księga księgi małżeństwo małżeństwa metryka metryki protokół rejestr świadectwo urodzenia urodzenie
-    ведомость выписка документ документы записка запись крещение метрическая приход протокол регистрация
+    брак ведомость выписка документ документы записка запись крещение метрическая приход протокол регистрация
     реабилитации реабилитация рождения рождение свидетельство справка список
     arkivet dokument födelse födelsen församling kyrkbok protokoll registret vigsel vittne
 '''.split()) | {key.casefold() for schema in SCHEMAS.values() for key in schema}
@@ -570,40 +631,51 @@ _COMMON_LABEL_WORDS = set('''
 
 @dataclass
 class PaperWords:
-    withheld: set[str] = field(default_factory=set)
+    withheld: dict[str, set[str]] = field(default_factory=dict)
     published_literals: set[str] = field(default_factory=set)
-    withheld_labels: set[str] = field(default_factory=set)
-    open_words: set[str] = field(default_factory=set)
+    withheld_labels: dict[str, set[str]] = field(default_factory=dict)
+    open_label_names: set[str] = field(default_factory=set)
     published_dates: set[str] = field(default_factory=set)
     withheld_assets: set[str] = field(default_factory=set)
     withheld_media_digests: set[str] = field(default_factory=set)
 
-    def withhold(self, *nodes):
-        self.withheld.update(paper_text(*nodes))
-        self.withheld_labels.update(label_words(*nodes))
+    def withhold(self, instance, ref, *nodes):
+        _, places, _ = public_paper_context(instance)
+        self.add(self.withheld, (term for term in paper_text(*nodes) if term.casefold() not in places), ref)
+        self.add(self.withheld_labels, label_names(*nodes), ref)
 
-    def withhold_record(self, words):
+    def withhold_record(self, rid, words):
         terms, labels, dates = words
-        self.withheld.update(terms)
-        self.withheld_labels.update(labels)
+        self.add(self.withheld, terms, rid)
+        self.add(self.withheld_labels, labels, rid)
         self.published_dates.update(dates)
         return terms
 
+    @staticmethod
+    def add(target, terms, ref):
+        for term in terms:
+            target.setdefault(term, set()).add(ref)
 
-def label_words(*nodes):
+
+def label_names(*nodes):
+    from itertools import pairwise
     from familiar.checks.engine import strings
 
     for node in nodes:
         for label in strings([node.get('title'), node.get('caption')]):
-            for match in _LABEL_WORD.finditer(label):
-                word = match[0]
-                if len(word) >= 8 or (word[0].isupper() and (match.start() or len(label.strip()) == len(word))):
-                    yield plain_text(word).casefold()
+            # A person's name can be part of a longer title. A single word
+            # in an editorial label has no such attribution on its own.
+            for first, last in pairwise(_PAPER_LETTERS.finditer(label)):
+                if (first[0][0].isupper() and last[0][0].isupper()
+                        and label[first.end():last.start()].isspace()
+                        and not {first[0].casefold(), last[0].casefold()} & _COMMON_LABEL_WORDS):
+                    yield plain_text(label[first.start():last.end()])
 
 
 def paper_text(*nodes):
+    """Keep literal phrases, full dates and document numbers from the paper."""
     from familiar.checks.engine import strings
-    from .paper_dates import NUMERIC_DATE
+    from .paper_dates import NUMERIC_DATE, SOURCE_READ_DATE
 
     for node in nodes:
         for key in _PAPER_TEXT:
@@ -612,11 +684,33 @@ def paper_text(*nodes):
                 yield from paper_text(*(part for part in values or [] if isinstance(part, dict)))
                 continue
             for value in strings([values]):
+                if key == 'description' and node.get('kind') == 'import':
+                    value = SOURCE_READ_DATE.sub('', value)
                 yield from NUMERIC_DATE.findall(value)
                 for line in value.splitlines():
                     line = plain_text(line.strip())
-                    if sum(c.isalnum() for c in line) >= 4:
+                    passages = _PAPER_SENTENCE.split(line) if key in {'read', 'reading', 'text'} else ()
+                    for passage in (line, *passages):
+                        letters = _PAPER_LETTERS.findall(passage)
+                        short_phrase = len(letters) == 2 and (passage.endswith(('.', '!', '?')) or
+                                                              all(word[0].isupper() for word in letters))
+                        if len(letters) >= 3 or short_phrase or (letters and _PAPER_DAY_AND_YEAR.search(passage)):
+                            yield passage.rstrip('.!?') if passages else passage
+                    if key in {'place', 'place_text', 'where'} and _PAPER_LETTERS.fullmatch(line):
                         yield line
+                    if key in {'read', 'reading', 'fields', 'text'} and _PAPER_NUMBER.fullmatch(line):
+                        yield line
+
+
+def paper_names(record):
+    """Full names in participant fields may be written with any capitalization."""
+    for row in [record.get('person'), *record.get('subjects', []), *record.get('relatives', [])]:
+        if not isinstance(row, dict):
+            continue
+        parts = [row.get(k) for k in ('name', 'patronymic', 'surname')]
+        for name in (row.get('written'), ' '.join(p for p in parts if isinstance(p, str))):
+            if isinstance(name, str) and len(_PAPER_LETTERS.findall(name)) >= 2:
+                yield plain_text(name.strip())
 
 
 def public_paper_context(instance):
@@ -625,14 +719,8 @@ def public_paper_context(instance):
     from .gate import shared
 
     def build():
-        from datetime import date
-        from familiar.rules.cascade import Registry
-        from familiar.rules.roles import method_root
-
-        names, places, earlier_dates, dated_sources = set(), set(), set(), {}
+        names, places, dated_sources = set(), set(), {}
         privacy = load(instance.path('privacy'), {})
-        registry = Registry(method_root() / 'rules', instance)
-        cutoff = date.today().year - registry.resolve_setting('privacy.living_years').value
         for person in _known_people(instance).values():
             if name := confirmed_name(person):
                 names.add(name)
@@ -642,14 +730,13 @@ def public_paper_context(instance):
             for event in person.get('events', []):
                 if event_kind(event) in {'address', 'residence'}:
                     continue
-                if isinstance(place := event.get('place'), str):
-                    places.add(place)
+                for key in ('place', 'place_text'):
+                    if isinstance(place := event.get(key), str):
+                        places.add(place.casefold())
                 if isinstance(when := event.get('date'), str):
-                    if re.fullmatch(r'\d{4}', when) and int(when) < cutoff:
-                        earlier_dates.add(when)
                     for source in event.get('provenance', []):
                         dated_sources.setdefault(source, set()).add(when)
-        return names, places, earlier_dates, dated_sources
+        return names, places, dated_sources
 
     return shared(instance, 'public-paper-context', build)
 
@@ -659,49 +746,95 @@ def corpus_paper_words(instance, rid, record):
 
     # A deceased person's independently projected event can cite a full
     # sheet we withhold. Its date says nothing about the sheet's other people.
-    _, places, dates, dated_sources = public_paper_context(instance)
-    protected = protected_record(record)
-    independent_dates = set() if protected else dated_sources.get(rid, set())
-    shared = set() if protected else places | dates | independent_dates
+    _, places, dated_sources = public_paper_context(instance)
+    independent_dates = set() if protected_record(record) else dated_sources.get(rid, set())
     strict = {k: record[k] for k in ('title', 'caption', 'reading') if k in record}
-    terms = set(paper_text(strict)) | (set(paper_text({k: v for k, v in record.items() if k not in strict})) - shared)
-    return terms, set(label_words(record)), independent_dates
+    terms = set(paper_text(strict)) | (set(paper_text({k: v for k, v in record.items() if k not in strict})) - independent_dates)
+    terms = {term for term in terms if term.casefold() not in places}
+    return terms | set(paper_names(record)), set(label_names(record)), independent_dates
 
 
 def word_pattern(words):
     return re.compile(r'(?<!\w)(?:' + '|'.join(map(re.escape, sorted(words, key=len, reverse=True))) + r')(?!\w)', re.I)
 
 
-def check_public_files(instance, files, words):
-    """Verify the final serialized payload, including filenames, markup and asset bytes."""
-    if not words.withheld:
-        return
+def paper_matcher(terms):
+    """Index literal variants by a whole token to avoid a giant alternation."""
+    from itertools import chain
+
+    prefixes, short = {}, {}
+    for term in sorted(terms):
+        for variant in {term, html.escape(term), json.dumps(term, ensure_ascii=False)[1:-1],
+                        json.dumps(term, ensure_ascii=True)[1:-1]}:
+            variant = variant.casefold()
+            tokens = list(_PAPER_TOKEN.finditer(variant))
+            wide = [token for token in tokens if token.start() + _PAPER_ANCHOR_WIDTH <= len(variant)]
+            token = max(wide or tokens, key=lambda m: len(m[0]))
+            offset = token.start()
+            index, key = ((prefixes, variant[offset:offset + _PAPER_ANCHOR_WIDTH]) if wide else (short, token[0]))
+            index.setdefault(key, []).append((variant, offset, term))
+
+    def matches(text):
+        text = plain_text(text).casefold()
+        for token in _PAPER_TOKEN.finditer(text):
+            position = token.start()
+            prefix = text[position:position + _PAPER_ANCHOR_WIDTH]
+            candidates = chain(short.get(token[0], ()), prefixes.get(prefix, ()))
+            for variant, offset, term in candidates:
+                start = position - offset
+                end = start + len(variant)
+                if (start >= 0 and text.startswith(variant, start)
+                        and (not start or not _PAPER_TOKEN.match(text, start - 1))
+                        and not _PAPER_TOKEN.match(text, end)):
+                    yield term
+    return matches
+
+
+def withheld_words(instance, words):
+    """Terms still private after independent readings have been accounted for."""
+    if not (words.withheld or words.withheld_labels):
+        return {}
     from .paper_dates import date_variants
 
-    names, places, _, _ = public_paper_context(instance)
+    names, places, _ = public_paper_context(instance)
     allowed = {name.casefold() for name in names if not any(c.isdigit() for c in name)}
     allowed.update(term.casefold() for term in words.published_literals)
-    hidden_words = {term for term in words.withheld if term.casefold() not in allowed}
-    hidden_words.update(date_variants(instance, hidden_words, allowed | words.published_dates))
-    open_words = words.open_words | {match[0].casefold() for term in allowed | places
-                                     for match in _LABEL_WORD.finditer(term)}
-    hidden_words.update(words.withheld_labels - open_words - _COMMON_LABEL_WORDS)
+    hidden_words = {term: set(refs) for term, refs in words.withheld.items() if term.casefold() not in allowed}
+    for variant, refs in date_variants(instance, hidden_words, allowed | words.published_dates):
+        hidden_words.setdefault(variant, set()).update(refs)
+    open_names = allowed | places | {name.casefold() for name in words.open_label_names}
+    for term, refs in words.withheld_labels.items():
+        if term.casefold() not in open_names:
+            hidden_words.setdefault(term, set()).update(refs)
+    return hidden_words
+
+
+def check_public_files(instance, files, words):
+    """Verify the final serialized payload, including filenames, markup and asset bytes."""
+    from itertools import chain
+    hidden_words = withheld_words(instance, words)
     if not hidden_words:
         return
-    variants = {encoded for term in hidden_words for encoded in (
-        term, html.escape(term), json.dumps(term, ensure_ascii=False)[1:-1],
-        json.dumps(term, ensure_ascii=True)[1:-1])}
-    pattern = word_pattern(variants)
-    binary = re.compile(rb'(?<!\w)(?:' + b'|'.join(re.escape(term.encode('utf-8')) for term in variants) + rb')(?!\w)', re.I)
+    matches = paper_matcher(hidden_words)
     for name, raw in files.items():
-        hit = (pattern.search(plain_text(raw.decode('utf-8'))) if name.endswith(('.json', '.html', '.svg', '.txt', '.js', '.css'))
-               else binary.search(raw))
-        if pattern.search(name) or hit:
-            raise ValueError(f'TRUST-06: {name} contains wording from a withheld paper; review the public material')
+        hits = chain(matches(name), matches(raw.decode('utf-8', errors='surrogateescape')))
+        found = {}
+        for term in hits:
+            found.setdefault(term.casefold(), term)
+            if len(found) == 10:
+                break
+        if found:
+            details = []
+            for term in found.values():
+                first, *others = sorted(hidden_words[term])
+                more = f' (+{len(others)} more)' if others else ''
+                shown = term if len(term) <= 160 else term[:157] + '…'
+                details.append(f'{shown!r} ({first}{more})')
+            raise ValueError(f'TRUST-06: {name} contains wording from a withheld paper: ' + ', '.join(details))
 
 
 def private_graph(instance, graph, *, host_private=True, withheld=(), amendments=False, disclosed=None,
-                  feeds_only=False):
+                  feeds_only=False, withdrawals=None, whole_feeds=(), omissions=None):
     """Project documents for the audience and remove structured addresses."""
     from familiar.checks.engine import _known_people, life_status, load, record_path, strings
 
@@ -731,8 +864,10 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
     literal_readings = {}
     image_fields = {'media', 'illustrations', 'figures', 'picture', 'portrait', 'portraits', 'poster', 'keepsakes', 'sign'}
 
-    def unsafe_document(node, shape):
+    def unsafe_document(node, shape, *, reviewed_citation=False):
         if node.get('_research_trace'):
+            return True
+        if withdrawals and withdrawals.blocks_document(node):
             return True
         if host_private:
             return False
@@ -740,6 +875,11 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
             return True
         resolved = closure(instance, node, shape=shape, people=known)
         attributed = resolved.people or shape == 'image' and period_pair(node, kinds=('photo-restoration',))
+        if reviewed_citation and not attributed:
+            # A reviewed story may cite a historical act whose people have no tree cards.
+            # This does not open the act as a document.
+            attributed = any(record.get('kind') == 'archive-record' and record.get('privacy') == 'dead'
+                             and not record.get('family_only') for record in resolved.records.values())
         unsafe = (not attributed or any(not dead(p) for p in resolved.people)
                   or any(map(protected_record, resolved.records.values())))
         if not unsafe and shape == 'document' and node.get('excerpt'):
@@ -753,13 +893,15 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
             from familiar.checks.engine import strings
             if record := resolved.records.get(node.get('record')):
                 readings = set(strings([record.get('reading'), record.get('fields')]))
-                disclosed.open_words.update(label_words(record))
+                disclosed.open_label_names.update(label_names(record))
                 disclosed.published_literals.update(paper_text({'read': [
                     part['read'] for part in [node, *node.get('parts', []), *node.get('snippets', [])]
                     if isinstance(part.get('read'), str) and part['read'] in readings]}))
         return unsafe
 
     sources = graph.get('sources', {})
+    removed_sources = {sid for sid, source in sources.items() if withdrawals and (
+        withdrawals.linked(sid) or withdrawals.blocks_document(source))}
     dropped_sources = {sid for sid, source in sources.items()
                        if blocked_id(sid) or unsafe_document(source, 'source')}
     blocked_papers = {sid for sid in dropped_sources if (
@@ -767,14 +909,18 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         {'document', 'document-scan', 'archive-record', 'home-paper', 'index-entry'})}
     paper_ids = {sid: sources[sid].get('record') or sid for sid in dropped_sources}
     blocked_assets = {ref for kind, ref in withheld if kind == 'asset'}
+    if withdrawals:
+        blocked_assets.update(withdrawals.assets)
     if not host_private:
-        from familiar.reader.assets import image_restrictions, private_keepsakes
+        from familiar.reader.assets import home_media, image_restrictions, private_keepsakes
         from .gallery import photographs
+        home, home_digests = home_media(instance, graph)
+        blocked_assets.update('/' + name for name in home)
         blocked_assets.update('/' + name for name in private_keepsakes(instance))
         blocked_assets.update('/' + name for name, photo in photographs(instance).items()
                               if photo.get('unnamed_faces') or photo.get('show') == 'private')
-        if blocked_assets:
-            names, digests = image_restrictions(instance, {name.lstrip('/') for name in blocked_assets})
+        if blocked_assets or home_digests:
+            names, digests = image_restrictions(instance, {name.lstrip('/') for name in blocked_assets}, home_digests)
             blocked_assets = {'/' + name for name in names}
             if disclosed is not None:
                 disclosed.withheld_assets.update(names)
@@ -788,18 +934,20 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         from .gate import shared
 
         for sid in blocked_papers:
-            disclosed.withhold(sources[sid])
+            source = sources[sid]
+            disclosed.withhold(instance, source.get('record') or sid, source)
         for rid in records:
             def terms():
                 record = load(record_path(instance, rid), {})
                 return corpus_paper_words(instance, rid, record)
-            paper_terms[rid] = disclosed.withhold_record(shared(instance, ('withheld-paper-words', rid), terms))
+            paper_terms[rid] = disclosed.withhold_record(rid, shared(instance, ('withheld-paper-words', rid), terms))
         for sid in sources.keys() - dropped_sources:
             source = sources[sid]
+            disclosed.open_label_names.update(label_names(source))
             if rid := source.get('record'):
                 if ('record', rid) not in withheld and (path := record_path(instance, rid)).is_file():
-                    labels = shared(instance, ('open-paper-labels', rid), lambda: set(label_words(load(path, {}))))
-                    disclosed.open_words.update(labels)
+                    names = shared(instance, ('open-paper-label-names', rid), lambda: set(label_names(load(path, {}))))
+                    disclosed.open_label_names.update(names)
     quotes_record = quotation_filter(instance, records)
     inline_assets = re.compile(r'''(?:src=["']|href=["']|\]\()(/[^"'\s)<>?#]+)''')
 
@@ -827,10 +975,16 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
 
     def walk(node, key='', cited=(), *, rewrite=True):
         if isinstance(node, list):
-            return [walk(v, key, cited, rewrite=rewrite) for v in node if not isinstance(v, dict) or not excluded(v, key)]
+            return [walk(v, key, cited, rewrite=rewrite) for v in node
+                    if (not isinstance(v, dict) or not excluded(v, key))
+                    and not (withdrawals and key in {'sources', 'provenance', 'papers'}
+                             and isinstance(v, str) and withdrawals.linked(v))]
         if isinstance(node, dict):
             if key == 'chapters' and node.get('flow'):
                 return walk_chapter(node, cited, rewrite=rewrite)
+            if withdrawals and key in {'facts', 'retiredFacts', 'events', 'names', 'notes',
+                                       'associations', 'edges', 'families'}:
+                node = withdrawals.fact(node)
             withhold_basis = key in {'facts', 'retiredFacts', 'events', 'names'} and cites_withheld(node)
             if withhold_basis:
                 cited = [paper_ids.get(sid, sid) for sid in
@@ -878,10 +1032,17 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         omit = exclude(node, key)
         if omit and disclosed is not None and (key == 'records' or node.get('record')
                 or node.get('kind') == 'document-scan'):
-            disclosed.withhold(node, node.get('_paper', {}))
+            paper = node.get('_paper', {})
+            ref = node.get('record') or paper.get('id') or node.get('id') or node.get('asset')
+            if not ref:
+                ref = next(strings([node.get('title'), node.get('caption')]), '<unlinked document>')[:120]
+            disclosed.withhold(instance, ref, node, paper)
         return omit
 
     def exclude(node, key):
+        if withdrawals and key not in {'facts', 'retiredFacts', 'events', 'names', 'notes'}:
+            if withdrawals.blocks_document(node) or (key == 'truth' and withdrawals.linked(node.get('record'))):
+                return True
         if node.get('kind') == 'keepsake':
             original = node.get('orig', {})
             if excluded(original, 'picture') or (not host_private and (
@@ -920,6 +1081,8 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         if key == 'notes' and cites_withheld(node):
             return True
         if key in {'facts', 'retiredFacts'} and node.get('record'):
+            if withdrawals and withdrawals.blocks_document(node):
+                return False
             return unsafe_document(node, 'fact')
         if key == 'records' or node.get('kind') == 'document-scan' or (key in image_fields and (
                 node.get('record') or node.get('_image_records') or node.get('photo') is False)):
@@ -927,15 +1090,22 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         return False
 
     @cache
-    def withheld_source(ref):
-        if blocked_id(ref) or ref in dropped_sources or ref in blocked_assets:
+    def withheld_source(ref, *, reviewed_citation=False):
+        if withdrawals and withdrawals.linked(ref):
             return True
+        if blocked_id(ref) or ref in blocked_assets:
+            return True
+        if ref in dropped_sources:
+            return not reviewed_citation or unsafe_document(sources[ref], 'source', reviewed_citation=True)
         return (ref not in sources and record_path(instance, ref).is_file()
-                and unsafe_document({'record': ref}, 'source'))
+                and unsafe_document({'record': ref}, 'source', reviewed_citation=reviewed_citation))
 
     if 'feeds' in graph:
+        from functools import partial
         from .narrative import restrict_feed
-        graph['feeds'] = [restrict_feed(instance, feed, host_private=host_private, withheld=withheld_source)
+
+        graph['feeds'] = [restrict_feed(instance, feed, host_private=host_private, omissions=omissions,
+                                        withheld=partial(withheld_source, reviewed_citation=feed.get('id') in whole_feeds))
                           for feed in graph['feeds']]
     if atlas := graph.get('worldMap'):
         from familiar.reader.experiences import project_world
@@ -948,6 +1118,8 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
         tellings = {row['id'] for _, telling in memory[0] for row in [telling, *telling.get('items', [])]}
 
         def safe_source(sid):
+            if withdrawals and withdrawals.linked(sid):
+                return False
             if blocked_id(sid) or sid in memory[1]:
                 return False
             if record_path(instance, sid).is_file():
@@ -967,11 +1139,21 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
     for sid in dropped_sources:
         graph['sources'][sid] = {k: v for k, v in graph['sources'][sid].items()
                                  if k in {'id', 'kind', '_research_trace'}}
+    for sid in removed_sources:
+        del graph['sources'][sid]
     if feeds_only:
         # The rest of the graph still contributes private address strings to
         # the feed scan. Its prose is discarded, so skip quotation rewriting.
-        for key, value in graph.items():
-            if (key != 'feeds' and key.casefold() not in {'address', 'addr', 'адрес'}
+        # One walk per fixed set of inputs meets every refusal; later feeds revisit only the rows with an address.
+        from .gate import shared
+        tree = {key: value for key, value in graph.items() if key != 'feeds'}
+        seen = shared(instance, 'tree-walk', lambda: {'rows': _address_rows(tree), 'walked': False})
+        if seen['walked']:
+            tree = {key: {k: tree[key][k] for k in rows} if isinstance(tree[key], dict) else [tree[key][n] for n in rows]
+                    for key, rows in seen['rows'].items()}
+        seen['walked'] = True
+        for key, value in tree.items():
+            if (key.casefold() not in {'address', 'addr', 'адрес'}
                     and (not isinstance(value, dict) or not excluded(value, key))):
                 walk(value, key, rewrite=False)
         graph = {'feeds': walk(graph['feeds'], 'feeds')}
@@ -991,7 +1173,7 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
     if disclosed is not None:
         disclosed.published_literals.update(paper_text({'read': list(literal_readings.values())}))
     from familiar.reader.experiences import protect_game_media
-    protect_game_media(graph)
+    protect_game_media(graph, host_private=host_private)
     if not addresses:
         return graph
     longest_first = sorted(addresses, key=len, reverse=True)
@@ -1011,15 +1193,13 @@ def private_graph(instance, graph, *, host_private=True, withheld=(), amendments
 def media_omissions(instance, feeds):
     """Report chapter media and games omitted from the outside projection."""
     from familiar.checks.engine import _known_people, life_status, load
-    from familiar.tree.builder import read_graph
     from familiar.tree.contributions import _clone
     from familiar.reader.experiences import play
-    from .subjects import attribute_documents, closure, historical_subjects
-    from .edition import apply
-    graph = apply(instance, _clone(read_graph(instance)))
+    from .subjects import attribute_documents, attributed_tree, closure, historical_subjects
+    graph, state = attributed_tree(instance, lambda: edition_tree(instance), None)
     graph['feeds'] = copy.deepcopy(feeds)
     play(instance, graph)
-    withheld = attribute_documents(instance, graph)
+    withheld = attribute_documents(instance, graph, state=state)
     known, privacy = _known_people(instance), load(instance.path('privacy'), {})
     rows = []
     shown = private_graph(instance, _clone(graph), host_private=False, withheld=withheld, feeds_only=True)
@@ -1058,7 +1238,7 @@ def media_omissions(instance, feeds):
 
 def scan_assets(instance, value, *, errors=None, seen=None):
     """Check each reachable URL once; collect failures without granting publication."""
-    from familiar.reader.assets import publication_bytes
+    from .writer import check_media
     collected = [] if errors is None else errors
     seen = set() if seen is None else seen
     def walk(node, field=None):
@@ -1072,7 +1252,7 @@ def scan_assets(instance, value, *, errors=None, seen=None):
                         path = instance.media_file(child)
                         if path is None:
                             raise ValueError('missing projected media')
-                        publication_bytes(path.read_bytes(), child)
+                        check_media(path, child)
                     except (ValueError, OSError) as exc:
                         collected.append({'location': child, 'message': str(exc)})
                 else:
@@ -1091,15 +1271,18 @@ _SEAL = object()
 
 class Publication:
     """Opaque serialized capability. Only the gate constructs one; callers get copies."""
-    def __init__(self, seal, inputs, files, data, verdict, manifest=None):
+    def __init__(self, seal, inputs, files, data, verdict, manifest=None, guest_scans=None, guest_anchors=None):
         if seal is not _SEAL:
             raise TypeError('Publication is constructed by the family gate')
         self.inputs = copy.deepcopy(inputs)
+        self.__guest_scans = guest_scans
+        self.__guest_anchors = dict(guest_anchors or {})
         self.__files = dict(files)
         self.__data = copy.deepcopy(data)
         self.verdict = copy.deepcopy(verdict)
         self.__working = verdict.get('state') == 'working'
         self.__host_private = verdict.get('state') == 'host-private'
+        self.__host_feedback = (manifest or {}).get('kind') == 'host'
         self.manifest = copy.deepcopy(manifest or {})
         self.__digest = hashlib.sha256(json.dumps(self.inputs, sort_keys=True).encode()).hexdigest()
 
@@ -1108,6 +1291,9 @@ class Publication:
 
     def files(self):
         return dict(self.__files)
+
+    def guest_anchors(self):
+        return dict(self.__guest_anchors)
 
     @property
     def working(self):
@@ -1118,12 +1304,14 @@ class Publication:
         return self.__host_private
 
     def check(self, instance):
-        from .writer import display_instance, fingerprints
+        from .writer import display_instance, fingerprints, host_instance
         if self.__host_private:
             instance = display_instance(instance)
-        if self.__digest != hashlib.sha256(json.dumps(self.inputs, sort_keys=True).encode()).hexdigest() or self.inputs != fingerprints(instance):
+        elif self.__host_feedback:
+            instance = host_instance(instance)
+        if self.__digest != hashlib.sha256(json.dumps(self.inputs, sort_keys=True).encode()).hexdigest() or self.inputs != fingerprints(instance, guest_scans=self.__guest_scans):
             raise ValueError('family inputs changed before publication')
 
 
-def _seal(inputs, files, data, verdict, manifest=None):
-    return Publication(_SEAL, inputs, files, data, verdict, manifest)
+def _seal(inputs, files, data, verdict, manifest=None, **options):
+    return Publication(_SEAL, inputs, files, data, verdict, manifest, **options)

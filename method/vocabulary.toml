@@ -7,6 +7,7 @@
 # - MOD-INSTANCE-RESEARCH-FORMS
 # :END_MODULE_CONTRACT
 [enums]
+fact_statuses = ['verified', 'hypothesis', 'conflict', 'export', 'rejected']
 review_classes = ['trust', 'craft', 'taste', 'check']
 review_verdicts = ['correct', 'contested', 'error']
 review_readers = ['parent-and-child', 'teenager', 'editor']

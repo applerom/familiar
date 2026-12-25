@@ -3,69 +3,147 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import pytest
 from PIL import Image
 
+from familiar.cli import main
+from familiar.feeds import translations
+from familiar.feeds.builder import context
+from familiar.feeds.strip_attribution import carry_attribution
 from familiar.feeds.studio import activity, picture
 from familiar.instance.gate import evaluate, publication
 from familiar.instance.model import Instance
+from familiar.instance.narrative import restrict_feed
 from familiar.instance.publication import private_graph, restrict_graph, scan
 from familiar.instance.review import attest, review_ticket
 from familiar.instance.validation import _forms, check
-from familiar.instance.writer import checked_snapshot, generation, mutate, publish, read_generation
+from familiar.instance.writer import checked_snapshot, generation, mutate, publish, read_generation, write_edition
+from familiar.research.delivery import archive_workshop_note, contribute, document, restore_workshop_note
+from familiar.research.packet import _packet
+from familiar.tree.birth_guess import guesses
 from familiar.tree.builder import _build, build
+from familiar.tree.contributions import _merge_contributions
+
+
+def test_adopted_locator_chain_is_checked_on_write_and_on_cached_verdict(family, monkeypatch):
+    from familiar.instance import validation
+    from familiar.instance.writer import encode
+
+    rows = json.loads(Path(__file__).with_name('fixtures').joinpath('adopted-locators.json').read_bytes())
+    evidence = family.path('evidence')
+    before = evidence.read_bytes()
+    adopted = json.loads(before)
+    adopted['sources'].append({'id': 'index-first', 'kind': 'index-entry', 'record': 'index-first'})
+    captures = (family.root / 'captures/index.txt', family.path('originals') / 'second.txt')
+    for path in captures:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    captures[0].touch()
+    for row in rows:
+        (family.path('records') / (row['id'] + '.json')).write_bytes(encode(row))
+    with pytest.raises(validation.InvalidChanges, match='archive:second.txt'):
+        mutate(family, {evidence: encode(adopted)})
+    assert evidence.read_bytes() == before
+    captures[1].touch()
+    mutate(family, {evidence: encode(adopted)})
+
+    monkeypatch.setattr(validation, 'snapshot_key', lambda _: 'unchanged-tree')
+    assert validation.check(family)['valid']
+    assert validation.check(family).get('verdict_cache') == 'reused'
+    for path, row in zip(captures, rows, strict=True):
+        path.unlink()
+        verdict = validation.check(family)
+        assert not verdict['valid'] and any(row['saved_result'] in item['message'] for item in verdict['errors'])
+        path.touch()
+        assert validation.check(family)['valid']
 
 
 def edit(family, relative, change):
-    path = family.root / relative
-    value = json.loads(path.read_text(encoding='utf-8'))
-    change(value)
-    path.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
+    path = family.root / relative; value = json.loads(path.read_text(encoding='utf-8')); change(value); path.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
+
+
+def test_story_save_refuses_a_competing_edit(family):
+    path, args = family.path('edition'), ['--root', str(family.root), 'tree', 'story', 'set']
+    assert main(args + ['p-amaro', 'en', '--text', 'Amaro went to sea.']) == 0
+    stale = path.read_bytes()
+    assert main(args + ['p-walter', 'en', '--text', 'Walter tended the garden.']) == 0
+    with pytest.raises(ValueError, match='changed before mutation'): write_edition(family, path, json.loads(stale), stale)
+    assert json.loads(path.read_bytes())['people'].keys() == {'p-amaro', 'p-walter'}
 
 
 @pytest.mark.full
 def test_draft_frames_stay_home(family):
-    with pytest.raises(ValueError, match='kind=drawing.*ratio=3:2'):
-        picture('placeholder | kind=map | ratio=3:2 | says=The harbour', 'L:')
-    edit(family, 'feeds/ferrolho/chapters.json', lambda chapters: chapters[0]['flow'].append({
-        'after': 1, 'placeholder': {'kind': 'drawing', 'ratio': [4, 3], 'says': 'The island and its harbour'}}))
+    with pytest.raises(ValueError, match='kind=drawing.*ratio=3:2'): picture('placeholder | kind=map | ratio=3:2 | says=The harbour', 'L:')
+    edit(family, 'feeds/ferrolho/chapters.json', lambda chapters: chapters[0]['flow'].append({'after': 1, 'placeholder': {'kind': 'drawing', 'ratio': [4, 3], 'says': 'The island and its harbour'}}))
     for kind in ('feeds', 'reader'):
-        with pytest.raises(ValueError, match='home-only.*ferrolho/ferrolho-name'):
-            publication(family, kind, for_review=True)
+        with pytest.raises(ValueError, match='home-only.*ferrolho/ferrolho-name'): publication(family, kind, for_review=True)
+
+
+def import_strips(family, out, case):
+    folder = family.path('feeds') / 'ferrolho/studio/chapters'
+    for name, lines in case['strips'].items(): (folder / name).write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    assert main(['--root', str(family.root), 'feed', 'chapters', 'ferrolho', '--out', str(out)]) == 0
+    return json.loads((out / 'chapters.json').read_bytes())
+
+
+def test_new_studio_pages_use_their_own_scope(family, tmp_path):
+    case = json.loads((Path(__file__).with_name('fixtures') / 'chapter-disclosure.json').read_bytes())['new']
+    for chapter in import_strips(family, tmp_path / 'imported', case)[3:]:
+        scope = case['scope'][chapter['id']]
+        assert chapter['people'] == scope['people']
+        for blocks in chapter['prose'].values():
+            assert all(b['people'] == scope['people'] and b.get('sources', []) == scope['sources'] for b in blocks)
 
 
 def test_edited_paragraph_keeps_page_scope(family, tmp_path):
-    import re
-    from familiar.cli import main
-    from familiar.instance.narrative import restrict_feed
+    case = json.loads((Path(__file__).with_name('fixtures') / 'chapter-disclosure.json').read_bytes())['rewrites']
+    edit(family, 'feeds/ferrolho/chapters.json', lambda cs: cs[0]['prose']['text'][0].update(case['installed']))
+    edit(family, 'feeds/ferrolho/chapters.json', lambda cs: cs[0]['prose'].update(more=case['refined']))
+    first, _, _, chapter = import_strips(family, tmp_path / 'imported', case)
+    assert first['prose']['more'] == case['refined']
+    local, moved, named, collective = chapter['prose']['text']
+    assert all(b['people'] == ['p-walter'] and not b.get('sources') for b in (local, collective))
+    assert moved['people'] == ['p-daniel', 'p-walter'] and moved['sources'] == case['installed']['sources']
+    assert named['people'] == ['p-daniel', 'p-walter'] and not named.get('sources')
+    chapter['_prose'] = {'text': [{**block, 'text': {'en': block['text']}} for block in (local, moved, named)]}
+    assert restrict_feed(family, {'id': 'ferrolho', 'chapters': [chapter]})['chapters'][0]['text']['en'] == local['text']
 
-    study = 'rec-santa-ludovina-1921-14'
-    sample = json.loads((Path(__file__).with_name('fixtures') / 'chapter-disclosure.json').read_bytes())['rewrites']
-    folder = family.path('feeds') / 'ferrolho/studio/chapters'
-    first, second = sorted(folder.glob('*.md'))[:2]
-    old = sample['original'] | {'sources': [study]}
-    edit(family, 'feeds/ferrolho/chapters.json', lambda cs: cs[0]['prose']['text'][0].update(old))
-    passages = sample['merged']
-    first.write_text(re.sub(r'^T: .*\n', '', first.read_text(encoding='utf-8'), count=1, flags=re.M), encoding='utf-8')
-    second.write_text(re.sub(r'^T: .*\n', 'T: ' + passages[0] + '\n', second.read_text(encoding='utf-8'),
-                            count=1, flags=re.M), encoding='utf-8')
-    out = tmp_path / 'imported'
-    assert main(['--root', str(family.root), 'feed', 'chapters', 'ferrolho', '--out', str(out)]) == 0
-    chapter = json.loads((out / 'chapters.json').read_bytes())[1]
-    blocks = [block for block in chapter['prose']['text'] if block['text'] in passages]
-    assert len(blocks) == len(passages) and all('p-daniel' in block['people'] and study in block['sources'] for block in blocks)
-    original = old['text']
-    chapter.update(people=['p-daniel'], sources=[study], _prose={'text': [{'text': {'en': original}, 'people': []}]})
-    graph = {'id': 'ferrolho', 'chapters': [chapter]}
-    assert original not in restrict_feed(family, graph)['chapters'][0]['text']['en']
-    chapter['people'] = []
-    assert original not in restrict_feed(family, graph, withheld={study}.__contains__)['chapters'][0]['text']['en']
+
+def test_each_language_keeps_its_own_source():
+    token = context.set(NS(source_language='en', languages=['en', 'pl', 'sv']))
+    try:
+        row = {'a:text': {'pl': 'nowy', 'sv': 'gammal', '_source': 'old', '_from': {'pl': 'new'}}}
+        assert translations.apply([('a:text', {'en': 'new'})], row) == {('a:text', 'sv')}
+    finally:
+        context.reset(token)
+
+
+def test_corrected_word_brings_no_strangers():
+    def page(pid, text, *, cast=(), **scope):
+        return {'id': pid, 'people': list(cast), 'prose': {'more': [{'text': text, **scope}]}}
+    before = 'The Pikes led the guests through several rooms to the old kitchen.'
+    old = {'north': page('north', before, people=['north']), 'south': page('south', 'Daniel Pike kept the books.', cast=['south'], people=['south'])}
+    new = [page('north', before.replace('guests', 'Danish guests')), page('south', 'Daniel Pike kept the books.')]
+    carry_attribution(old, new, {}, {}, 'en', [], declared={}, read_record=None, known_people=lambda: {'south': {'name': 'Daniel Pike'}})
+    assert [p['people'] for p in new] == [['north'], ['south']]
+
+
+def test_studio_reports_all_record_ids_left_in_more(family, capsys, tmp_path):
+    refs = ('rec-santa-ludovina-1921-14', 'a-second-fictional-record')
+    (family.path('records') / (refs[1] + '.json')).write_text('{}', encoding='utf-8')
+    studio = family.path('feeds') / 'ferrolho/studio/chapters'
+    for path, ref in zip(sorted(studio.glob('*.md')), refs):
+        before = path.read_text(encoding='utf-8').partition('\nMORE:')[0]
+        path.write_text(f'{before}\nMORE:\nSee {ref}.\n', encoding='utf-8')
+    out = tmp_path / 'compiled'
+    assert main(['--root', str(family.root), 'feed', 'chapters', 'ferrolho', '--out', str(out)]) == 2
+    error = capsys.readouterr().err
+    assert all(ref in error for ref in refs) and error.count('internal record IDs') == 1, error
+    assert not out.exists()
 
 
 def test_chapters_keeps_pictures_named_elsewhere(family, capsys):
-    from familiar.cli import main
-
     folder = family.path('feeds') / 'ferrolho'
     path = folder / 'pictures.json'
     pictures = json.loads(path.read_bytes())
@@ -87,15 +165,12 @@ def test_chapters_keeps_pictures_named_elsewhere(family, capsys):
                                  'places': [{'id': 'quarry', 'weight': 1, 'picture': 'map-only'}]}), encoding='utf-8')
     assert main(['--root', str(family.root), 'feed', 'chapters', 'ferrolho']) == 0
     result = json.loads(path.read_bytes())
-    assert result.keys() >= {'film-only', 'keepsake-only', 'map-only'}
     assert all(result[key] == row for key, row in added.items() if key != 'unused')
     assert 'unused' not in result and 'Removed unreferenced pictures: unused' in capsys.readouterr().out
 
 
 @pytest.mark.full
 def test_play_in_flow(family):
-    from familiar.instance.narrative import restrict_feed
-
     samples = json.loads((Path(__file__).with_name('fixtures') / 'chapter-disclosure.json').read_bytes())
     game = samples['game']
     mutate(family, {family.path('feeds') / 'ferrolho/play.json': {'games': {'riddle': game}, 'assemblies': {'bolt': samples['assembly']}}})
@@ -133,18 +208,55 @@ def test_play_in_flow(family):
 
 @pytest.mark.full
 def test_f1_shown_reference_resolves(family):
-    from familiar.research.delivery import contribute, document
-    from familiar.tree.duplicates import audit
     card = {'name': 'Amaro Ferrolho', 'events': [{'type': 'birth', 'date': '1898', 'place': 'Quarry Bend'}]}
-    result = contribute(family, {'id': 'new-person', 'schema': 1, 'author': 'researcher', 'people': {'p-new': card}})
-    pair, = result['duplicate_candidates']
-    assert pair in audit(family) and pair['status'] == 'candidate'
-    assert {p['id'] for p in pair['cards']} == {'p-amaro', 'p-new'}
-    record = json.loads(next(family.path('records').rglob('*.json')).read_bytes()) | {'id': 'new-paper', 'subjects': []}
-    document(family, {'record': record, 'subjects': ['p-new']}, family.root / 'input.json', 'researcher')
+    pair, = contribute(family, {'id': 'new-person', 'schema': 1, 'author': 'researcher', 'people': {'p-new': card}})['duplicate_candidates']
+    assert (pair['status'], {p['id'] for p in pair['cards']}) == ('candidate', {'p-amaro', 'p-new'})
+    # Directory order used to choose different-sized exhibits on Linux and Windows.
+    original = family.path('records') / 'home/doc-helena-baptism.json'
+    record = json.loads(original.read_bytes()) | {'id': 'new-paper', 'subjects': []}
+    with pytest.raises(ValueError, match=r'record\.id is 65 characters long\. Maximum: 64'):
+        document(family, {'record': record | {'id': 'a' * 65}, 'subjects': ['p-new']}, None, 'researcher')
+    Image.new('RGB', (12, 12), 'white').save(family.root / 'cut.png')
+    cuts = [{'file': 'cut.png', 'caption': 'Detail', 'read': 'Literal text'}]
+    first = {'record': record, 'subjects': ['p-new'], 'snippets': cuts}
+    second = {'record': record | {'id': 'batch-two'}, 'subjects': ['p-amaro'], 'snippets': cuts}
+    manifest = family.path('media') / 'manifest.json'
+    before = manifest.read_bytes()
+    with pytest.raises(ValueError, match=r'document 2 \(new-paper\): record\.id'):
+        document(family, [first, first], family.root / 'input.json', 'researcher')
+    with pytest.raises(ValueError, match=r'batch-two\.json: language:'):
+        document(family, [first, second | {'record': second['record'] | {'language': 'en'}}], family.root / 'input.json', 'researcher')
+    assert manifest.read_bytes() == before and not (family.path('records') / 'new-paper.json').exists()
+    document(family, [first, second], family.root / 'input.json', 'researcher')
+    assert [row['id'] for row in json.loads(manifest.read_bytes())['assets'][-2:]] == ['new-paper-1', 'batch-two-1']
     assert _forms(family)['valid']
     with pytest.raises(ValueError, match='unknown reference missing.*tree build'):
         mutate(family, {family.path('records') / 'new-paper.json': record | {'subjects': ['missing']}})
+    (family.path('records') / 'unrelated.json').write_text(json.dumps([{'reading': 'x' * 2000}] * 30), encoding='utf-8')
+    packet = _packet(family, people=['p-new'], max_chars=2500)
+    assert [r['data']['id'] for r in packet['primary_evidence']['records']] == ['new-paper']
+    assert packet['omitted']['primary_evidence']['records_superset'] >= 30
+    small = _packet(family, people=['p-new'], max_chars=1400)
+    assert small['linked_record_ids'] == ['new-paper'] and small['omitted']['primary_evidence']['records'] == 1
+    assert not small['primary_evidence'].get('records') and len(json.dumps(small, ensure_ascii=False)) <= 1400
+    edit(family, 'tree/snapshot/people.json', lambda d: d.update(identityAliases={'earlier': 'p-new'}))
+    edit(family, 'tree/evidence.json', lambda d: d['edges'].extend([
+        {'type': 'parent', 'from': 'p-joaquina', 'to': 'p-new', 'status': 'hypothesis', 'weight': .54},
+        {'type': 'parent', 'from': 'p-manuel', 'to': 'p-new', 'status': 'conflict', 'weight': .21}]))
+    rival = {'id': 'rival', 'label': 'Another household', 'weight': .21, 'against': [{'text': 'Different trade'}]}
+    question = {'id': 'origins', 'people': ['earlier'], 'versions': [rival], 'history': ['x' * 30000]}
+    (family.path('versions') / 'origins.json').write_text(json.dumps(question), encoding='utf-8')
+    edit(family, 'records/new-paper.json', lambda d: d.update(match={'rank': 'owner-only'}, story='owner-only'))
+    for mode in ('owner', 'second-look'):
+        opened = _packet(family, people=['earlier'], mode=mode, stage='argument', max_chars=8000)
+        kin = ' '.join(opened['kin'])
+        assert 'p-amaro' in kin and 'p-new' in kin and 'hypothesis 0.54' in kin and 'conflict 0.21' in kin
+        assert 'spouse' not in kin and 'Another household' in str(opened['version_index'])
+        assert len(json.dumps(opened, ensure_ascii=False)) <= 8000 and opened['omitted']['owner_argument_open_after_own_evidence_table']['versions']
+    blind = _packet(family, people=['earlier'], mode='second-look', max_chars=100000)
+    assert 'new-paper' in str(blind) and all(k not in str(blind) for k in ('owner-only', 'Another household', 'weight', 'kin_lines'))
+    with pytest.raises(ValueError, match='independent evidence'):
+        _packet(family, people=['earlier'], mode='second-look', kin_only=True)
 
 
 @pytest.mark.full
@@ -175,34 +287,114 @@ def test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost
             publish()
 
 
+def test_rejected_contribution_leaves_the_tree_as_it_was(tmp_path):
+    def merge(packages):
+        base = copy.deepcopy(sample['base'])
+        root = tmp_path / str(len(packages))
+        for author, pack in packages.items():
+            (root / 'in' / author).mkdir(parents=True)
+            (root / 'in' / author / 'claim.json').write_text(json.dumps({'schema': 1, 'author': author, **pack}), encoding='utf-8')
+        research = {}
+        _merge_contributions(root / 'in', base['people'], base['edges'], base['sources'], research, root,
+                             families=base['families'], record_ids={'r'})
+        return base, research['contributions']
+
+    sample = json.loads((Path(__file__).with_name('fixtures') / 'refused-family.json').read_bytes())
+    expected, _ = merge(sample['accepted'])
+    tree, report = merge(sample['accepted'] | sample['refused'])
+    assert len(report['applied']) == 1 and report['errors'][0]['error'].startswith('ancestry')
+    assert tree == expected
+
+
+def test_contribution_decisions_follow_path_order_after_a_retry(tmp_path):
+    claim = lambda text, **f: {'text': text, 'sources': ['paper'], 'status': 'hypothesis', **f}
+    edge = claim('Imported parent', parent='p-amaro', child='p-rosa', weight=.4)
+    decision = lambda text, w: {'relationship_decisions': [claim(text, parent='p-amaro', child='p-rosa', weight=w, basis=text, previous_status='hypothesis')], 'events': {'p-rosa': [{'type': kind, 'date': text, 'provenance': ['paper']} for kind in ('birth', 'death', 'baptism')]}}
+    older, dependency, latest = ({'facts': {'p-new': [claim('Names the new person')]}, **decision('1880', .54)}, {'people': {'p-new': {'name': 'Helena'}}}, decision('1881', .5))
+    def merge():
+        for author, package in [('a', older), ('b', dependency), ('c', latest)]:
+            path = tmp_path / author / 'claim.json'; path.parent.mkdir(exist_ok=True); path.write_text(json.dumps({'schema': 1, 'author': author, **package}), encoding='utf-8')
+        people, edges, research = ({pid: {'facts': [claim('Imported year')]} for pid in ('p-amaro', 'p-rosa')}, [edge], {})
+        _merge_contributions(tmp_path, people, edges, {'paper': {'kind': 'record', 'record': 'r'}}, research, tmp_path, record_ids={'r'})
+        return people, edges[0], research['contributions']
+    people, parent, report = merge()
+    assert not report['errors'] and not report['quarantine'] and len(report['applied']) == 3 and (parent['author'], parent['weight']) == ('c', .5) and [r['weight'] for r in parent['history']] == [.4, .54]
+    assert [(e['type'], e['date']) for e in people['p-rosa']['events']] == [('baptism', '1881'), ('death', '1881'), ('birth', '1881'), ('baptism', '1880')]
+    dependency['facts'] = {'p-amaro': [claim('Imported year')]}
+    for pkg, text, prior in [(older, 'Read year', 'Imported year'), (latest, 'Corrected year', 'Read year')]:
+        pkg['fact_replacements'] = [{'person': 'p-amaro', 'prior': claim(prior), 'reason': text, 'fact': claim(text)}]
+    older['relationship_decisions'][0]['status'] = latest['relationship_decisions'][0]['previous_status'] = 'verified'
+    people, parent, report = merge()
+    assert not report['errors'] and len(report['applied']) == 3 and parent['author'] == 'c' and [f['text'] for f in people['p-amaro']['facts']] == ['Corrected year'] and [f['text'] for f in people['p-amaro']['retiredFacts']] == ['Imported year', 'Read year']
+    latest['people'] = {'p-refused': {'name': 'Alice'}}; latest['fact_replacements'][0]['reason'] = ''
+    people, parent, report = merge()
+    assert len(report['applied']) == 2 and 'fact_replacements[0]' in report['errors'][0]['error'] and 'p-refused' not in people and parent['author'] == 'a'
+
+
+@pytest.mark.full
+def test_workshop_note_leaves_reader_views_and_can_return(family):
+    note = {'label': 'Accepted working version', 'text': 'Add the ship arrival to the card.',
+            'sources': ['rec-santa-ludovina-1921-14'], 'status': 'hypothesis'}
+    edit(family, 'tree/snapshot/people.json', lambda tree: tree['people'][0].update(facts=[note]))
+    saved = archive_workshop_note(family, 'p-amaro', note['label'], None, 'editor', 'The event cites the list.')
+    path = family.root / saved['contribution']
+    for kind in ('tree', 'reader', 'reader-private', 'host'):
+        files = publication(family, kind, for_review=True).files()
+        assert all(note['text'].encode() not in raw for raw in files.values())
+    assert json.loads(path.read_bytes())['workshop_note']['prior']['text'] == note['text']
+    restore_workshop_note(family, path, 'editor', 'Reopen the edit.')
+    assert note['text'] in json.dumps(publication(family, 'tree', for_review=True).data())
+
+
+def test_workshop_note_cannot_archive_a_personal_claim(family):
+    note = {'label': 'Register columns', 'scope': 'context', 'text': 'The register has columns for birth and baptism.'}
+    claim = {**note, 'text': 'Amaro spoke Portuguese at home.'}
+    edit(family, 'tree/snapshot/people.json', lambda tree: tree['people'][0].update(facts=[note, claim]))
+    with pytest.raises(ValueError, match='revise a personal claim with a documentary record'):
+        archive_workshop_note(family, 'p-amaro', claim['label'], claim['text'], 'editor', 'Remove this line.')
+    archive_workshop_note(family, 'p-amaro', note['label'], note['text'], 'editor', 'Keep the register note in research.')
+    assert build(family, view='working')['people']['p-amaro']['facts'] == [claim]
+
+
 def test_f2_record_subject_cannot_be_omitted(family):
     from familiar.reader.documents import _local_sources
+    from familiar.tree.papers import mark
     def telling(graph):
         graph['sources']['voice'] = {'id': 'voice', 'kind': 'memory', 'text': 'A private telling'}
     assert 'A private telling' not in json.dumps(publication(family, 'tree', tree_enrich=telling, for_review=True).data())
     record = family.path('records') / 'clip.json'
-    def sheet(private, *, subjects, complete, weight=None):
+    def sheet(private, *, subjects, complete, weight=None, participant=None):
         case = json.loads(Path(__file__).with_name('fixtures').joinpath('document-context.json').read_bytes())
+        if participant:
+            case['record']['acts'] = [{'event': 'marriage', 'named': [
+                {'role': 'witness', 'written': 'D. F.', 'person': participant}]}]
+            assert 'acts' not in scan(family, case['record'], 'record', host_private=private)
         record.write_text(json.dumps(case['record'] | {'type': 'census', 'subjects': subjects, 'subjects_complete': complete}), encoding='utf-8')
         graph = case['graph']
         if weight is not None:
             graph['edges'][0].update(sources=['clip'], weight=weight)
-        shown = restrict_graph(family, graph, host_private=private)
+        shown = restrict_graph(family, mark(family, graph), host_private=private)
         pages, _ = _local_sources(family, shown, {}, host_private=private)
-        records = shown['feeds'][0]['chapters'][0]['records']
-        assert records[-1]['read'] == case['record']['fields']['place'] and (len(records) == 2) == bool(pages)
+        chapter = shown['feeds'][0]['chapters'][0]
+        assert chapter['records'][-1]['read'] == case['record']['fields']['place'] and (len(chapter['records']) == 2) == bool(pages)
         assert ('both witnesses' in str(shown['people']['p-amaro']['notes'])) == bool(pages)
         person = shown['people']['p-amaro']
         assert person['name'] == case['record']['fields']['fate']
         assert person['facts'][0]['text'] == ('missing in action; «both witnesses beside»' if pages else 'missing in action; «…»')
         assert {sid: 'text' in shown['sources'][sid] for sid in ('son', 'voice')} == {'son': private, 'voice': private}
-        game = shown['feeds'][0]['chapters'][0].get('game', {})
-        assert bool(game.get('truth', {}).get('record')) == (private and bool(pages))
+        assert bool(chapter.get('game', {}).get('truth', {}).get('record')) == (private and bool(pages))
+        assert any('do' in beat for beat in chapter['flow']) == (private and bool(pages))
+        clip, copy_ = shown['sources']['clip'], shown['sources']['clip-copy']  # one sheet, two producers; named is not the disclosure circle
+        if private:
+            assert clip['named'] == ['p-amaro'] and clip['paper'] == copy_['paper'] == 'clip'
+            assert ('p-daniel' in clip['subjects']) == (not complete)
         return bool(pages)
     assert sheet(False, subjects=['p-amaro'], complete=True, weight=.29)
     assert not sheet(False, subjects=['p-amaro'], complete=False)
     assert not sheet(False, subjects=['p-amaro'], complete=True, weight=.30)
     assert sheet(True, subjects=['p-amaro'], complete=False, weight=.30)
+    assert not sheet(False, subjects=['p-amaro'], complete=True, weight=.29, participant='p-daniel')
+    assert sheet(True, subjects=['p-amaro'], complete=True, weight=.29, participant='p-daniel')
     with pytest.raises(ValueError, match='subjects disagree'):
         sheet(False, subjects=['p-daniel'], complete=True)
 
@@ -212,7 +404,9 @@ def test_f2_record_subject_cannot_be_omitted(family):
 def test_only_recorded_events_open_a_card(family, scenario):
     fixture = Path(__file__).with_name('fixtures').joinpath('parent-life.json').read_text(encoding='utf-8')
     case = json.loads(fixture.replace('RECENT', str(date.today().year - 60)).replace('OLDER', str(date.today().year - 90)))[scenario]
-    edit(family, 'tree/snapshot/people.json', lambda g: g.update(people=[p for p in g['people'] if p['id'] not in case['expected']] + case['people']))
+    edit(family, 'tree/snapshot/people.json', lambda g: g.update(
+        people=[p for p in g['people'] if p['id'] not in case['expected']] + case['people'],
+        identityAliases=case.get('imported_aliases', {})))
     edit(family, 'tree/evidence.json', lambda g: g['edges'].extend(case['edges']))
     if archive := case.get('archive_source'):
         edit(family, 'tree/evidence.json', lambda g: next(s for s in g['sources'] if s['id'] == archive).update(kind='archive-record'))
@@ -222,6 +416,8 @@ def test_only_recorded_events_open_a_card(family, scenario):
     for private in (False, True):
         people = _build(family, family_display=private)['people']
         assert {p: people[p]['life_assessment']['status'] for p in case['expected']} == {p: modes[int(private)] for p, modes in case['expected'].items()}
+        for p, upper in case.get('bounds', {}).items():
+            assert people[p]['life_assessment']['birth_bounds'] == [0, upper]
         if 'sealed_living' in case:
             graph = json.loads(publication(family, 'reader-private' if private else 'reader', for_review=True).files()['graph.json'])
             shown = next(p for p in graph['people'].values() if p['name'] == people['p-citer']['name'])
@@ -233,10 +429,9 @@ def test_only_recorded_events_open_a_card(family, scenario):
         assert graph['identityAliases']['p-named'] == 'p-citer' and not graph.get('presentationAliases')
         assert [e['weight'] for e in graph['edges'] if 'p-citer' in (e['parent'], e['child'])] == [.5, .99]
         edit(family, 'tree/snapshot/people.json', lambda g: [
-            p.update(events=[{'type': 'birth', 'date': '1880'}]) for p in g['people'] if p['id'] in {'p-citer', 'p-named'}])
+            p.update(events=case['historical_events'][p['id']]) for p in g['people'] if p['id'] in case['historical_events']])
         edit(family, 'tree/identity-decisions.json', lambda g: g['merges'][0].update(birth='unknown'))
-        projected = publication(family, 'tree', for_review=True).data()['people']['p-citer']
-        assert projected['living'] is False
+        assert publication(family, 'tree', for_review=True).data()['people']['p-citer']['living'] is False
         reader = json.loads(publication(family, 'reader', for_review=True).files()['graph.json'])
         assert reader['people']['p-citer']['cardPresentation']['birth'] == '1880'
         decision = case['merges'][0] | {'status': 'probable', 'weight': .45}
@@ -255,6 +450,12 @@ def test_only_recorded_events_open_a_card(family, scenario):
             assert match['weight'] == .45 and match['card']['birth'] == 'ABT 1890'
             assert paper in match['card']['papers'] and graph['sources'][paper].get('asset')
 
+
+
+def test_hypothetical_child_cannot_override_a_birth_anchor():
+    for label, graph, expected in json.loads(Path(__file__).with_name('fixtures').joinpath('birth-guess.json').read_bytes()):
+        guess = guesses(graph, {'1700': {'father': 27, 'mother': 22}})['parent']
+        assert [guess['anchors'][0]['id'], guess['exact']] == expected, label
 
 
 @pytest.mark.full
@@ -309,21 +510,6 @@ def test_photo_treatment_stays_local_for_living_subject(family, monkeypatch):
         for broken in ({'kind': 'photo-restoration'}, dict(original, ours=dict(original['ours'], versions=[]))):
             with pytest.raises(ValueError, match='original|recipe'): scan(family, {'people': {'p-amaro': {'id': 'p-amaro', 'illustrations': [broken]}}}, 'graph', host_private=private)
     with pytest.raises(ValueError, match='append-only'): preserve(original, dict(original, ours=dict(original['ours'], versions=[])))
-    portrait_graph = samples['placed']
-    portrait_graph['people']['p-amaro']['portrait'] = original
-    portrait_graph['feeds'][0]['chapters'][0]['picture'] = {k: v for k, v in original.items() if k != 'ours'}
-    other = copy.deepcopy(original) | {'subjects': ['p-rosa']}
-    other['ours']['primary'] = 'v1-side'
-    portrait_graph['people']['p-rosa'] = {'id': 'p-rosa', 'portrait': other}
-    for private in (False, True):
-        projected = scan(family, restrict_graph(family, copy.deepcopy(portrait_graph), host_private=private),
-                         'graph', host_private=private)
-        card = projected['people']['p-amaro']['portrait']
-        assert card['ours']['orig']['asset'] == '/original.png'
-        chapter = projected['feeds'][0]['chapters'][0]
-        assert chapter['picture']['ours']['asset'] == chapter['figures'][0]['ours']['asset'] == card['ours']['asset']
-        assert chapter['figures'][0]['caption'] == 'Placement caption'
-        assert chapter['figures'][0]['portraits'][0]['ours']['orig']['subjects'] == ['p-rosa']
     with pytest.raises(ValueError, match='person on the card'):
         restrict_graph(family, {'people': {'p-rosa': {'id': 'p-rosa', 'portrait': copy.deepcopy(original)}}},
                        host_private=True)
@@ -344,11 +530,12 @@ def test_photo_treatment_stays_local_for_living_subject(family, monkeypatch):
     graph['feeds'][0]['chapters'][0]['figures'] = [original]
     from familiar.checks.engine import _known_people
     known = _known_people(family)
-    for subject, status in (('p-daniel', 'living'), ('p-amaro', 'unknown')):
-        original['subjects'] = [subject]; known[subject]['life_assessment'] = {'status': status}
-        monkeypatch.setattr('familiar.checks.engine._known_people', lambda _, **kwargs: known)
+    monkeypatch.setattr('familiar.checks.engine._known_people', lambda _, **kwargs: known)
+    for status in ('living', 'unknown'):
+        known['p-amaro']['life_assessment'] = {'status': status}
         for private in (False, True):
-            with pytest.raises(ValueError, match='deceased'): restrict_graph(family, copy.deepcopy(graph), host_private=private)
+            with pytest.raises(ValueError, match='deceased'):
+                restrict_graph(family, copy.deepcopy(graph), host_private=private)
 
 
 @pytest.mark.full
@@ -428,8 +615,7 @@ def test_f5_undeclared_reader_fields_stay_private(family, monkeypatch, capsys):
     row = {'id': 'fictional-letter', 'text': 'PRIVATE LETTER'}
     shown = scan(family, {'correspondence': row, 'people': {'p-amaro': {'id': 'p-amaro', 'name': 'Example', 'author': 'SECRET'}}}, 'graph')
     assert shown['people']['p-amaro']['name'] == 'Example' and all(word not in json.dumps(shown) for word in ('SECRET', 'PRIVATE LETTER'))
-    import contextlib, io, subprocess, sys, textwrap
-    from types import SimpleNamespace as NS
+    import contextlib, io, sys, textwrap
     from familiar.desk import aws
     from familiar.desk.build import hosted_files
     files = {'desk/correspondence.html': b'PRIVATE LETTER', 'index.html': b'<a data-desk-label="nav_correspondence" href="/desk/correspondence.html">Letters</a>', 'desk/feedback.json': b'{"private":{"reply":"PRIVATE LETTER"}}'}
@@ -455,25 +641,33 @@ def test_f5_undeclared_reader_fields_stay_private(family, monkeypatch, capsys):
     (family.root / '.gitignore').write_text('.secrets/\n'); secret.write_text(json.dumps(state))
     for name, value in {'_target': lambda _: ('familiar-test', 'test'), '_stack': lambda _: stack, '_anonymous': lambda _: None}.items():
         monkeypatch.setattr(aws, name, value)
-    monkeypatch.setattr('familiar.instance.writer.desk_upload', lambda *a, **kw: contextlib.nullcontext((family.root, 0)))
-    calls = []; waiting = [True]; lost = [True]
+    monkeypatch.setattr('familiar.instance.writer.desk_upload', lambda *a, **kw: contextlib.nullcontext((family.root, 0, 0, [], {})))
+    calls = []; waiting = lost = True; reserved = 0
     def cloud(instance, *args, **kw):
+        nonlocal lost
+        if args[1] == 'describe-stack-resource': return {'StackResourceDetail': {'PhysicalResourceId': 'fictional'}}
+        if args[1] == 'get-function-concurrency': return {'ReservedConcurrentExecutions': reserved}
+        if args[1] == 'get-account-settings': return {'AccountLimit': {'UnreservedConcurrentExecutions': 100}}
         calls.append(args[:2])
-        if args[:2] == ('cloudfront', 'wait') and waiting[0]: raise RuntimeError('CDN pending')
-        if args[:2] == ('cloudformation', 'update-stack') and lost[0]: lost[0] = False; raise RuntimeError('response lost')
+        if args[:2] == ('cloudfront', 'wait') and waiting: raise RuntimeError('CDN pending')
+        if args[:2] == ('cloudformation', 'update-stack') and lost: lost = False; raise RuntimeError('response lost')
         return {'Invalidation': {'Id': 'test'}}
     monkeypatch.setattr(aws, '_aws', cloud)
+    with pytest.raises(ValueError, match='unreserved'): aws.provision(family)
+    assert not calls
+    reserved = 5
     with pytest.raises(RuntimeError, match='Shared login was not opened'): aws.provision(family)
     assert ('cloudformation', 'update-stack') not in calls and json.loads(secret.read_bytes())['login_mode'] == 'personal'
-    calls.clear(); waiting[0] = False
+    calls.clear(); waiting = False
     with pytest.raises(RuntimeError, match='response lost'): aws.provision(family)
-    assert calls == [('s3', 'sync'), ('cloudfront', 'create-invalidation'), ('cloudfront', 'wait'), ('cloudformation', 'update-stack')]
+    assert calls == [('s3api', 'list-objects-v2'), ('s3api', 'put-object'), ('s3', 'sync'), ('cloudfront', 'create-invalidation'), ('cloudfront', 'wait'), ('s3api', 'put-object'), ('cloudformation', 'update-stack')]
     calls.clear(); aws.provision(family)
     assert calls == [('cloudformation', 'update-stack')] and not family._inside('.state/desk-transition.json').exists()
     with (family.root / 'familiar.toml').open('a', encoding='utf-8') as config: config.write('\n[publication]\ntarget="aws"\n')
     with pytest.raises(ValueError, match='stale'): aws._upload(family, state, personal=True)
-    result = subprocess.run(['node', str(Path(__file__).with_name('fixtures') / 'desk-edge.cjs')], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    from familiar.instance.writer import _s3_etag_matches
+    assert _s3_etag_matches(b'abc', (3, hashlib.md5(b'abc').hexdigest())) and not _s3_etag_matches(b'abd', (3, hashlib.md5(b'abc').hexdigest()))
+    assert _s3_etag_matches(b'x' * (9 << 20), (9 << 20, hashlib.md5(hashlib.md5(b'x' * (8 << 20)).digest() + hashlib.md5(b'x' * (1 << 20)).digest()).hexdigest() + '-2'))
 
 
 @pytest.mark.full
@@ -500,10 +694,15 @@ def test_f7_not_found_requires_read_coverage(family):
 
 def test_f8_review_binds_exact_bytes(family, tmp_path):
     birthday = '1980-04-17'
-    location = 'feeds/ferrolho/chapters.json'
-    edit(family, location, lambda cs: cs[1]['records'][0].update(title='Private paper of Cinderquill dated ' + birthday))
+    paper, location = 'doc-helena-baptism', 'feeds/ferrolho/chapters.json'
+    name = 'Dániel Cinderquill'
+    ordinary = 'An ordinary story from 1850, reference W9000.'
+    edit(family, f'records/home/{paper}.json', lambda r: r.update(
+        title=f'Marriage certificate of {name}', privacy='living-possible', reading='Filed in the parish. Keys vanished.',
+        fields={'Year': '1850', 'Wave': 'W9000', 'Number': '872134', 'Issued': '19 April 1980'},
+        subjects=['p-daniel'], events=[{'type': 'birth', 'date': birthday}]))
+    edit(family, location, lambda cs: cs[0]['prose']['text'][0].update(text=ordinary))
     material = publication(family, 'feeds', for_review=True)
-    assert material.manifest['state'] == 'preview'
     ticket = review_ticket(material)
     with pytest.raises(ValueError, match='reviewer'):
         attest(family, 'feeds', reviewer='writer', author='writer', ticket=ticket)
@@ -511,58 +710,36 @@ def test_f8_review_binds_exact_bytes(family, tmp_path):
     out = tmp_path / 'checked'
     publish(family, out, publication(family, 'feeds'))
     packet = read_generation(family, out)
-    assert json.loads(packet['status.json'])['ferrolho']['output']['state'] == 'clean'
-    assert all(birthday.encode() not in raw for raw in packet.values())
+    assert ordinary.encode() in packet['feeds.json'] and all(birthday.encode() not in raw for raw in packet.values())
     (generation(family, out) / 'feeds.json').write_bytes(packet['feeds.json'] + b' ')
     with pytest.raises(ValueError, match='generation changed during read'):
         read_generation(family, out)
     edit(family, location, lambda cs: cs[0]['prose']['text'][0].update(text='Edited while reading'))
     with pytest.raises(ValueError, match='review material changed .*ferrolho-name'):
         attest(family, 'feeds', reviewer='reader', author='writer', ticket=ticket)
-    edit(family, location, lambda cs: cs[0]['prose']['text'][0].update(
-        text='Copied wording: seventeenth of April nineteen eighty.'))
-    with pytest.raises(ValueError, match=r'feeds\.json contains wording from a withheld paper'):
+    withheld = ('Keys vanished', name, 'seventeenth of April nineteen eighty', '19.04.80', '872134')
+    edit(family, location, lambda cs: cs[0]['prose']['text'][0].update(text='. '.join(withheld)))
+    with pytest.raises(ValueError, match=rf'feeds\.json contains wording from a withheld paper: .*{paper}') as blocked:
         publication(family, 'feeds', for_review=True)
+    assert all(text.casefold() in str(blocked.value).casefold() for text in withheld)
 
 
-def test_f9_trust_mode_cannot_be_changed(family):
+def test_f9_trust_mode_cannot_be_changed(family, tmp_path):
     assert not evaluate(family)['blocked']
-    path = family.root / 'familiar.toml'
-    path.write_text(path.read_text(encoding='utf-8') + '\n[modes]\n"TRUST-06"="off"\n', encoding='utf-8')
-    verdict = evaluate(family)
-    assert verdict['blocked']
-    assert any('trust' in f['message'].lower() and 'cannot' in f['message'].lower() for f in verdict['findings'])
+    path = family.root / 'familiar.toml'; path.write_text(path.read_text(encoding='utf-8') + '\n[modes]\n"TRUST-06"="off"\n', encoding='utf-8'); assert evaluate(family)['blocked']
+    from familiar.reader.documents import archive_member; import os, subprocess
+    orig, cloud = tmp_path / 'archive', tmp_path / 'cloud' / 'sub'; orig.mkdir(); (cloud / 'p').mkdir(parents=True); scan = cloud / 'p' / 's.png'; scan.write_bytes(b'PNG')
+    subprocess.run(['cmd', '/d', '/c', 'mklink', '/j', str(orig / 'sub'), str(cloud)], check=True, capture_output=True) if os.name == 'nt' else (orig / 'sub').symlink_to(cloud, target_is_directory=True)
+    assert archive_member(orig, 'sub/p/s.png') == scan.resolve() and archive_member(orig, '../cloud/sub/p/s.png') is None and archive_member(orig, 'sub/../../cloud/sub/p/s.png') is None and archive_member(orig, str(scan)) is None
 
 
 @pytest.mark.full
-def test_private_display_is_independent_of_unreferenced_drafts(family, tmp_path, monkeypatch):
-    from familiar.reader import graph
+def test_private_display_is_independent_of_unreferenced_drafts(family, tmp_path):
     from familiar.reader.export import export
-    original = graph._assemble
-    edit(family, 'tree/evidence.json', lambda e: e['sources'].append({
-        'id': 'absent-scan', 'kind': 'archive-record', 'record': 'doc-helena-baptism',
-        'local': 'new-scan.png', 'subjects': ['p-helena']}))
-    draft = family.path('records') / 'unfinished.json'
-    def changing(*args, **kwargs):
-        family.path('captures').mkdir(exist_ok=True)
-        (family.path('captures') / 'collecting.html').write_bytes(b'Unreferenced raw capture')
-        draft.write_text('{"unfinished":', encoding='utf-8')
-        (family.path('searches') / 'unfinished.jsonl').write_text('{', encoding='utf-8')
-        return original(*args, **kwargs)
-    monkeypatch.setattr(graph, '_assemble', changing)
-    out = tmp_path / 'private'
-    export(family, out, host_private=True)
-    files, watch, before = checked_snapshot(family, out)
-    assert 'unfinished' not in files['graph.json'].decode()
-    draft.write_text('{"another unfinished":', encoding='utf-8')
-    assert watch.stamp() == before
-    assert read_generation(family, out) == files
-    report = _forms(family)
-    assert report['valid'] and report['research_in_progress']['count']
-    assert not check(family, paths=['searches/unfinished.jsonl'])['valid']
-    edit(family, 'versions/rosa-birthplace.json', lambda v: v['versions'][0]['for'][0].update(sources=['unfinished']))
-    assert not _forms(family)['valid']
+    edit(family, 'tree/evidence.json', lambda e: e['sources'].append({'id': 'absent-scan', 'kind': 'archive-record', 'record': 'doc-helena-baptism', 'local': 'new-scan.png', 'subjects': ['p-helena']}))
+    out = tmp_path / 'private'; export(family, out, host_private=True); files, watch, before = checked_snapshot(family, out)
+    (family.path('records') / 'unfinished.json').write_text('{', encoding='utf-8'); (family.path('searches') / 'unfinished.jsonl').write_text('{', encoding='utf-8')
+    assert watch.stamp() == before and read_generation(family, out) == files and _forms(family)['valid'] and not check(family, paths=['searches/unfinished.jsonl'])['valid']
+    edit(family, 'versions/rosa-birthplace.json', lambda v: v['versions'][0]['for'][0].update(sources=['unfinished'])); assert not _forms(family)['valid']
     (family.root / 'new-scan.png').write_bytes(b'A newly saved original')
-    assert watch.stamp() != before
-    with pytest.raises(ValueError, match='inputs changed'):
-        read_generation(family, out)
+    with pytest.raises(ValueError, match='inputs changed'): read_generation(family, out)

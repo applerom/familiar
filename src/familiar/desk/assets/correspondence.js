@@ -1,4 +1,4 @@
-/* PURPOSE: Open one letter, copy its fields, and record human actions in the common inbox. */
+/* PURPOSE: Open one letter where the eye is, give it an address, filter by sender and line, copy and record human actions. */
 (() => {
   async function start() {
     if (window.familiarDeskUser?.role === 'reader') return;
@@ -11,32 +11,55 @@
       rows.get(id).push(row);
     });
     const pane = document.querySelector('.mail-pane'), wide = matchMedia('(min-width:960px)');
-    const recommendations = [...document.querySelectorAll('[data-recommend]')];
     let selected;
     const place = () => { if (selected) (wide.matches ? pane : selected.row.parentElement).append(selected.detail); };
+    const address = id => { history.replaceState(null, '', id ? '#document-' + id : location.pathname + location.search); };
     const close = () => {
       if (!selected) return;
       selected.detail.hidden = true; selected.home.append(selected.detail);
-      selected.row.setAttribute('aria-expanded', 'false'); selected = null;
+      selected.row.setAttribute('aria-expanded', 'false'); selected = null; address('');
     };
-    const refreshRecommendations = () => {
-      let visible = 0;
-      for (const link of recommendations) {
-        const ready = document.getElementById('document-' + link.dataset.recommend).dataset.state === 'ready';
-        link.parentElement.hidden = !ready || visible >= 3;
-        if (!link.parentElement.hidden) visible++;
+    const counts = () => {
+      for (const group of document.querySelectorAll('.mail-place, .mail-section, .mail-folded')) {
+        const shown = group.querySelectorAll('.mail-item:not([hidden])').length;
+        group.hidden = !shown && !group.classList.contains('mail-folded');
+        const count = group.querySelector(':scope > h3 .mail-count, :scope > summary .mail-count');
+        if (count) count.textContent = shown;
       }
-      const empty = document.querySelector('.mail-now-empty');
-      if (empty) empty.hidden = Boolean(visible);
     };
-    for (const link of recommendations) link.addEventListener('click', event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      const row = rows.get(link.dataset.recommend)[0];
+    const filters = [...document.querySelectorAll('[data-filter]')], filterKey = 'familiar-correspondence-filter:' + config.family_id;
+    const filter = () => {
+      const chosen = Object.fromEntries(filters.map(select => [select.dataset.filter, select.value]));
+      for (const item of document.querySelectorAll('.mail-item'))
+        item.hidden = Object.entries(chosen).some(([key, value]) => value && item.dataset[key] !== value);
+      counts();
+      try { localStorage.setItem(filterKey, JSON.stringify(chosen)); } catch { /* the choice lives for this visit */ }
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(filterKey)) || {};
+      for (const select of filters) if ([...select.options].some(o => o.value === saved[select.dataset.filter])) select.value = saved[select.dataset.filter];
+    } catch { /* no saved choice */ }
+    for (const select of filters) select.onchange = filter;
+    // The keeper works one place at a sitting: the places left open last time open again.
+    const sections = [...document.querySelectorAll('.mail-section')], openKey = 'familiar-correspondence-open:' + config.family_id;
+    try {
+      const open = JSON.parse(localStorage.getItem(openKey));
+      if (Array.isArray(open)) for (const section of sections) section.open = open.includes(section.dataset.place);
+    } catch { /* first visit: the most urgent place is open */ }
+    for (const section of sections) section.addEventListener('toggle', () => {
+      try { localStorage.setItem(openKey, JSON.stringify(sections.filter(s => s.open).map(s => s.dataset.place))); } catch { /* this visit only */ }
+    });
+    const openAddressed = () => {
+      const id = decodeURIComponent(location.hash.replace(/^#(document-)?/, ''));
+      const row = rows.get(id)?.[0];
+      if (!row) return;
+      const item = row.closest('.mail-item');
+      if (item.hidden) { for (const select of filters) select.value = ''; filter(); }
+      for (let up = row.closest('details'); up; up = up.parentElement.closest('details')) up.open = true;
       if (selected?.row !== row) row.click();
       row.focus({preventScroll: true});
-      row.scrollIntoView({block: 'nearest'});
-    });
+      row.scrollIntoView({block: wide.matches ? 'center' : 'start'});
+    };
     wide.addEventListener('change', place);
     const family = config.family_id + ':' + (window.familiarDeskUser?.sub || 'local');
     for (const [subject, triggers] of rows) {
@@ -49,7 +72,7 @@
       const save = () => { try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* keep the live draft */ } };
       for (const row of triggers) row.onclick = () => {
         const wasSelected = selected?.row === row; close();
-        if (!wasSelected) { selected = {home: card, row, detail}; detail.hidden = false; row.setAttribute('aria-expanded', 'true'); place(); }
+        if (!wasSelected) { selected = {home: card, row, detail}; detail.hidden = false; row.setAttribute('aria-expanded', 'true'); place(); pane.scrollTop = 0; address(subject); }
       };
       const setState = (state, icon) => {
         card.dataset.state = state;
@@ -89,7 +112,7 @@
             const item = {id: draft.reply, text}; (draft.received ||= []).push(item); showReply(item);
             detail.querySelector('textarea').value = ''; draft.text = ''; delete draft.reply; button.disabled = false;
           }
-          save(); refreshRecommendations();
+          save();
         } catch { status.textContent = w.failed; button.disabled = false; }
       };
       detail.querySelectorAll('[data-copy]').forEach(button => button.onclick = async () => {
@@ -107,7 +130,9 @@
       if (['sent', 'answered'].includes(card.dataset.state)) for (const item of draft.received) showReply(item);
       save();
     }
-    refreshRecommendations();
+    filter();
+    openAddressed();
+    addEventListener('hashchange', openAddressed);
   }
   if (window.familiarDeskSend) start(); else document.addEventListener('familiar-desk-ready', start, {once: true});
 })();

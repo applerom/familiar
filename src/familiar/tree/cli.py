@@ -28,6 +28,7 @@ def register(commands):
     person = actions.add_parser("person")
     person.add_argument("person")
     actions.add_parser('duplicates', help='List likely repeats and conflicts for the family editor')
+    actions.add_parser('papers', help='List papers a person cites twice that no record or archive address joins')
     surname = actions.add_parser('surname', help='One reversible display spelling per clan')
     surname_actions = surname.add_subparsers(dest='surname_action', required=True)
     surname_set = surname_actions.add_parser('set')
@@ -37,11 +38,59 @@ def register(commands):
                              help='Equivalent literal surname spelling; repeat for every variant')
     surname_set.add_argument('--person', action='append', default=[],
                              help='Limit the decision to these person ids; otherwise match equivalent surnames')
+    names = actions.add_parser('names', help='Saved names in the reader’s language')
+    name_actions = names.add_subparsers(dest='name_action', required=True)
+    name_actions.add_parser('fill', help='Write only missing reader-language forms')
+    name_set = name_actions.add_parser('set', help='Correct one reader-language form')
+    name_set.add_argument('person')
+    name_set.add_argument('language')
+    name_set.add_argument('--given')
+    name_set.add_argument('--surname')
+    name_set.add_argument('--spouse', help='Correct the surname used in this marriage')
+    places = actions.add_parser('places', help='Saved names of places in the reader’s language')
+    places.add_argument('place_action', choices=['set'])
+    places.add_argument('place')
+    places.add_argument('language')
+    places.add_argument('text')
+    story = actions.add_parser('story', help='Save the story on a person’s card')
+    story.add_argument('story_action', choices=['set'])
+    story.add_argument('person')
+    story.add_argument('language')
+    words = story.add_mutually_exclusive_group(required=True)
+    words.add_argument('--text')
+    words.add_argument('--file', type=Path, help='Read the story as UTF-8 text')
     parser.set_defaults(run=run)
 
 
 def run(args):
     instance = Instance(args.root)
+    if args.tree_action == 'story':
+        from familiar.instance.edition import set_story
+        try:
+            text = args.file.read_text(encoding='utf-8-sig') if args.file is not None else args.text
+            print(json.dumps(set_story(instance, args.person, args.language, text), ensure_ascii=False))
+            return 0
+        except (ValueError, OSError, TypeError, RuntimeError) as exc:
+            print(str(exc))
+            return 1
+    if args.tree_action == 'names':
+        from .name_fill import save_missing, set_name
+        try:
+            result = (save_missing(instance) if args.name_action == 'fill' else
+                      set_name(instance, args.person, args.language, args.given, args.surname, args.spouse))
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
+        except (ValueError, OSError, TypeError) as exc:
+            print(str(exc))
+            return 1
+    if args.tree_action == 'places':
+        from familiar.reader.card_reading import set_place
+        try:
+            print(json.dumps(set_place(instance, args.place, args.language, args.text), ensure_ascii=False))
+            return 0
+        except (ValueError, OSError, TypeError) as exc:
+            print(str(exc))
+            return 1
     if args.tree_action == 'duplicates':
         from .duplicates import audit
         try:
@@ -50,6 +99,12 @@ def run(args):
         except ValueError as exc:
             print(str(exc))
             return 1
+    if args.tree_action == 'papers':
+        from familiar.instance.gate import fixed_inputs
+        from .papers import repeats
+        with fixed_inputs():
+            print(json.dumps(repeats(instance), ensure_ascii=False, indent=2))
+        return 0
     if args.tree_action == 'surname':
         from .surnames import set_form
         try:

@@ -1,0 +1,290 @@
+# What the chronicle of a land tries to hold (method/land-chronicle.md).
+# tier: 1 = lay for every land, cheap and proven to explain a family's turn;
+#       2 = lay when a special year or a turn asks, or when one table gives it;
+#       3 = lay for a scene or when an anomaly points there.
+# kind: series (a number per year), event (a dated happening), regime (a span of rule).
+# ring: the nearest ring where the fact is usually recorded.
+# exposed: whom it touches, for the overlay: all | infants 0-1 | children 0-9 | youth 15-25 |
+#          men 20-45 | women 15-45 | householders 25-60 | old 60+ ; several separated by commas.
+# world: a source that covers continents or countries and can be cut for any land.
+# local: the family of sources that settles it for the village.
+
+[parish-pulse]
+lens = "population"
+kind = "series"
+ring = "parish"
+tier = 1
+explains = "Special years of the place itself: mortality peaks, births lost, weddings after a crisis."
+exposed = "all"
+world = ""
+local = "Births, marriages and deaths per year and month from the registers or their index, with each year's coverage."
+
+[infant-and-child-deaths]
+lens = "health"
+kind = "series"
+ring = "parish"
+tier = 1
+explains = "Whether a peak was an epidemic of children, a famine or a war; which houses lost several at once."
+exposed = "infants 0-1, children 0-9"
+world = ""
+local = "Deaths by age and month, causes where written."
+
+[state-and-administration]
+lens = "state"
+kind = "regime"
+ring = "country"
+tier = 1
+explains = "Which power, law and office made the papers; what nobody in the house could choose."
+exposed = "all"
+world = "Border and state chronologies."
+local = "The pack's chronology; local date when the new power actually arrived."
+
+[legal-status-and-land]
+lens = "state"
+kind = "regime"
+ring = "district"
+tier = 1
+explains = "Serf, free, noble or townsman; dues, redemption, allotments, collectivisation: who held the ground and on what terms."
+exposed = "householders 25-60"
+world = ""
+local = "Inventories, revision lists, redemption acts, land surveys, farm and kolkhoz founding dates."
+
+[parish-and-rite]
+lens = "faith"
+kind = "regime"
+ring = "parish"
+tier = 1
+explains = "Where each rite's acts were written, forced changes of rite, closed churches, the road to another parish."
+exposed = "all"
+world = ""
+local = "Visitations, decrees on parishes, registers of neighbouring communities, dates of closing and reopening."
+
+[war-on-this-road]
+lens = "conflict"
+kind = "event"
+ring = "district"
+tier = 1
+explains = "Passage of armies, front lines, occupation, requisitions, evacuation; a death peak or a gap in the books."
+exposed = "all"
+world = "Campaign chronologies, front maps, conflict datasets for the modern period."
+local = "Unit journals, requisition rolls, refugee and evacuation lists, parish notes."
+
+[levies-and-call-ups]
+lens = "conflict"
+kind = "event"
+ring = "district"
+tier = 1
+explains = "Who was taken and when: recruit levies, conscription classes, mobilisations, labour drafts."
+exposed = "men 20-45"
+world = "Dates of levies and mobilisations by state."
+local = "Recruit lists, call-up books, loss and prisoner registers, lists of returned soldiers."
+
+[epidemics-and-famines]
+lens = "health"
+kind = "event"
+ring = "province"
+tier = 1
+explains = "Cholera, typhus, smallpox, influenza and hunger years that the parish pulse shows as peaks."
+exposed = "infants 0-1, children 0-9, old 60+"
+world = "Chronologies of pandemics and famines."
+local = "Sanitary reports, governor's reviews, causes in death acts, burial grounds."
+
+[households-and-people]
+lens = "population"
+kind = "series"
+ring = "village"
+tier = 1
+explains = "How large the village and its neighbours were; the surname's share; growth, emptying, resettlement."
+exposed = "all"
+world = "National censuses and gazetteers of settlements."
+local = "Revision and household lists, inventories, gazetteers and censuses for the village and every place in the radar."
+
+[radar-of-places]
+lens = "landscape"
+kind = "regime"
+ring = "parish"
+tier = 1
+explains = "Whom people could meet: the same parish, market, estate, commune and road; where brides and godparents came from."
+exposed = "youth 15-25"
+world = "Historical topographic maps of two or three epochs."
+local = "Villages of the marriage partners and witnesses per decade from the registers; estate and commune lists."
+
+[summer-wetness]
+lens = "weather"
+kind = "series"
+ring = "province"
+tier = 2
+explains = "Drought and wet summers behind a failed harvest."
+exposed = "all"
+world = "Tree-ring drought atlases by grid cell (Old World Drought Atlas and its relatives)."
+local = "Harvest reports, prices the following winter, notes in registers and papers."
+
+[seasonal-temperature]
+lens = "weather"
+kind = "series"
+ring = "province"
+tier = 2
+explains = "Hard winters, late springs, cold summers; the year without a summer."
+exposed = "infants 0-1, old 60+"
+world = "Gridded seasonal reconstructions for the continent; long station records of the nearest cities."
+local = "Station history nearest the village, river freeze and flood dates, diaries and newspapers."
+
+[harvest]
+lens = "weather"
+kind = "series"
+ring = "province"
+tier = 2
+explains = "Bread for the year: failures precede hunger, debt, emigration and delayed weddings."
+exposed = "all"
+world = "National and provincial harvest statistics."
+local = "Governor's reviews, estate accounts, relief lists, seed loans."
+
+[bread-prices-and-wages]
+lens = "economy"
+kind = "series"
+ring = "province"
+tier = 2
+explains = "What a day's work bought; dear years; the price of a horse, a cow, a ticket overseas."
+exposed = "householders 25-60"
+world = "Grain price and wage series of trading towns; national price indices."
+local = "Market reports of the town, price tables in the official paper, accounts and advertisements."
+
+[markets-and-fairs]
+lens = "economy"
+kind = "regime"
+ring = "parish"
+tier = 2
+explains = "The town people went to and on which day: where they sold, bought, heard news and met a spouse."
+exposed = "householders 25-60, youth 15-25"
+world = ""
+local = "Lists of markets and fairs by year, town privileges, directories, memoirs."
+
+[roads-and-rail]
+lens = "services"
+kind = "event"
+ring = "district"
+tier = 2
+explains = "When a road, bridge, railway or bus line shortened a journey: marriage field, seasonal work, emigration, call-up routes."
+exposed = "youth 15-25, men 20-45"
+world = "Opening dates of railway lines and state roads."
+local = "Maps of successive epochs, timetables, station lists, road-building accounts."
+
+[migration-waves]
+lens = "mobility"
+kind = "series"
+ring = "district"
+tier = 2
+explains = "Chains overseas, refugees, resettlement, deportation and return: who left with whom and who stayed."
+exposed = "youth 15-25, men 20-45"
+world = "Passenger lists and emigration statistics by port and province; repatriation totals."
+local = "Lists by last residence, refugee committees, resettlement and repatriation registers, passports."
+
+[repression-and-courts]
+lens = "justice"
+kind = "event"
+ring = "district"
+tier = 2
+explains = "Arrests, deportations, confiscations, trials: a household that vanishes from the lists."
+exposed = "householders 25-60"
+world = "Published lists of the repressed and deported."
+local = "Court and police registers, deportation echelons, rehabilitation files."
+
+[dues-and-taxes]
+lens = "economy"
+kind = "regime"
+ring = "district"
+tier = 2
+explains = "What the house owed the lord, the state and the church, and when it changed."
+exposed = "householders 25-60"
+world = ""
+local = "Inventories, tax rolls, redemption payments, compulsory deliveries."
+
+[school-and-literacy]
+lens = "culture"
+kind = "event"
+ring = "parish"
+tier = 2
+explains = "Who could sign, in which language children were taught, when a school opened or changed its language."
+exposed = "children 0-9"
+world = "Literacy by province in the censuses."
+local = "School lists and chronicles, signatures on acts."
+
+[trades-and-works]
+lens = "livelihood"
+kind = "event"
+ring = "district"
+tier = 2
+explains = "Mills, distilleries, factories, quarries, forest work, crafts: what a second son could do besides the land."
+exposed = "men 20-45"
+world = "Industrial directories and factory lists by province."
+local = "Directories of trades, estate accounts, licences, pay lists."
+
+[fires-floods-and-losses]
+lens = "landscape"
+kind = "event"
+ring = "village"
+tier = 2
+explains = "A burnt village, a flood, a cattle plague: rebuilding, debt, a move."
+exposed = "householders 25-60"
+world = ""
+local = "Insurance and relief lists, newspapers, parish notes."
+
+[rulers-and-orders]
+lens = "state"
+kind = "event"
+ring = "province"
+tier = 3
+explains = "A governor's or commissar's order that changed daily life: language of prayer, passports, markets, schools."
+exposed = "all"
+world = ""
+local = "Official provincial papers, circulars, memoirs."
+
+[light-and-wires]
+lens = "services"
+kind = "event"
+ring = "village"
+tier = 3
+explains = "First post, telegraph, telephone, electricity, radio, television, bus: a scene a grandchild can see."
+exposed = "all"
+world = "National dates of each service."
+local = "Connection acts, directories, district newspapers, kolkhoz and commune minutes."
+
+[shops-and-goods]
+lens = "economy"
+kind = "event"
+ring = "parish"
+tier = 3
+explains = "What was sold and for how much: the everyday bank of things for a scene."
+exposed = "all"
+world = ""
+local = "Advertisements, address books, licences, cooperative reports."
+
+[sky-and-signs]
+lens = "sky"
+kind = "event"
+ring = "world"
+tier = 3
+explains = "An eclipse, a comet, an aurora or an eruption's haze the village could see and remember."
+exposed = "all"
+world = "Eclipse catalogues, comet lists, volcanic eruption histories."
+local = "A local observer, a newspaper, a parish note."
+
+[feasts-and-gatherings]
+lens = "culture"
+kind = "regime"
+ring = "parish"
+tier = 3
+explains = "The parish feast, pilgrimages, fairs of the year: when the whole district met."
+exposed = "youth 15-25"
+world = ""
+local = "Church calendars, visitations, press, memoirs."
+
+[records-kept]
+lens = "records"
+kind = "regime"
+ring = "parish"
+tier = 1
+explains = "Which years and villages the books and their indexes cover: a silence of the family or of the paper."
+exposed = "all"
+world = ""
+local = "Book boundaries, inventories of originals and duplicates, index coverage by year."

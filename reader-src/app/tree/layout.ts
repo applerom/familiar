@@ -3,6 +3,7 @@ import {isPerson,type Model,type Slot} from './model';
 export type Tile = {
   id: string; x: number; y: number; w: number; h: number;
   gen: number; status: string; scale: number; compact: boolean; fade: number; color?: string; stackLayers: number;
+  spouse?: string;
   /** A generation nobody has found yet, between a person and a possible ancestor: drawn as haze, not as a card. */
   gap?: boolean;
   /** On a missing generation: who in the tree may stand there (the possible ancestor's own child of a fitting age). */
@@ -16,7 +17,7 @@ export type Tile = {
   /** On the family's main line, reached by an assumption rather than a document: a light haze behind the card. */
   assumed?: boolean;
 };
-type Link = {key: string; d: string; gen: number; status: string; kind: 'parent' | 'union' | 'child' | 'more'; color?: string; ids: string[]};
+type Link = {key: string; d: string; gen: number; status: string; kind: 'parent' | 'union' | 'child' | 'more'; color?: string; ids: string[]; bridge?: boolean};
 type Box = {x0: number; x1: number; y0: number; y1: number};
 export type Layout = {
   tiles: Tile[]; links: Link[]; width: number; height: number; box: Box; near: Box;
@@ -74,8 +75,13 @@ function wrapped(name: string, room: number) {
   return lines;
 }
 
-function rootsFor(m: Model, center: string) {
-  const mate = m.spouses(center).find(id => isPerson(m.info[id]));
+export function treeSpouse(m: Model, center: string, preferred?: string) {
+  const spouses = m.spouses(center).filter(id => isPerson(m.info[id]));
+  return preferred && spouses.includes(preferred) ? preferred : spouses[0];
+}
+
+function rootsFor(m: Model, center: string, spouse?: string) {
+  const mate = treeSpouse(m, center, spouse);
   if (!mate) return [center];
   return m.husbands.has(mate) && !m.husbands.has(center) ? [mate, center] : [center, mate];
 }
@@ -139,6 +145,24 @@ function ancestorRows(m: Model, roots: string[], level: number) {
       }
     }
   }
+  // A shared parent was placed by the first child alone. Turn each pair towards
+  // its siblings before assigning space, so their own ancestors turn with them.
+  if (links.length > rows.slice(1).reduce((n, row) => n + row.length, 0)) {
+    const side = new Map<Ancestor, number>();
+    const first = new Map<Ancestor, Ancestor>();
+    for (const {child, parent} of links) {
+      const sibling = first.get(parent);
+      if (!sibling) first.set(parent, child);
+      else if (sibling.gen === child.gen) {
+        side.set(sibling, 1);
+        side.set(child, -1);
+      }
+    }
+    for (const row of rows) for (const node of row) {
+      const [a, b] = node.parents;
+      if (b && (side.get(a) || 0) > (side.get(b) || 0)) node.parents.reverse();
+    }
+  }
   return {rows, links};
 }
 
@@ -159,22 +183,22 @@ export function depthFor(m: Model, center: string) {
 }
 
 /** How many generations of ancestors can be drawn, and how many the screen shows comfortably at first. */
-export function levelRange(m: Model, center: string, viewport: number, room: number) {
-  const rows = ancestorRows(m, rootsFor(m, center), Infinity).rows;
+export function levelRange(m: Model, center: string, viewport: number, room: number, spouse?: string) {
+  const rows = ancestorRows(m, rootsFor(m, center, spouse), Infinity).rows;
   const turns = rows.flatMap((row, gen) => gen && row.some(tile => !tile.gap) ? [gen] : []);
   const max = turns.at(-1) || 1;
   // The first picture keeps every drawn row readable: names, not initials.
   let auto = 1;
   for (let level = Math.min(max, 5); level > 1; level--) {
-    const drawn = layoutTree(m, center, viewport, level, room);
+    const drawn = layoutTree(m, center, viewport, level, room, spouse);
     if (drawn.tightest >= 44 && drawn.height * .7 <= room) { auto = level; break; }
   }
   return {max, auto: Math.max(auto, Math.min(2, max)), turns};
 }
 
 /** Project older rows towards the horizon, then give overlapping tiles room horizontally. */
-export function layoutTree(m: Model, center: string, viewport: number, level = depthFor(m, center), room = 0): Layout {
-  const roots = rootsFor(m, center);
+export function layoutTree(m: Model, center: string, viewport: number, level = depthFor(m, center), room = 0, spouse?: string): Layout {
+  const roots = rootsFor(m, center, spouse);
   const {rows, links: parentLinks} = ancestorRows(m, roots, level);
   const narrow = viewport < 560;
   const axis = viewport / 2;
@@ -207,23 +231,28 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
   const partner = new Map<string, string>();
   const parentsOf = new Map<string, string[]>();
   for (const {child, parent} of parentLinks) parentsOf.set(child.id, [...parentsOf.get(child.id) || [], parent.id]);
-  for (const pair of parentsOf.values()) if (pair.length === 2) { partner.set(pair[0], pair[1]); partner.set(pair[1], pair[0]); }
+  for (const pair of parentsOf.values()) if (pair.length === 2) {
+    if (!partner.has(pair[0])) partner.set(pair[0], pair[1]);
+    if (!partner.has(pair[1])) partner.set(pair[1], pair[0]);
+  }
+  if (roots.length === 2) { partner.set(roots[0], roots[1]); partner.set(roots[1], roots[0]); }
   const tone = (n: Ancestor) => n.gap ? n.color : m.tone(n.id)?.color;
 
   const tiles: Tile[] = [];
   const tileById = new Map<string, Tile>();
   // A tile is either a full card of a near generation or a compact one: a card drawn at `scale`,
   // narrower when its row has to share the width of the screen with many others.
-  const card = (id: string, gen: number, status: string, w: number, compact = false): Tile => {
+  const card = (id: string, gen: number, status: string, w: number, compact = false, spouse = partner.get(id)): Tile => {
     const scale = compact ? Math.min(1.15, w / BASE) : 1;
-    const name = m.info[id]?.treeName || '';
+    const name = m.info[id] && m.familyName(id, spouse);
     const font = gen === 0 ? 16 : gen === 1 ? 14 : 12.5;
     const base = gen === 0 ? 68 : 58;
     const h = compact ? Math.max(8, Math.round(54 * scale))
-      : Math.max(base, wrapped(name, Math.floor((w - 25) / (font * .58))) * font * 1.22 + 33);
+      : Math.max(base, wrapped(name ? name.tree : '', Math.floor((w - 25) / (font * .58))) * font * 1.22 + 33)
+        + (w >= 100 && name && name.maiden ? 13 : 0);
     if (m.info[id]?.knot) return {id, gen, status, w: Math.min(w, GAP_W), h: 14, scale, compact, fade: 1, x: 0, y: 0, stackLayers: 0};
     const stackLayers = id && gen >= 0 && w >= 40 ? m.siblingLayers(id) : 0;
-    return {id, gen, status, w, h, scale, compact, fade: gen < HISTORY_LEVEL ? 1 : .34 + scaleFor(gen) * .66,
+    return {id, gen, status, w, h, scale, compact, spouse, fade: gen < HISTORY_LEVEL ? 1 : .34 + scaleFor(gen) * .66,
       x: 0, y: 0, stackLayers, color: id ? m.tone(id)?.color : undefined};
   };
   const widths = [narrow ? 152 : 188, narrow ? 126 : 144, narrow ? 104 : BASE];
@@ -248,7 +277,8 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     const [from, to] = pair.length === 2 ? [pair[0].x + wide(pair[0]) + sky(1), pair[1].x - sky(1)] : [pair[0].x + 24, pair[0].x + pair[0].w - 24];
     const needs = rows.slice(crownLevel + 1).map((row, i) => {
       const gen = crownLevel + 1 + i, [l, b, r] = split(row);
-      return {clear: sky(gen) + needOf(b, gen) / 2, l: needOf(l, gen), r: needOf(r, gen)};
+      const half = needOf(b, gen) / 2;
+      return {clear: sky(gen), l: needOf(l, gen) + half, r: needOf(r, gen) + half};
     });
     let best = axis, score = -1;
     for (let at = Math.ceil(from); at <= to; at += 2) {
@@ -263,9 +293,10 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     const full = fullWidth(gen);
     // Every part of a row fits its room: a crowded crown gets narrower tiles instead of taking the other's half.
     // One generation, one size on both sides: a tile across the sky is never nearer than its own row.
-    const sized = (ordered: Ancestor[], room: number) => ordered.length ? Math.floor(full * Math.min(1, Math.max(0, room) / needOf(ordered, gen))) : Infinity;
-    const size = (...parts: [Ancestor[], number][]) => {
-      const w = gen === 0 ? full : Math.max(9, Math.min(nearer, ...parts.map(([ordered, room]) => sized(ordered, room))));
+    const sized = (ordered: Ancestor[], room: number, shared = 0) => ordered.length || shared
+      ? Math.floor(full * Math.min(1, Math.max(0, room) / (needOf(ordered, gen) + shared))) : Infinity;
+    const size = (...parts: [Ancestor[], number, number?][]) => {
+      const w = gen === 0 ? full : Math.max(9, Math.min(nearer, ...parts.map(part => sized(...part))));
       nearer = w;
       if (gen) tightest = Math.min(tightest, w);
       return w;
@@ -318,8 +349,12 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     else {
       if (Number.isNaN(seam)) seam = findSeam(pair);
       const [left, both, right] = split(ordered);
-      const room = sky(gen) + needOf(both, gen) / 2;
-      const w = size([both, budget / 3], [left, seam - room - axis + budget / 2], [right, axis + budget / 2 - seam - room]);
+      // The shared cards shrink with their neighbours. Reserving their full
+      // width here would squeeze the entire row to dots on a phone.
+      const room = sky(gen);
+      const half = needOf(both, gen) / 2;
+      const w = size([both, budget / 3], [left, seam - room - axis + budget / 2, half],
+        [right, axis + budget / 2 - seam - room, half]);
       // A shared ancestor stands in the middle of the sky, and its branches cross the sky to both crowns.
       const middle = lay(both, w, seam - budget / 6, seam + budget / 6, seam);
       let clear = sky(gen);
@@ -328,7 +363,15 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
         for (const tile of middle) tile.x += seam - (x0 + x1) / 2;
         clear += (x1 - x0) / 2;
       }
-      cards = [...lay(left, w, axis - budget / 2, seam - clear, crowns[0].x), ...middle, ...lay(right, w, seam + clear, axis + budget / 2, crowns[1].x)];
+      const west = lay(left, w, axis - budget / 2, seam - clear, crowns[0].x);
+      // At minimum card size a crown can overflow. Let it grow outwards,
+      // never across the seam on top of the other family's cards.
+      const end = west.at(-1);
+      if (end) {
+        const overflow = end.x + wide(end) - (seam - clear);
+        if (overflow > 0) for (const tile of west) tile.x -= overflow;
+      }
+      cards = [...west, ...middle, ...lay(right, w, seam + clear, axis + budget / 2, crowns[1].x)];
     }
     if (gen === 0) pair = cards;
     for (const tile of cards) tileById.set(tile.id, tile);
@@ -361,9 +404,12 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
 
   const links: Link[] = [];
   const midX = (tile: Tile) => tile.x + tile.w / 2;
+  const isKnot = (tile: Tile) => m.info[tile.id]?.knot;
+  const topOf = (tile: Tile) => tile.y + (isKnot(tile) ? tile.h / 2 : 0);
+  const bottomOf = (tile: Tile) => tile.y + (isKnot(tile) ? tile.h / 2 : tile.h);
   for (const tile of cut) {
     const rise = Math.max(10, Math.round(22 * tile.scale));
-    links.push({key: 'more:' + tile.id, d: `M${midX(tile)},${tile.y} v${-rise}`, gen: tile.gen, status: 'hypothesis',
+    links.push({key: 'more:' + tile.id, d: `M${midX(tile)},${topOf(tile)} v${-rise}`, gen: tile.gen, status: 'hypothesis',
       kind: 'more', color: tile.color, ids: [tile.id]});
   }
   // The couple in the middle is joined by a ring; their children hang from it.
@@ -379,10 +425,15 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
   // that joins the couple in the middle, so a child always hangs from the ring of the parents.
   const byChild = new Map<string, typeof parentLinks>();
   for (const link of parentLinks) byChild.set(link.child.id, [...byChild.get(link.child.id) || [], link]);
-  for (const [childId, pair] of byChild) {
-    const child = tileById.get(childId)!;
+  // Two siblings with both parents drawn inevitably have a crossing. Leave
+  // paper under the branch going over it, so it cannot look like a junction.
+  const rightmost = new Map<number, number>();
+  for (const row of rowTiles) for (const child of row) {
+    const childId = child.id;
+    const pair = byChild.get(childId);
+    if (!pair) continue;
     const above = pair.map(link => tileById.get(link.parent.id)!).filter(to => to.gen > child.gen);
-    const fall = above.length === 2 ? child.y - Math.max(...above.map(to => to.y + to.h)) : 0;
+    const fall = above.length === 2 && !isKnot(child) ? topOf(child) - Math.max(...above.map(bottomOf)) : 0;
     const r = Math.max(3, RING * Math.min(1, child.scale));
     const stem = Math.max(2, Math.round(r * .6));
     // The ring rides above the child's stack of siblings. Rows in the haze keep the plain fork.
@@ -391,16 +442,19 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
     const x = midX(child);
     for (const {parent, status} of pair) {
       const to = tileById.get(parent.id)!;
-      const d = to.gen > child.gen ? curve(x, ring ? ring - r : child.y, midX(to), to.y + to.h) : curve(x, child.y, midX(to), to.y);
-      links.push({key: JSON.stringify([childId, parent.id]), d, gen: to.gen, status, kind: 'parent', color: to.color, ids: [childId, parent.id]});
+      const d = to.gen > child.gen ? curve(x, ring ? ring - r : topOf(child), midX(to), bottomOf(to)) : curve(x, topOf(child), midX(to), topOf(to));
+      const bridge = to.gen === child.gen + 1 && midX(to) < (rightmost.get(to.gen) ?? -Infinity);
+      links.push({key: JSON.stringify([childId, parent.id]), d, gen: to.gen, status, kind: 'parent', color: to.color, ids: [childId, parent.id], bridge});
       // Son or grandson, drawn as a son: a little haze halfway up the link says who may stand between, by name.
       const second = child.gap || to.gap || to.gen <= child.gen ? undefined : m.secondWay(childId);
       if (second?.kind === 'between' && second.above === parent.id && !tileById.has(second.via)) {
-        const top = to.y + to.h, h = Math.min(30, (child.y - top) * .5);
+        const top = bottomOf(to), h = Math.min(30, (topOf(child) - top) * .5);
         if (h >= 14) tiles.push({id: `gap-hint:${childId}`, gen: child.gen, status, w: GAP_W, h, scale: child.scale, compact: true, fade: child.fade,
           x: (x + midX(to)) / 2 - GAP_W / 2, y: (top + (ring ? ring - r : child.y)) / 2 - h / 2, stackLayers: 0, color: to.color, gap: true, hint: second.via});
       }
     }
+    for (const to of above) if (to.gen === child.gen + 1)
+      rightmost.set(to.gen, Math.max(rightmost.get(to.gen) ?? -Infinity, midX(to)));
     if (ring) links.push({key: 'ring:' + childId, gen: child.gen + 1, status: 'export', kind: 'union', ids: [childId, ...above.map(to => to.id)],
       d: `M${x - r},${ring} a${r},${r} 0 1,0 ${r * 2},0 a${r},${r} 0 1,0 ${-r * 2},0 M${x},${ring + r} V${child.y}`});
   }
@@ -473,24 +527,25 @@ export function layoutTree(m: Model, center: string, viewport: number, level = d
         familyBottom = Math.max(familyBottom, haze.y + haze.h);
         return;
       }
-      const parents = m.parents(id);
-      const parentSlots = [...parents.slots, ...parents.extra];
-      const slot = parentSlots.find(p => p?.id === center) || parentSlots.find(p => p && roots.includes(p.id));
-      const status = kind === 'union' ? m.connectionStatus(m.spouseConnection(center, id)) : slot ? own(slot) : 'export';
-      const tile = card(id, -1, status, w);
+      const partner = roots.find(pid => pid !== center);
+      const ties = kind === 'child' ? m.childConnections(id, center, partner) : [];
+      const [slot] = ties.length ? ties : kind === 'child' && partner ? m.childConnections(id, partner) : [];
+      const status = kind === 'union' ? m.connectionStatus(m.spouseConnection(center, id))
+        : ties.length === 2 ? weaker(own(ties[0]), own(ties[1])) : slot ? own(slot) : 'export';
+      const tile = card(id, -1, status, w, false, kind === 'union' ? center : undefined);
       if (slot?.main && kind === 'child' && !['export', 'verified'].includes(status)) tile.assumed = true;
       tile.x = slotAt(i) + shift;
       tile.y = lower;
       const focus = tileById.get(kind === 'child' && slot ? slot.id : center)!;
-      const shared = kind === 'child' && roots.length === 2 && roots.every(pid => parents.slots.some(p => p?.id === pid));
+      const shared = ties.length === 2;
       const from = shared && rootJoint ? rootJoint : {x: midX(focus), y: focus.y + focus.h, bottom: focus.y + focus.h};
       const x = from.x, y = from.y;
-      if (kind === 'child' && row.length > 12) {
+      if (kind === 'child' && row.length > 12 && !isKnot(tile)) {
         const key = JSON.stringify([x, status]);
         if (!wideChildren.has(key)) wideChildren.set(key, {x, y, status, stops: []});
         wideChildren.get(key)!.stops.push(midX(tile));
       } else {
-        links.push({key: JSON.stringify([kind, center, id]), d: curve(from.x, from.y, midX(tile), lower), gen: 1, status, kind,
+        links.push({key: JSON.stringify([kind, center, id]), d: curve(from.x, from.y, midX(tile), topOf(tile)), gen: 1, status, kind,
           ids: shared ? [id, ...roots] : [id, focus.id]});
       }
       tiles.push(tile);

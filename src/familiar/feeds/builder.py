@@ -78,6 +78,8 @@ class _Feed:
         self.pictures = read(self.dir / 'pictures.json', {})
         self.keepsakes = read(self.dir / 'keepsakes.json', {})
         self.documents = read(self.dir / 'documents.json', {})
+        from familiar.instance.paper_withdrawals import Withdrawals
+        self.withdrawals = Withdrawals(context.get())
         self.tr = read(self.dir / 'translations.json', {})
         self.links = read(self.dir / 'links.json', {})
         self.names = read(self.dir / 'names.json', {})
@@ -181,10 +183,11 @@ class _Feed:
             self.hole(where, f'document "{spec["doc"]}": crop numbers {pick} outside 1..{len(sn)}', 'feed.source-selection')
             return None
         s = [sn[n - 1] for n in pick]
+        erased = (self.withdrawals.linked(d.get('record')) or {}).get('erased')
         for x in s:
-            if x.get('asset') and not asset_exists(x['asset']):
+            if x.get('asset') and not erased and not asset_exists(x['asset']):
                 self.hole(where, f'crop file {x["asset"]} is missing', 'feed.source-selection')
-        if d.get('full') and not asset_exists(d['full']):
+        if d.get('full') and not erased and not asset_exists(d['full']):
             self.hole(where, f'full page {d["full"]} is missing', 'feed.local-asset')
         s = [{**x, **size_fields(context.get(), x.get('asset'))} for x in s]
         r = {'asset': s[0]['asset'], 'read': s[0]['read'], **{k: s[0][k] for k in ('width', 'height') if k in s[0]}}

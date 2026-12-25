@@ -1,0 +1,26 @@
+.wind-view,.tram-scene{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 2px 6px #66371733;background:#193744}
+.wind-run svg{display:block;width:100%;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.wind-view svg{cursor:crosshair}
+.sea-meter,.run-controls,.wind-modes,.wind-goal{display:flex;align-items:center;gap:9px}
+.sea-meter,.wind-modes{justify-content:space-between}
+.sea-meter{font:800 16px/1.3 var(--font-ui);margin:-4px 0 6px}
+.sea-meter i{font-style:normal;font-variant-numeric:tabular-nums}
+.sea-meter b{color:#21614e}
+.sea-meter button,.wind-modes button{min-height:44px;padding:5px 12px;border:1px solid #b39870;border-radius:40px;font:750 14px/1.25 var(--font-ui);color:var(--deep)}
+.sea-meter button{min-width:44px}
+.wind-modes button[aria-pressed=true]{color:white;background:#723833}
+.wind-view .wind-wait{position:absolute;inset:0;background:#0b283cc9;color:white;font:650 24px/1 var(--font-story);width:100%;height:100%}
+.run-controls{margin-top:14px;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.workshop .run-controls button{display:flex;align-items:center;justify-content:center;flex:1;font:650 30px/1 var(--font-ui);background:#235451;color:white;border-radius:15px;box-shadow:0 4px #172f36;min-height:58px;touch-action:none;user-select:none}
+.workshop .run-controls button:last-child{flex:1.75;font-size:clamp(16px,4vw,20px);background:#af4228;box-shadow:0 4px #702c21}
+.run-controls button:active{translate:0 3px;box-shadow:none}
+.wind-goal{min-height:68px;margin:6px 0 4px;font:650 clamp(14px,3vw,16px)/1.35 var(--font-ui)}
+.wind-goal b{color:#a53624;font-size:26px}
+.wind-run h2{margin-top:10px}
+.tram-scene>div{height:5px;background:#1a3e45}
+.tram-scene>div span{display:block;height:100%;background:#fdba59}
+.tram-scene+.work-actions button{flex:auto;min-height:54px;font-size:17px}
+@media(min-width:650px){.workshop.ocean article{width:min(90%,710px)}.workshop .run-controls button{min-height:66px}.wind-goal{min-height:46px}}
+@media(max-height:700px) and (min-width:620px){.workshop.ocean article{width:min(88%,570px)}}
+@media(prefers-reduced-motion:no-preference){.tram-wave{animation:wind-wave .5s ease-in-out infinite alternate;transform-origin:12px 3px}}
+@keyframes wind-wave{to{transform:rotate(28deg)}}

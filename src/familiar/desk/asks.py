@@ -290,11 +290,12 @@ def invitations(active, graph, data, asks, feedback, w, months, language, tr, lo
     for pid, person in graph['people'].items():
         for row in person.get('amendments', []) if pid in deceased and family.askable(pid) else ():
             if row['state'] == 'proposed' and row['weight'] >= blanks.GUESS_FROM:
-                guess, original = told(row['value'], row['field'], pid), text(row['original'], pid)
+                guess = told(row['value'], row['field'], pid)
+                original = text(row['original'], pid) if row.get('original') else ''
                 if not names.search(guess) and not names.search(original):
                     slot(pid, row['field'], 'amendment:' + row['id'], guess=guess,
-                         told=w['told' if row['origin'] == 'memory' else 'read'].format(value=original),
-                         amendment_revision=row['revision'])
+                         amendment_revision=row['revision'],
+                         **({'told': w['read'].format(value=original)} if original else {}))
     for pid, items in blanks.offers(family, data.rows['versions'], feedback, asks).items():
         for item in items:
             guess = (item.get('guess') or {}) if pid in deceased else {}

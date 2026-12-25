@@ -1,8 +1,17 @@
 <Why_Graph_Shard project="Familiar" CAPABILITY="CAP-TREE">
+  <MODULE_TREE_CUT ID="MOD-TREE-CUT" FILE="src/familiar/tree/cut.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The walk stays inside the given people. Partners do not bring another line.</INVARIANT>
+  </MODULE_TREE_CUT>
+  <MODULE_PAPER_IDENTITY ID="MOD-PAPER-IDENTITY" FILE="src/familiar/tree/papers.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">One picture of several acts does not join their paper identities. Each original citation survives a grouping.</INVARIANT>
+  </MODULE_PAPER_IDENTITY>
   <FEATURE_TREE ID="FEAT-TREE" STATE="STARTED">
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-PAPER-IDENTITY"/>
     <INVARIANT REVIEW="engine lead">Clan forms and paternal spelling findings use birth surnames, excluding explicit married surnames and ambiguous names shared with a husband; source names remain literal.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A saved clan surname decision normalizes every matched person's display, retains literal source names, and derives a missing father's surname from identified children without assigning a mother's maiden name.</INVARIANT>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-TREE-SURNAMES"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-TREE-READER-NAMES"/>
+    <INVARIANT REVIEW="engine lead">Every saved reader name is composed from family name parts in that language, with a marriage-specific surname when one is known. Attributed names remain literal.</INVARIANT>
     <!-- Narrator metadata selects root; defaultViewer and narrator resolve aliases and survive canonical encoding. Snapshot placeholders and derived/basis survive the working graph, including parent edges. -->
     <INTENT>Combine canonical attributed snapshots, additive evidence, identity decisions and effective life assessments without family-specific engine code.</INTENT>
     <INVARIANT REVIEW="engine lead">Accepted cross-intake identity unifies cards without promoting imported hypotheses, and removing the decision restores the source graph.</INVARIANT>
@@ -10,6 +19,7 @@
     <INVARIANT REVIEW="engine lead">Rejected packages name their file, claim and cause in family checks and block every working or reader graph, including desk and reader delivery.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Final ancestry is acyclic and the root resolves after identity decisions.</INVARIANT>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-TREE-BUILDER"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-TREE-CUT"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-TREE-LIFE"/>
     <INVARIANT REVIEW="engine lead">Consumers can enrich pre-identity cards before applying decisions once.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Public presentation enrichment runs before one identity pass and cannot bypass the declared privacy projection.</INVARIANT>
@@ -30,31 +40,44 @@
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost">The checked reader retains links from both declared association files.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Snapshot and contribution note strings normalize to text objects before checks and publication.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The working reference index resolves active people and immutable merged ids.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Document intake projects the working view from its pinned transaction snapshot.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-TREE-SURNAMES"/>
     <!-- Normalization is cheaper than reading a cache entry; whole-graph checks remain. -->
     <REL TYPE="DEPENDS_ON" TARGET="MOD-TREE-LIFE"/>
   </MODULE_TREE_BUILDER>
   <MODULE_TREE_LIFE ID="MOD-TREE-LIFE" FILE="src/familiar/tree/life.py" STATE="IMPLEMENTED">
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">An age bound comes from the person's own birth or witnessed dated participation, using the latest possible year of the act.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A recorded death or a birth more than 110 years ago overrides a stored living flag. The family check names the original flag so it can be corrected at its source.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">A public age bound can come from a verified structured date on the person's own fact or event, their stated age, or a dated act which identifies them in a written role. A citation alone establishes no participation.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">An adopted parent link can bound an undated child's birth by a recorded parental death plus nine months or by the mother's latest birth year plus fifty.</INVARIANT>
     <INVARIANT REVIEW="engine lead">At home adopted family memory, imported kinship and combined cards can bound age. The public projection recomputes independently and strips life assessment metadata.</INVARIANT>
-    <INVARIANT REVIEW="engine lead">Outside, every original participant of a merge must independently qualify as deceased. At home a death attestation on the combined card may account for undated aliases.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">Outside, every separate original card must independently qualify as deceased. A retained imported alias can use the active card's dated age bound. A merge of two versions beyond the horizon retains deceased status despite a disagreement in their chronology.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Protective declarations on merged ids follow their active successors.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f3_public_name_and_kinship_and_private_address_exclusion">The family age horizon permits documents without changing public disclosure or overriding explicit living decisions.</INVARIANT>
     <INVARIANT REVIEW="engine lead">An explicit unknown decision retains protection in family display.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_life_decision_scope">Only an everywhere death decision grants the same disclosure to the public and the family.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">Recorded events set life status before proposals and presentation dates are applied. Import precautions carry no family declaration.</INVARIANT>
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">A paper dates its own participants. Citations and family links alone cannot lend its date to another card.</INVARIANT>
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">An adopted birth or baptism act can date a parent when it names both people and supports their verified relationship and the child's dated event.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">Citing a paper cannot date a person. A child's recorded birth can bound a parent's birth across a verified link.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">An adopted baptism act can bound a parent's birth when it names both people and supports their verified relationship and the child's dated event.</INVARIANT>
     <!-- Life assessment consumes only records adopted by authored family references, never unrelated collector drafts. -->
   </MODULE_TREE_LIFE>
   <MODULE_TREE_CONTRIBUTIONS ID="MOD-TREE-CONTRIBUTIONS" FILE="src/familiar/tree/contributions.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_rejected_contribution_leaves_the_tree_as_it_was">A package changes its own copies of the cards and links it reaches; a refused one leaves the accepted tree as it was.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_contribution_decisions_follow_path_order_after_a_retry">Revisions follow the declared package path order after resolving forward references, including link history, fact replacements and leading event dates.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost">Contributed spouse unions retain weight, basis and sources atomically with existing or newly added people.</INVARIANT>
     <INVARIANT REVIEW="engine lead">An existing unnamed person can receive sourced name parts through people, retaining the earlier name in working nameHistory.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Reader update order uses recorded dates and source ids so a clean archive preserves inspected bytes across filesystems.</INVARIANT>
     <!-- A replay cannot reactivate the same literal fact/evidence claim kept in retiredFacts. -->
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_workshop_note_leaves_reader_views_and_can_return">A workshop decision applies after sourced contributions and keeps the original text in the family instance.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The contribution gate accepts the method's declared fact statuses, including the graph's rejected status.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-TREE-REVISIONS"/>
   </MODULE_TREE_CONTRIBUTIONS>
-  <MODULE_TREE_REVISIONS ID="MOD-TREE-REVISIONS" FILE="src/familiar/tree/revisions.py" STATE="IMPLEMENTED"/>
+  <MODULE_TREE_REVISIONS ID="MOD-TREE-REVISIONS" FILE="src/familiar/tree/revisions.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_contribution_decisions_follow_path_order_after_a_retry">The last documentary birth and death on a card win in package order, with earlier readings kept in their inputs.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_contribution_decisions_follow_path_order_after_a_retry">Copies of a prior claim from later packages do not make a fact replacement ambiguous or restore a retired claim.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_workshop_note_cannot_archive_a_personal_claim">Workshop filing accepts legacy coverage and register descriptions. Person claims stay on the card until a documentary revision takes them up.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A documentary decision confirming a relationship keeps omitted confidence in the prior claim's history.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_workshop_note_cannot_archive_a_personal_claim">A workshop decision cannot remove a personal claim. An archived legacy instruction leaves separate card citations for its sources.</INVARIANT>
+  </MODULE_TREE_REVISIONS>
   <MODULE_TREE_IDENTITIES ID="MOD-TREE-IDENTITIES" FILE="src/familiar/tree/identities.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">An unspecified merge birth cannot mask a known date on either card.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">An accepted merge below 0.9 weighs only on the links a line crosses between the two cards.</INVARIANT>
@@ -70,6 +93,7 @@
   </MODULE_TREE_CLI>
   <MODULE_COMMAND ID="MOD-TREE-PERSON" FILE="src/familiar/tree/person.py" STATE="IMPLEMENTED"/>
   <MODULE_TREE_SURNAMES ID="MOD-TREE-SURNAMES" FILE="src/familiar/tree/surnames.py" STATE="IMPLEMENTED"/>
+  <MODULE_TREE_READER_NAMES ID="MOD-TREE-READER-NAMES" FILE="src/familiar/tree/reader_names.py" STATE="IMPLEMENTED"/>
   <MODULE_TREE_DUPLICATES ID="MOD-TREE-DUPLICATES" FILE="src/familiar/tree/duplicates.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">The editor's intake and whole-tree audit use the same comparison of active cards and expose disagreements without changing identity decisions.</INVARIANT>
   </MODULE_TREE_DUPLICATES>

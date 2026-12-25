@@ -2,14 +2,17 @@
 # PURPOSE: Accept researcher findings and explicit revisions atomically with provenance and resolved evidence.
 # PRD_REF: docs/PRD.md#TRUST
 # INVARIANTS:
-# - invalid packages leave the graph unchanged [review: engine lead]
+# - invalid packages leave the graph unchanged [test: tests/gate/test_data_guarantees.py::test_rejected_contribution_leaves_the_tree_as_it_was]
 # - contributed spouse unions retain weight, basis and sources with existing or newly contributed people [review: engine lead]
 # - sources-only packages publish no reader update [review: engine lead]
 # - duplicate source declarations name both owners and keep intake ownership explicit [review: engine lead]
 # - replayed claims cannot reactivate a fact retained in retiredFacts [review: engine lead]
 # - source references resolve across family packages, including mutual dependencies, without publishing rejected packages [review: engine lead]
+# - revision precedence follows package paths, independent of dependency passes [test: tests/gate/test_data_guarantees.py::test_contribution_decisions_follow_path_order_after_a_retry]
 # - displayed update order follows recorded dates and sources, never checkout file times [review: engine lead]
 # - people may fill an unnamed existing card with sourced name parts while retaining its earlier name [review: engine lead]
+# - workshop notes are checked after all sourced packages and leave their private filing decision intact [review: engine lead]
+# - a contribution accepts the fact statuses declared by the method, including rejected [review: engine lead]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE (the shared family boundary contract)
 # - docs/PRD.md#INSTANCE
@@ -21,13 +24,17 @@ import pickle
 import hashlib
 import json
 import re
+from collections import ChainMap
 from datetime import UTC, datetime
+from functools import partial
+
+from familiar.instance.research_forms import FACT_STATUSES
 
 
-def _read_package(path, project):
-    from familiar.instance.gate import require_assertions
+def _read_package(path, project, locate=None):
+    from familiar.instance.gate import file_text, is_file, require_assertions
 
-    pack = json.loads(path.read_text(encoding="utf-8-sig"))
+    pack = json.loads(file_text(path, "utf-8-sig"))
     require_assertions(pack)
     author = pack["author"]
     if (not isinstance(author, str) or author != path.parent.name
@@ -39,8 +46,9 @@ def _read_package(path, project):
         if not isinstance(source, dict):
             raise ValueError("Ожидается объект источника: " + sid)
         if source.get("local"):
-            target = (project / source["local"]).resolve()
-            if not target.is_relative_to(project.resolve()) or not target.is_file():
+            # A folder kept outside git is found through the family's own map, as everywhere else.
+            target = (locate(source["local"]) if locate else (project / source["local"])).resolve()
+            if (not locate and not target.is_relative_to(project.resolve())) or not is_file(target):
                 raise ValueError("Источник недоступен: " + sid)
     return pack
 
@@ -49,7 +57,7 @@ def _read_package(path, project):
 # never read: its claims silently stay out of the tree, so the check names it (a wave once wrote links as `relations`).
 READ_KEYS = {'_about', 'id', 'schema', 'author', 'title', 'status', 'notes', 'sources', 'people', 'facts',
              'confirmations', 'edges', 'families', 'relationship_decisions', 'fact_replacements', 'events', 'media',
-             'update'}
+             'update', 'workshop_note'}
 _LINKS = {'relations', 'relationships', 'links', 'parents', 'children', 'kinship'}
 _UNIONS = {'unions', 'marriages', 'couples', 'spouses'}
 
@@ -63,8 +71,21 @@ def unread_keys(pack):
 
 
 def _clone(value):
-    """deepcopy of JSON-shaped data at C speed: every package is applied on private copies."""
+    """deepcopy of JSON-shaped data at C speed."""
     return pickle.loads(pickle.dumps(value, pickle.HIGHEST_PROTOCOL))
+
+
+class _Draft(ChainMap):
+    """The people one package may change: a card it reaches is its own copy, the accepted tree stays as it was."""
+
+    def __init__(self, people):
+        super().__init__({}, people)
+
+    def __getitem__(self, pid):
+        own, accepted = self.maps
+        if pid not in own:
+            own[pid] = _clone(accepted[pid])
+        return own[pid]
 
 
 class Waiting(ValueError):
@@ -80,55 +101,50 @@ def _author(pack, path):
     return author if isinstance(author, str) and author else path.parent.name
 
 
-def _merge_contributions(
-    directory,
-    people,
-    edges,
-    sources,
-    research,
-    project,
-    associations=None,
-    decisions=None,
-    root_person=None,
-    languages=("en",),
-    labels=None,
-    families=None,
-    record_ids=(),
-    evidence_path=None,
-):
-    labels = labels or {}
-    families = families if families is not None else []
-    applied, errors, revisions = [], [], []
-    unused_warnings = []
-    pending = sorted(directory.glob("*/*.json"))
+_FAILURES = (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError)
+
+
+def _failure(path, pack, claim, exc, project):
+    row = {'file': str(path.relative_to(project)), 'error': claim + ': ' + str(exc)}
+    if isinstance(exc, Waiting):
+        row.update(waits=exc.waits, author=_author(pack, path))
+    return row
+
+
+def _check_fact(resolved, fact):
+    status = fact.get('status')
+    if not isinstance(status, str) or status not in FACT_STATUSES:
+        raise ValueError(f'Неизвестный статус утверждения {status!r}; допустимы: {", ".join(sorted(FACT_STATUSES))}')
+    if not fact.get('text'):
+        raise ValueError('Утверждение без текста')
+    refs = fact.get('sources')
+    if not isinstance(refs, list) or not refs:
+        raise ValueError("Утверждение без списка источников: " + str(fact.get('text')))
+    missing = [s for s in refs if not isinstance(s, str) or s not in resolved]
+    if missing:
+        message = (f"Утверждение {fact.get('text')!r}: неизвестные источники {missing}; "
+                   "объявите их в sources вклада этой семьи или в evidence")
+        if all(isinstance(s, str) for s in missing):
+            raise Waiting(message, missing)
+        raise ValueError(message)
+
+
+def _add_packages(packages, people, edges, sources, families, declared, project, evidence_path, labels, languages):
+    """Resolve the additive graph. A package commits only its own validated draft."""
+    from familiar.instance.gate import modified
+    applied, errors = {}, {}
+    pending = list(packages)
     owners = {sid: evidence_path for sid in sources}
-    packages, declared = {}, {}
-    # Resolve declarations independently of claims: two otherwise valid packages
-    # may cite each other's sources. Only applied packages commit their sources.
-    failures = (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError)
-    for path in pending:
-        try:
-            pack = _read_package(path, project)
-            packages[path] = pack
-            for sid, source in pack.get('sources', {}).items():
-                declared.setdefault(sid, source)
-        except failures as exc:
-            packages[path] = exc
-    seen = set()
     while pending:
         before = len(applied)
-        retry, errors = [], []
+        errors = {}
         for path in pending:
             claim = 'package'
+            pack = packages[path]
             try:
-                pack = packages[path]
-                if isinstance(pack, Exception):
-                    raise pack
-                if path not in seen:
-                    revisions.append(pack)
-                    seen.add(path)
                 author = pack["author"]
-                pp, ee, ss, ff = (_clone(people), _clone(edges), _clone(sources), _clone(families))
+                pp, ee, ff = _Draft(people), list(edges), list(families)
+                ss = ChainMap({}, sources)
                 for sid, source in pack.get("sources", {}).items():
                     claim = 'sources[' + sid + ']'
                     if sid in ss and (ss[sid] != source or owners.get(sid) == evidence_path):
@@ -139,26 +155,8 @@ def _merge_contributions(
                         raise ValueError(f'Источник {sid} объявлен дважды: {other} и {path.relative_to(project)}. {hint}')
                     ss[sid] = source
 
-                resolved = declared | ss
-
-                def check_fact(fact, resolved=resolved):
-                    if fact.get("status") not in (
-                        "verified",
-                        "hypothesis",
-                        "conflict",
-                        "export",
-                    ) or not fact.get("text"):
-                        raise ValueError("Утверждение без текста / статуса")
-                    refs = fact.get('sources')
-                    if not isinstance(refs, list) or not refs:
-                        raise ValueError("Утверждение без списка источников: " + str(fact.get('text')))
-                    missing = [s for s in refs if not isinstance(s, str) or s not in resolved]
-                    if missing:
-                        message = (f"Утверждение {fact.get('text')!r}: неизвестные источники {missing}; "
-                                   "объявите их в sources вклада этой семьи или в evidence")
-                        if all(isinstance(s, str) for s in missing):
-                            raise Waiting(message, missing)
-                        raise ValueError(message)
+                resolved = ChainMap(*ss.maps, declared)
+                check_fact = partial(_check_fact, resolved)
 
                 for pid, person in pack.get("people", {}).items():
                     claim = 'people[' + pid + ']'
@@ -241,7 +239,7 @@ def _merge_contributions(
                     if prior and prior != confirmation:
                         raise ValueError("Конфликт подтверждения: " + pid)
                     pp[pid]["confirmation"] = _clone(confirmation)
-                pairs = {(e["child"], e["parent"]) for e in ee}
+                pairs = {(e["child"], e["parent"]) for e in ee} if pack.get("edges") else set()
                 for n, edge in enumerate(pack.get("edges", [])):
                     claim = f'edges[{n}] ({edge.get("child")} → {edge.get("parent")})'
                     check_fact(edge)
@@ -252,8 +250,9 @@ def _merge_contributions(
                         raise ValueError("Связь уже существует; исправление обсудить на доске")
                     ee.append(dict(edge, author=author))
                     pairs.add(pair)
-                union_ids = {f.get('id') for f in ff}
-                union_pairs = {frozenset((f.get('husband'), f.get('wife'))) for f in ff}
+                union_ids = {f.get('id') for f in ff} if pack.get('families') else set()
+                union_pairs = ({frozenset((f.get('husband'), f.get('wife'))) for f in ff}
+                               if pack.get('families') else set())
                 for n, union in enumerate(pack.get('families', [])):
                     claim = f'families[{n}]'
                     check_fact(union)
@@ -277,25 +276,11 @@ def _merge_contributions(
                     ff.append(added)
                     union_ids.add(union['id'])
                     union_pairs.add(frozenset(pair))
-                from .revisions import apply
-                for section in ('relationship_decisions', 'fact_replacements', 'events', 'media'):
-                    rows = pack.get(section, {}) if section in ('events', 'media') else pack.get(section, [])
-                    for key, row in (rows.items() if isinstance(rows, dict) else enumerate(rows)):
-                        claim = f'{section}[{key}]'
-                        selected = {key: row} if isinstance(rows, dict) else [row]
-                        apply({section: selected}, pp, ee, ff, resolved, check_fact, author, record_ids)
-                # Retirement belongs to the claim (literal text and evidence),
-                # not the filename or author of a later copy of that claim.
-                for person in pp.values():
-                    retired = person.get('retiredFacts', [])
-                    if retired:
-                        person['facts'] = [f for f in person.get('facts', [])
-                                           if not any(f.get('text') == r.get('text') and
-                                                      set(f.get('sources', [])) == set(r.get('sources', []))
-                                                      for r in retired)]
                 parents = {}
                 claim = 'ancestry'
-                for edge in ee:
+                # An accepted tree has no cycle, so a new one passes through a new link.
+                suspects = [edge["child"] for edge in ee[len(edges):]] if applied else list(pp)
+                for edge in ee if suspects else ():
                     parents.setdefault(edge["child"], []).append(edge["parent"])
                 done, active = set(), set()
 
@@ -310,15 +295,13 @@ def _merge_contributions(
                     active.remove(pid)
                     done.add(pid)
 
-                for pid in pp:
+                for pid in suspects:
                     visit(pid)
                 update = None
                 if "update" in pack:
                     claim = 'update'
                     update = dict(pack["update"], author=author)
-                    update["published_at"] = datetime.fromtimestamp(
-                        path.stat().st_mtime, UTC
-                    ).isoformat()
+                    update["published_at"] = datetime.fromtimestamp(modified(path), UTC).isoformat()
                     check_fact(update)
                     if (
                         update.get("person") not in pp
@@ -326,29 +309,134 @@ def _merge_contributions(
                         or not update.get("date")
                     ):
                         raise ValueError("Обновление без человека / заголовка / даты")
-                people.clear()
-                people.update(pp)
+                people.update(pp.maps[0])
                 edges[:] = ee
                 families[:] = ff
-                sources.clear()
-                sources.update(ss)
+                sources.update(ss.maps[0])
                 owners.update({sid: path for sid in pack.get('sources', {})})
-                unused_warnings.append(
-                    (str(path.relative_to(project)), list(pack.get("sources", {})))
-                )
-                applied.append(
-                    {"file": str(path.relative_to(project)), "author": author, "update": update}
-                )
-            except failures as exc:
-                retry.append(path)
-                errors.append({"file": str(path.relative_to(project)), "error": claim + ': ' + str(exc),
-                               **({"waits": exc.waits, "author": _author(packages[path], path)}
-                                  if isinstance(exc, Waiting) else {})})
+                applied[path] = {"file": str(path.relative_to(project)), "author": author, "update": update}
+            except _FAILURES as exc:
+                errors[path] = _failure(path, pack, claim, exc, project)
         # Later packages may introduce referenced people or sources. Failed
         # packages remain atomic and are retried only while a pass adds data.
         if len(applied) == before:
             break
-        pending = retry
+        pending = list(errors)
+    return applied, errors
+
+
+def _replay_decisions(packages, people, edges, families, sources, project, record_ids):
+    from .revisions import apply
+
+    check_fact = partial(_check_fact, sources)
+    later_files = {str(path.relative_to(project)) for path in packages}
+    for path, pack in packages.items():
+        later_files.remove(str(path.relative_to(project)))
+        claim = 'package'
+        edited_people = set()
+        try:
+            for section in ('relationship_decisions', 'fact_replacements', 'events', 'media'):
+                claim = section
+                rows = pack.get(section, {}) if section in ('events', 'media') else pack.get(section, [])
+                for key, row in (rows.items() if isinstance(rows, dict) else enumerate(rows)):
+                    claim = f'{section}[{key}]'
+                    selected = {key: row} if isinstance(rows, dict) else [row]
+                    apply({section: selected}, people, edges, families, sources, check_fact,
+                          pack['author'], record_ids, later_files)
+                    if section == 'fact_replacements':
+                        edited_people.add(row['person'])
+                    elif section == 'events':
+                        edited_people.add(key)
+            _discard_retired_facts(people[pid] for pid in edited_people)
+        except _FAILURES as exc:
+            return path, _failure(path, pack, claim, exc, project)
+    return None
+
+
+def _discard_retired_facts(people):
+    # Retirement belongs to literal text and evidence, including copies from other packages.
+    for person in people:
+        if retired := person.get('retiredFacts'):
+            keys = [(f.get('text'), set(f.get('sources', []))) for f in retired]
+            person['facts'] = [f for f in person.get('facts', [])
+                               if (f.get('text'), set(f.get('sources', []))) not in keys]
+
+
+def _merge_contributions(
+    directory,
+    people,
+    edges,
+    sources,
+    research,
+    project,
+    associations=None,
+    decisions=None,
+    root_person=None,
+    languages=("en",),
+    labels=None,
+    families=None,
+    record_ids=(),
+    evidence_path=None,
+    locate=None,
+):
+    families = families if families is not None else []
+    from familiar.instance.gate import files_under
+    paths = sorted((path for path in files_under(directory) if path.suffix == '.json'
+                    and path.parent.parent == directory), key=lambda path: (path.as_posix().casefold(), path.as_posix()))
+    packages, workshop, refused = {}, {}, {}
+    for path in paths:
+        try:
+            pack = _read_package(path, project, locate)
+            (workshop if 'workshop_note' in pack else packages)[path] = pack
+        except _FAILURES as exc:
+            refused[path] = _failure(path, None, 'package', exc, project)
+    applied, unused_warnings = [], []
+    if packages:
+        while True:
+            # Forward references are resolved by the additive passes. Decisions
+            # then see that graph in path order, with each prior claim intact.
+            pp, ee, ss, ff = _clone((people, edges, sources, families))
+            candidates = {path: pack for path, pack in packages.items() if path not in refused}
+            declared = {}
+            for pack in candidates.values():
+                for sid, source in pack.get('sources', {}).items():
+                    declared.setdefault(sid, source)
+            accepted, rejected = _add_packages(
+                candidates, pp, ee, ss, ff, declared, project, evidence_path, labels or {}, languages)
+            ordered = {path: pack for path, pack in candidates.items() if path in accepted}
+            if ordered:
+                _discard_retired_facts(pp.values())
+            failure = _replay_decisions(ordered, pp, ee, ff, ChainMap(ss, declared), project, record_ids)
+            if failure is None:
+                people.update(pp)
+                edges[:], families[:] = ee, ff
+                sources.update(ss)
+                applied = [accepted[path] for path in ordered]
+                unused_warnings = [(accepted[path]['file'], list(pack.get('sources', {})))
+                                   for path, pack in ordered.items()]
+                refused.update(rejected)
+                break
+            # Discard the private graph, including the failed package's additions.
+            # Its dependants will resolve again against the remaining packages.
+            path, error = failure
+            refused[path] = error
+    errors = [refused[path] for path in paths if path in refused]
+    revisions = list(packages.values())
+    if workshop:
+        from .revisions import apply_workshop_note
+        for path, pack in workshop.items():
+            file = str(path.relative_to(project))
+            revisions.append(pack)
+            try:
+                if pack.keys() - {'schema', 'id', 'author', 'workshop_note'}:
+                    raise ValueError('File a workshop note separately from sourced changes')
+                row = pack['workshop_note']
+                if 'restored' in row and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", row['restored']['author']):
+                    raise ValueError('Restoring a workshop note needs an author ID')
+                apply_workshop_note(row, people)
+                applied.append({'file': file, 'author': pack['author'], 'update': None})
+            except _FAILURES as exc:
+                errors.append({'file': file, 'error': f'workshop_note: {exc}'})
     updates = sorted((x["update"] for x in applied if x["update"] is not None),
                      key=lambda x: ('' if x['date'] == 'unknown' else x['date'],
                                     tuple(x.get('sources', []))), reverse=True)
@@ -388,7 +476,7 @@ def _merge_contributions(
     quarantine = [e for e in errors if e.get("waits")]
     errors = [e for e in errors if not e.get("waits")]
     unread = [{"file": str(path.relative_to(project)), "key": key, "message": message}
-              for path, pack in packages.items() for key, message in unread_keys(pack)]
+              for path, pack in (packages | workshop).items() for key, message in unread_keys(pack)]
     research["contributions"] = {"applied": applied, "errors": errors, "warnings": warnings,
                                  "quarantine": quarantine, "unread": unread}
     # The browser refreshes when this changes, including edits by any author.

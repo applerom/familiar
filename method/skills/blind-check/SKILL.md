@@ -103,6 +103,29 @@ it, and say which in your report.
    image: that picture was not reviewed; list it as such. A mark means
    "reviewed", not "no findings".
 
+## A set shown in order
+
+Stills of a film or a strip of one page are also read as a row, after each
+has been read alone. A set once passed picture by picture while two
+neighbours were one composition twice, and a boy changed his shoes between
+two rooms of one night.
+
+- **Neighbours:** do two pictures that stand side by side share one
+  composition, one sky, one kind of figure? The eye reads the second as the
+  first again.
+- **One person, one hour:** across the pictures of one scene, is it the same
+  dress, the same thing in the hand, the same hour and weather?
+- **The act itself:** can it be read backwards? A hand that already holds the
+  thing in the air may be bringing it as well as taking it. Say what the
+  picture alone tells.
+- **A hidden face:** a smear or a mask over a face draws the eye more than
+  the face would. Shadow, distance and a turned head hide; a patch does not.
+- **Dark and light:** count them, and count the seconds each holds when the
+  lengths are given.
+
+Pictures redrawn after a reading are read again by a reader who has seen
+neither the first reading nor the earlier takes.
+
 ## Weights
 
 Weights are the canonical `review_weights` of the engine vocabulary:

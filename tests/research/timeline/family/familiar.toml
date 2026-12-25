@@ -1,0 +1,10 @@
+schema_version = 1
+region_packs = ["bank"]
+language_packs = { en = "demo-english" }
+
+[family]
+id = "demo-ferrolho"
+title = "The Ferrolho family (invented for the demo)"
+source_language = "en"
+languages = ["en"]
+fictional = true

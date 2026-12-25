@@ -1,17 +1,22 @@
 # START_MODULE_CONTRACT: MOD-RESEARCH-CLI
-# PURPOSE: Expose research forms, amendment proposals, search forms by key, the identity score, source coverage, line plans, the search map, the access ledger, offline replay, and research delivery.
+# PURPOSE: Expose research forms, amendment proposals, what a saved record touches at home, search forms by key, the identity score, source coverage, line plans, the search map, the access ledger, offline replay, and research delivery.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
+# - only a private, nonblind packet can open the household lookup [review: engine lead]
 # - packet failures return an error without writing family data [review: engine lead]
 # - replay refusals explain permission and region recipe requirements without a traceback [review: engine lead]
 # - journal migration is a dry run unless --apply; coverage reads files only and stores JSON only with --save [review: engine lead]
+# - workshop filing and restoration use the validated family contribution writer [review: engine lead]
+# - declaring a read import requires a locator and literal act reading [review: engine lead]
 # CHANGES_WITH:
 # - docs/PRD.md#FORMS
 # - MOD-SOURCE-SEARCH
 # - MOD-SEARCH-LEDGER
 # - MOD-RESEARCH-COVERAGE
 # - MOD-MATCH-SCORE
+# - MOD-RESEARCH-CIRCLE
 # - MOD-SEARCH-MAP
+# - MOD-RESEARCH-TOUCHES
 # - MOD-ACCESS-LEDGER
 # :END_MODULE_CONTRACT
 import json
@@ -36,9 +41,35 @@ def register(commands):
     vocabulary.set_defaults(run=print_vocabulary)
     contribution = actions.add_parser('contribute', help='Apply a sourced contribution or documentary decision JSON')
     contribution.add_argument('input', type=Path)
-    doc = actions.add_parser('document', help='Save a literal corpus record and cut-outs for tree subjects or a place and surname')
-    doc.add_argument('input', type=Path)
+    workshop = actions.add_parser('workshop-note', help='Archive a workshop note from a card by its exact label')
+    workshop.add_argument('person', nargs='?')
+    workshop.add_argument('label', nargs='?')
+    workshop.add_argument('--text', help='Exact text when the label matches several facts')
+    workshop.add_argument('--batch', type=Path, help='JSON array of person, label and optional exact text')
+    restore = actions.add_parser('restore-workshop-note', help='Undo a workshop filing by its returned contribution path')
+    restore.add_argument('file', type=Path)
+    for action in (workshop, restore):
+        action.add_argument('--author', required=True)
+        action.add_argument('--reason', required=True)
+        action.set_defaults(run=deliver)
+    doc = actions.add_parser('document',
+        help='Save a literal corpus record and cut-outs, or a batch in one transaction')
+    doc.add_argument('input', type=Path, help='JSON document form or nonempty array of forms (all or none)')
     doc.add_argument('--author', required=True)
+    touch = actions.add_parser('touches', help='What a saved record touches at home: earlier records of the yard, open questions, the same names there')
+    touch.add_argument('record', nargs='+', help='Record ID or its file')
+    touch.add_argument('-n', type=int, default=5, help='Lines per group (default 5)')
+    touch.set_defaults(run=run_touches)
+    original = actions.add_parser('record-from-source', help='Register an original act already read from an imported source')
+    original.add_argument('source', help='Existing imported source ID')
+    original.add_argument('--id', required=True, help='New corpus record and documentary source ID')
+    original.add_argument('--author', required=True)
+    original.add_argument('--subject', action='append', required=True, help='Working person ID named in the act; repeat for each subject')
+    original.add_argument('--locator', required=True, help='Exact entry, page or folio of the original')
+    original.add_argument('--reading', required=True, help='Literal reading from the original act')
+    original.add_argument('--language', action='append', default=[], help='Language tag as read; repeat for each language')
+    original.add_argument('--acts', type=Path, help='JSON array of structured acts from this original')
+    original.set_defaults(run=deliver)
     replay = actions.add_parser('replay', help='Replay a local captured response; no network access')
     replay.add_argument('--request', required=True, type=Path)
     replay.add_argument('--capture', required=True, type=Path)
@@ -50,13 +81,17 @@ def register(commands):
     selection.add_argument('--people', nargs='+')
     command.add_argument('--mode', choices=['owner', 'second-look'], default='owner')
     command.add_argument('--stage', choices=['evidence', 'argument'], default='evidence')
-    command.add_argument('--max-chars', type=int, default=24000)
+    command.add_argument('--kin-only', action='store_true', help='Short working household and alternatives, without a family verdict')
+    command.add_argument('--max-chars', type=int, help='Character budget including metadata (default 24000, household 5000)')
     command.add_argument('--json', action='store_true')
-    card = actions.add_parser('person', help='One private discovery card with relatives, namesakes and local source locators')
+    card = actions.add_parser('person', help='One screen about a person: who, the leading version, the papers with their addresses, what is open; --wide for the long tail')
     card.add_argument('person', help='Exact tree ID or a name, including a person absent from the tree')
     card.add_argument('--alias', action='append', default=[], help='Additional recorded spelling; repeatable')
     card.add_argument('--relative', action='append', default=[], help='Tree ID to search as a candidate relative; does not assert kinship')
     card.add_argument('--catalog', type=Path, help='Read-only trial of a TOML research.person_card configuration')
+    card.add_argument('--said', action='store_true', help='Only what the family itself said about this person, as plain text')
+    card.add_argument('--wide', action='store_true', help='The long tail as JSON: relatives, namesakes and every surname hit in the declared collections; slow')
+    card.add_argument('--papers', action='store_true', help='Every recorded question and every cited paper of the short card')
     card.add_argument('--max-chars', type=int, default=800000)
     card.add_argument('--inline', action='store_true', help='Repeat literal data values instead of sharing them within the card')
     card.add_argument('--full', action='store_true', help='Include literal bodies and import envelopes instead of the compact reading card')
@@ -94,6 +129,12 @@ def register(commands):
     smap.add_argument('--line', help='Surname line or its starting person ID')
     smap.add_argument('--json', action='store_true', help='JSON instead of markdown')
     smap.set_defaults(run=run_map)
+    step = actions.add_parser('next', help='What to ask next for a line: questions about the people at its open joint, each with its reason and command')
+    step.add_argument('--line', help='Surname line or its starting person ID; default: every line the family works on')
+    step.add_argument('-n', type=int, default=5, help='Questions per line (default 5)')
+    step.add_argument('--again', action='store_true', help='Every zero a mended source has voided, for the whole family')
+    step.add_argument('--json', action='store_true', help='JSON instead of text')
+    step.set_defaults(run=run_next)
     access = actions.add_parser('access', help='The access ledger: which books of a place exist, read or not, and how to reach them')
     access.add_argument('--line', help='Only places that name this surname line')
     access.add_argument('--place')
@@ -114,12 +155,13 @@ def register(commands):
     words.add_argument('--room', action='store_true', help='Words above the reading-room list')
     words.add_argument('--title', help='Title of the page, or of the place in the print')
     words.set_defaults(run=run_access_note)
-    verdict = commands.add_parser('record', help='Record one verdict; with --id only the given fields change. Words may be a JSON row by language')
+    verdict = commands.add_parser('record', help='Record one verdict: without --id always a new row, with --id only the given fields of that row change. Words may be a JSON row by language')
     verdict.add_argument('--id', help='Row to change, as research access prints it')
     verdict.add_argument('--place', help='Village or parish')
     verdict.add_argument('--line', action='append', default=[], help='Surname line of the place; repeatable')
     verdict.add_argument('--kind', help='parish, revision, census, household, estate, civil, tax, voters, commission ... or your own word')
     verdict.add_argument('--state', choices=STATES, help='home: opens from home; copy: the archive sells a copy remotely; room: reading room only; letter: the archive answers letters; '
+                         'known: exists, is unread and access has not been established; '
                          'unknown: not settled where it is; read; none: lost, or this holder has none')
     for name, text in (('title', 'What it is, if the kind is not enough'), ('years', '"1860-1918" or "1816; 1858"'),
                        ('holder', 'Archive'), ('reference', 'Call number'), ('online', 'Where it opens from home'),
@@ -159,6 +201,20 @@ def register(commands):
     match.add_argument('input', type=Path)
     match.add_argument('--json', action='store_true')
     match.set_defaults(run=run_compare)
+    circle = actions.add_parser('circle', help='Private household research from the people named in read acts')
+    focus = circle.add_mutually_exclusive_group(required=True)
+    focus.add_argument('--person', help='Tree person ID')
+    focus.add_argument('--couple', nargs=2, metavar=('PARENT', 'PARENT'), help='Two tree IDs or full names as read')
+    focus.add_argument('--surname', help='Surname as read, with --place')
+    focus.add_argument('--act', help='Rank households for a baptism at RECORD[:INDEX] (one-based)')
+    focus.add_argument('--rates', action='store_true', help='Measure the signs from read acts for a place or the family')
+    circle.add_argument('--place', help='Place as read')
+    circle.add_argument('--predict', type=int, metavar='YEAR', help='Predict godparent surnames for a missing baptism of this couple')
+    circle.add_argument('--window', type=int, default=15, metavar='YEARS', help='Comparison window for ranking, prediction or rates')
+    circle.add_argument('--past-only', action='store_true', help='Rank using strictly earlier years only')
+    circle.add_argument('--exclude-surname', action='append', default=[], help='Ignore this surname in ranking or rates; repeatable')
+    circle.add_argument('--json', action='store_true')
+    circle.set_defaults(run=run_circle)
     parser.set_defaults(run=run)
     migrate.set_defaults(run=run_migrate)
     cover.set_defaults(run=run_coverage)
@@ -255,6 +311,26 @@ def run_compare(args):
         return 1
 
 
+def run_circle(args):
+    from familiar.instance.root import RootNotFound
+    from .circle import circle, format_circle
+    try:
+        if args.surname and not args.place:
+            raise ValueError('--surname needs --place')
+        if args.predict is not None and (not args.couple or not 1 <= args.predict <= 9999):
+            raise ValueError('--predict needs --couple and a valid year')
+        if args.past_only and not args.act:
+            raise ValueError('--past-only needs --act')
+        result = circle(Instance(args.root), person=args.person, couple=args.couple, surname=args.surname,
+                        place=args.place, act=args.act, predict=args.predict, rates=args.rates, window=args.window,
+                        past_only=args.past_only, exclude=args.exclude_surname)
+        print(json.dumps(result, ensure_ascii=False, indent=1) if args.json else '\n'.join(format_circle(result)))
+        return 0
+    except (RootNotFound, ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'research circle: {exc}', file=sys.stderr)
+        return 1
+
+
 def run_plan(args):
     from .research_plan import plan
     try:
@@ -316,6 +392,30 @@ def run_map(args):
         return 1
 
 
+def run_touches(args):
+    from .touches import WORDS, touches
+    try:
+        instance = Instance(args.root)
+        w = WORDS['ru' if instance.source_language == 'ru' else 'en']
+        for rid, text in touches(instance, [Path(r).name.removesuffix('.json') for r in args.record], limit=args.n):
+            print(f"{w['title']} {rid}\n{text or w['nothing']}")
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'research touches: {exc}', file=sys.stderr)
+        return 1
+
+
+def run_next(args):
+    from .search_map import next_steps
+    try:
+        data, text = next_steps(Instance(args.root), line=args.line, limit=args.n, voided=args.again)
+        print(json.dumps(data, ensure_ascii=False, indent=1) if args.json else text)
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'research next: {exc}', file=sys.stderr)
+        return 1
+
+
 def worded(value):
     """A text, or a row by language given as JSON."""
     return json.loads(value) if isinstance(value, str) and value.lstrip().startswith('{') else value
@@ -354,14 +454,17 @@ def run_access(args):
 
 
 def run_access_record(args):
-    from datetime import date
-    from .access_ledger import record
+    from .access_ledger import print_path, record
     try:
+        instance = Instance(args.root)
         values = {k: worded(getattr(args, k)) for k in ('kind', 'title', 'years', 'state', 'holder', 'reference', 'online', 'read', 'of',
                                                 'unit', 'coverage', 'letter', 'look_for', 'price', 'needs', 'order', 'doubtful', 'by', 'report', 'note')}
-        row = record(Instance(args.root), args.place, values | {'at': args.at or date.today().isoformat()},
+        row = record(instance, args.place, values | {'at': args.at},
                      identity=args.id, lines=args.line)
         print(json.dumps(row, ensure_ascii=False))
+        files = ' '.join(p.relative_to(instance.root).as_posix() for p in (instance.path('access'), print_path(instance)) if p.is_file())
+        print(f'Commit it now: git commit --only -m "Access ledger: {row["id"]}" -- {files}\nOne file holds every '
+              "reader's rows. A neighbour's row that leaves with yours keeps its own `by` and `report`.", file=sys.stderr)
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(f'research access record: {exc}', file=sys.stderr)
@@ -396,13 +499,35 @@ def run_amend(args):
 
 
 def deliver(args):
-    from .delivery import contribute, document
+    from .delivery import (archive_workshop_note, archive_workshop_notes, contribute, document,
+                           record_from_source, restore_workshop_note)
     try:
-        data = json.loads(args.input.read_text(encoding='utf-8-sig'))
         instance = Instance(args.root)
-        result = (document(instance, data, args.input, args.author) if args.action == 'document'
-                  else contribute(instance, data))
+        if args.action == 'workshop-note':
+            if args.batch is not None:
+                if any(value is not None for value in (args.person, args.label, args.text)):
+                    raise ValueError('Use --batch or select one note')
+                rows = json.loads(args.batch.read_text(encoding='utf-8-sig'))
+                result = {'contributions': archive_workshop_notes(instance, rows, args.author, args.reason)}
+            elif args.person and args.label:
+                result = archive_workshop_note(instance, args.person, args.label, args.text, args.author, args.reason)
+            else:
+                raise ValueError('Give a person and label, or use --batch')
+        elif args.action == 'restore-workshop-note':
+            result = restore_workshop_note(instance, args.file, args.author, args.reason)
+        elif args.action == 'record-from-source':
+            acts = {'acts': json.loads(args.acts.read_text(encoding='utf-8-sig'))} if args.acts else {}
+            result = record_from_source(instance, args.source, args.id, args.author, args.subject,
+                                        args.locator, args.reading, args.language, **acts)
+        else:
+            data = json.loads(args.input.read_text(encoding='utf-8-sig'))
+            result = (document(instance, data, args.input, args.author) if args.action == 'document'
+                      else contribute(instance, data))
         print(json.dumps(result, ensure_ascii=False))
+        if args.action in ('document', 'record-from-source'):
+            from .touches import told
+            sys.stdout.flush()
+            print(told(instance, result if isinstance(result, list) else [result]))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(f'research {args.action}: {exc}', file=sys.stderr)
@@ -412,6 +537,14 @@ def deliver(args):
 def run_person(args):
     from .person_card import person_card
     try:
+        if args.said:
+            from .family_words import family_words
+            print(family_words(Instance(args.root), args.person, catalog=args.catalog, aliases=args.alias))
+            return 0
+        if not (args.wide or args.full or args.inline or args.alias or args.relative or args.catalog or args.observation is not None):
+            from .card_overview import brief
+            print(brief(Instance(args.root), args.person, papers=args.papers))
+            return 0
         result = person_card(Instance(args.root), args.person, catalog=args.catalog,
                              aliases=args.alias, relatives=args.relative, max_chars=args.max_chars, inline=args.inline, full=args.full, observation_index=args.observation)
         print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
@@ -437,6 +570,7 @@ def print_form(args):
     base = method_root().parent
     directory = base / ('_forms' if (base / '_forms').exists() else 'forms')
     name = args.name if Path(args.name).suffix else args.name + '.json'
+    name = {'card-document.json': 'document.json'}.get(name, name)  # one form per command, under the command's name
     path = directory / name
     if Path(name).name != name or not path.is_file():
         print('Unknown form; available: ' + ', '.join(p.name for p in directory.iterdir()), file=sys.stderr)
@@ -447,10 +581,15 @@ def print_form(args):
 
 def run(args):
     try:
-        result = packet(Instance(args.root), case=args.case, people=args.people or (), mode=args.mode, stage=args.stage, max_chars=args.max_chars)
-        if not args.json:
-            print('Internal line packet. Primary evidence comes first, with an omission manifest.')
-        print(json.dumps(result, ensure_ascii=False))
+        result = packet(Instance(args.root), case=args.case, people=args.people or (), mode=args.mode,
+                        stage=args.stage, max_chars=args.max_chars, kin_only=args.kin_only)
+        if args.kin_only and not args.json:
+            print('Internal preview · excerpts · family verdict not checked')
+            print(*result['kin'], *result['version_index'], *result['argument_samples'], sep='\n')
+            if result['skipped']:
+                print('Skipped ·', json.dumps(result['skipped'], ensure_ascii=False))
+        else:
+            sys.stdout.write(json.dumps(result, ensure_ascii=False))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(f'research: {exc}', file=sys.stderr)

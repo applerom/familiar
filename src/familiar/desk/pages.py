@@ -77,21 +77,52 @@ def page(title, content, language):
             + '</h1>' + content + '</main></body></html>').encode()
 
 
-def photo_settings(title, language):
-    return page(title, """<section data-photo-settings lang="ru">
-        <label class="photo-settings-person" hidden>Чей выбор
-          <select><option value="">Выберите человека</option></select>
-        </label>
-        <form class="photo-choice" hidden>
-          <p data-choice-mode hidden>Записываю со слов этого человека</p>
-          <label><input type="checkbox" role="switch" aria-describedby="photo-choice-description">
-            <span>Разрешаю улучшать мои снимки и снимки, которые я прислал</span></label>
-          <small id="photo-choice-description">Портреты и восстановления для семейного сайта. Оригиналы остаются в документах</small>
-          <p data-recorded-choice></p>
-          <button type="submit" disabled>Сохранить выбор</button>
-        </form>
-        <p role="status">Загружаем настройки…</p>
-      </section>""", language)
+def desk_settings(title, language):
+    return page(title, """<div data-desk-settings lang="ru">
+        <section data-desk-choice="photo_choice">
+          <form class="photo-choice" hidden>
+            <p data-choice-mode hidden>Записываю со слов этого человека</p>
+            <label><input type="checkbox" role="switch" aria-describedby="photo-choice-description">
+              <span>Разрешаю улучшать мои снимки и снимки, которые я прислал</span></label>
+            <small id="photo-choice-description">Портреты и восстановления для семейного сайта. Оригиналы остаются в документах</small>
+            <p data-recorded-choice></p>
+            <button type="submit" disabled>Сохранить выбор</button>
+          </form>
+          <p role="status">Загружаем настройки…</p>
+          <details class="photo-settings-other" hidden>
+            <summary>Для другого родственника</summary>
+            <label class="photo-settings-person">Чей выбор
+              <select><option value="">Выберите человека</option></select>
+            </label>
+          </details>
+        </section>
+        <section data-desk-choice="guest_media" hidden>
+          <h2>Снимки для гостей</h2>
+          <form class="photo-choice" hidden>
+            <label><input type="checkbox" role="switch" aria-describedby="guest-media-description">
+              <span>Показывать гостям фотографии и сканы</span></label>
+            <small id="guest-media-description">Для всех веток по личному приглашению. Только об умерших,
+              родившихся не менее 75 лет назад, если источник разрешает передачу. Выбор действует при сборке ветки.</small>
+            <p data-recorded-choice></p>
+            <button type="submit" disabled>Сохранить выбор</button>
+          </form>
+          <p role="status"></p>
+        </section>
+        <section data-desk-choice="research_share" hidden>
+          <h2>Поиск по старым веткам</h2>
+          <form class="photo-choice" hidden>
+            <label><input type="checkbox" role="switch" aria-describedby="research-share-description">
+              <span>Разрешаю показывать старые ветки дерева ради поиска предков</span></label>
+            <small id="research-share-description">В генеалогических чатах, на форумах и в гостевых срезах
+              можно показывать компактные схемы и ветки дерева с людьми старше 75 лет (до
+              <span data-share-cutoff></span> года включительно) — только ради поиска предков, без живых,
+              без семейных воспоминаний и без имени владельца дерева. В любой момент можно выключить.</small>
+            <p data-recorded-choice></p>
+            <button type="submit" disabled>Сохранить выбор</button>
+          </form>
+          <p role="status"></p>
+        </section>
+      </div>""", language)
 
 
 def project(active, config, w):

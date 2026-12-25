@@ -19,9 +19,17 @@ from .export import export, verify
 def register(commands):
     parser = commands.add_parser('reader')
     actions = parser.add_subparsers(dest='reader_action', required=True)
-    for action in ('export', 'verify', 'serve', 'preview', 'book'):
+    for action in ('export', 'verify', 'serve', 'preview', 'book', 'guest'):
         command = actions.add_parser(action)
-        command.add_argument('--output', type=Path)
+        if action == 'guest':
+            command.add_argument('cut', type=Path, help='TOML cut for a separate guest reading')
+            guest = command.add_mutually_exclusive_group(required=True)
+            guest.add_argument('--output', type=Path, help='Prepare a local preview and ticket')
+            guest.add_argument('--attest', type=Path, help='Confirm the ticket after independent reading')
+            command.add_argument('--author')
+            command.add_argument('--reviewer')
+        else:
+            command.add_argument('--output', type=Path)
         if action in ('export', 'serve', 'preview', 'book'):
             command.add_argument('--host-private', action='store_true', help='Local host view; never for publication')
         if action == 'book':
@@ -35,6 +43,27 @@ def register(commands):
 
 def run(args):
     try:
+        if args.reader_action == 'guest':
+            from familiar.instance.gate import fixed_inputs, guest_preview
+            from familiar.instance.writer import review_material
+            text = args.cut.read_text(encoding='utf-8-sig')
+            instance = Instance(args.root)
+            if args.attest:
+                from familiar.instance.review import attest
+                attest(instance, 'guest', reviewer=(args.reviewer or '').strip(), author=(args.author or '').strip(),
+                       ticket=json.loads(args.attest.read_bytes()), selection=text)
+                print('Independent reading saved for this guest cut')
+                return 0
+            with fixed_inputs():
+                material = guest_preview(instance, text)
+                ticket = review_material(instance, args.output, material)
+            data = material.data()
+            print(json.dumps({'state': 'preview', 'open': str(ticket.parent / 'piece/index.html'),
+                              'people': len(data['people']), 'hidden': len(data['hidden']), 'papers': len(data['papers']),
+                              'chapters': data['chapters'], 'games': data['games'],
+                              'omitted': material.verdict.get('omitted', []),
+                              'review_ticket': str(ticket)}, ensure_ascii=False))
+            return 0
         if args.reader_action == 'book':
             from .book import export_book
             if args.output is None:

@@ -1,6 +1,8 @@
+import {locales} from './languages';
 'use client';
 import {useMemo,useState} from 'react';
-import {inLanguage} from './reader-profile';
+import {EpisodeList} from './episodes';
+import {inLanguage,profile} from './reader-profile';
 import {isPerson,kinPhrase,lifeLabel,lineTitle,placeLabel,type Model,type Row} from './tree/model';
 import {plural,type Language} from './i18n';
 import {FeedCovers,type Feed} from './feed';
@@ -8,7 +10,10 @@ import type {Paper} from './papers';
 const GRAVE=/памятник|могил|надгроб|grave|nagrob|· документ$/i;
 /** The simple, child-first part of a story: the text before the `---` line, or the whole story. */
 export function storyText(story:any,language:string){return inLanguage(story,language)}
-export function storyParts(text:string){const [simple,more]=text.split(/\n-{3,}\n/);return {simple:(simple||'').trim(),more:(more||'').trim()}}
+export function storyParts(text:string){
+ const divider=/\r?\n-{3,}\r?\n/.exec(text);
+ return divider?{simple:text.slice(0,divider.index).trim(),more:text.slice(divider.index+divider[0].length).trim()}:{simple:text.trim(),more:''};
+}
 /** The picture that opens a story: a period picture, a family photograph, else the readable crop of the person's own record. */
 export function storyPicture(p:Row):{asset:string;kind:'period'|'photo'|'record'}|null{
  const ill=(p.illustrations||[]).find((s:Row)=>s.asset);if(ill)return {asset:ill.asset,kind:'period'};
@@ -25,6 +30,7 @@ export function storyUpdates(data:Row,model:Model,papers:Paper[],labels:Row,lang
  go:(id:string,details:boolean)=>void,openFeed:(id:string,step?:number)=>void,openPaper:(id:string)=>void):Update[]{
  const updates:Update[]=[],seen=new Set<string>(),lines=new Set<string>();
  const wording=labels.whatsNewLabels;
+ const paperOf=new Map<string,Paper>();for(const p of papers)for(const id of p.ids)if(!paperOf.has(id))paperOf.set(id,p);
  const destination=(row:Announcement):Destination|undefined=>{
   if('person' in row){
    const person=model.info[row.person];
@@ -33,7 +39,7 @@ export function storyUpdates(data:Row,model:Model,papers:Paper[],labels:Row,lang
    return;
   }
   if('paper' in row){
-   const paper=papers.find(p=>p.id===row.paper);
+   const paper=paperOf.get(row.paper);
    if(paper?.title.trim())
     return {kind:'paper',title:paper.title,target:JSON.stringify(['paper',paper.id]),open:()=>openPaper(paper.id)};
    return;
@@ -94,7 +100,7 @@ export default function Stories({data,model,go,labels,language,openFeed,updates}
   const by=new Map<number,string[]>();
   for(const [id,i] of Object.entries(model.info)){if(!i.story||!isPerson(i))continue;const tone=model.tone(id);const key=tone?tone.line:-1;(by.get(key)||by.set(key,[]).get(key)!).push(id)}
   const byYear=(a:string,b:string)=>(model.info[a].birth??9999)-(model.info[b].birth??9999)||model.info[a].short.localeCompare(model.info[b].short,language);
-  const out=model.lines.map((l,idx)=>({key:idx,color:l.color,title:lineTitle(l,model,labels),people:(by.get(idx)||[]).sort(byYear)})).filter(g=>g.people.length);
+  const out=model.clanLines.map((l,idx)=>({key:idx,color:l.color,title:lineTitle(l,model,labels),people:(by.get(idx)||[]).sort(byYear)})).filter(g=>g.people.length);
   const rest=(by.get(-1)||[]).sort(byYear);if(rest.length)out.push({key:-1,color:'#9fb09c',title:labels.othersGroup,people:rest});
   return out},[model,labels,language]);
  // a long line of stories folds: the first few by birth, the rest one tap away
@@ -107,7 +113,14 @@ export default function Stories({data,model,go,labels,language,openFeed,updates}
   </button>};
  return <section className="page stories">
   <h1>{labels.storiesTitle}</h1>
+  {profile().guest&&data.feeds?.length>0&&<p className="guest-preface">{locales("stories.Stories",{
+   ru:'Это рассказы нашей семьи. То, что мы считаем вероятным, здесь звучит уверенно. Что известно из документов и что мы предполагаем, можно посмотреть под каждой главой в «Подробнее» и в разделе «Ход работы».',
+   pl:'To opowieści naszej rodziny. To, co uważamy za prawdopodobne, opowiadamy z przekonaniem. Pod każdym rozdziałem i w części „Badania” wyjaśniamy, co wiemy z dokumentów, a co jest hipotezą.',
+   en:'These are our family stories. We tell what we think likely with confidence. The notes under each chapter and the Research section show what comes from records and what remains a hypothesis.',
+   sv:'Det här är vår familjs berättelser. Vi berättar med säkerhet om det vi tror är troligt. Under varje kapitel och i avsnittet Forskning kan du se vad som är belagt och vad som är en hypotes.'
+  })[language]}</p>}
   {updates.length>0&&<section className="whats-new"><h2>{labels.whatsNew}</h2>{updates.map(u=><button key={u.target} className="update" onClick={u.open}><b>{u.text}</b><span aria-hidden="true">→</span></button>)}</section>}
+  <EpisodeList feeds={data.feeds||[]} language={language}/>
   <FeedCovers feeds={(data.feeds||[]).filter((f:Feed)=>f.chapters?.length)} labels={labels} language={language} open={openFeed}/>
   {groups.map(g=><section key={g.key} className="story-line" style={{'--b':g.color} as React.CSSProperties}><h2><i aria-hidden="true"/>{g.title}</h2><div className="story-grid">{(unfolded.has(g.key)?g.people:g.people.slice(0,FOLD)).map(card)}</div>
    {g.people.length>FOLD+1&&!unfolded.has(g.key)&&<button className="more wide story-unfold" onClick={()=>setUnfolded(new Set([...unfolded,g.key]))}>{labels.showAll}: {g.people.length}</button>}</section>)}

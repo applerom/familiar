@@ -4,11 +4,18 @@
 # INVARIANTS:
 # - a dubious query and an access refusal never supply negative evidence [review: engine lead]
 # - only recorded local observations inform availability; no host state is guessed [review: engine lead]
+# - the surname vocabulary belongs to this tree alone [review: engine lead]
 # :END_MODULE_CONTRACT
 import re
 
 from .coverage_context import text
 from .search_ledger import row_tokens
+
+
+def surname_tokens(tree):
+    if not hasattr(tree, 'surname_tokens'):
+        tree.surname_tokens = {word for person in tree.people.values() for word in person['surnames']}
+    return tree.surname_tokens
 
 
 def query_issues(row, tree=None):
@@ -28,7 +35,7 @@ def query_issues(row, tree=None):
             if not isinstance(value, str) or not re.search(r'surname|last.?name|olsearch-name|фамили', key, re.I):
                 continue
             words = set(row_tokens({'query': value}))
-            known = {w for w in words if any(w in p['surnames'] for p in tree.people.values())}
+            known = words & surname_tokens(tree)
             if len(known) > 1:
                 issues.append('multiple-surnames-in-one-field')
     return sorted(set(issues))

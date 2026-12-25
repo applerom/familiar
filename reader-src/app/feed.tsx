@@ -1,10 +1,12 @@
 'use client';
+import {locales,localWords} from './languages';
 import {Upright} from './upright';
 import {readerStorage,profile,inLanguage} from './reader-profile';
-import {useEffect,useRef,useState,type CSSProperties,type SyntheticEvent} from 'react';
+import {Fragment,useEffect,useRef,useState,type CSSProperties,type ReactNode,type SyntheticEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {isPerson,lifeLabel,relationPhrase,type Model,type Relation,type Row} from './tree/model';
+import {isPerson,lifeLabel,relationPhrase,type Slot,type Model,type Relation,type Row} from './tree/model';
 import {kinNote} from './kinship-words';
+import {kinshipTerm} from './tree/kinship';
 import Feedback from './tree/feedback';
 import {plural,type Language} from './i18n';
 import LanguagePicker from './language-picker';
@@ -12,8 +14,11 @@ import Lightbox,{markedReading,type Doc,type Sheet} from './tree/lightbox';
 import {ChestChip,GameCard,PlayFeed,SpotFrame,type Offer,type Pano} from './play';
 import {AssemblyCard,type Assembly} from './assembly';
 import {KeepsakeFigure,type Keepsake} from './keepsake';
+import {chapterHash,ChapterTime,EpisodeList,getEpisode,type Episode} from './episodes';
+export {chapterHash};
 import {FilmPlayer,type FeedFilm} from './feed-film';
 import {clanSigns} from './tree/clan-sign';
+import {proseLinks} from './prose-links';
 /** A historical feed: a chain of short chapters, each with a year, a period picture, a child-first text and optional details,
  *  a person of the tree, a document crop and links to archival films. Editorial content from `family-edition.json` (`feeds`). */
 /** `kind` tells the reader how to frame the chapter: `version` — a scene restored without a document (no label is shown: SCENE-2, 3.11.2026); `truth` — what the documents
@@ -26,7 +31,7 @@ export type ChapterKind='version'|'truth'|'visit'|'famous'|'fork'|'surname';
 type RestorationRecipe={version:number;model:string;date:string;prompt:string;invented:string[];comparison:Record<string,number>;original_asset:string;crop?:number[];original_sha256:string;sha256:string};
 type Size={width?:number;height?:number};
 type RestorationVersion=Size&{id:string;label?:Row;asset:string;caption:Row;disclosure:Row;recipe:RestorationRecipe};
-export type Picture=Size&{asset:string;id?:string;caption?:Row;disclosure?:Row;credit?:string;url?:string;license?:string;kind?:'ours'|'ours-drawing'|'photo-treatment'|'photo-restoration'|'document-scan'|'derived-paper'|'family-photograph'|'period-picture';record?:string;subjects?:string[];primary?:string;versions?:RestorationVersion[];ours?:Picture;orig?:string|Picture;portraits?:Picture[];spots?:Spot[];pano?:Pano;small?:boolean};
+export type Picture=Size&{asset:string;treeIcon?:string;id?:string;caption?:Row;disclosure?:Row;credit?:string;url?:string;license?:string;kind?:'ours'|'ours-drawing'|'photo-treatment'|'photo-restoration'|'document-scan'|'derived-paper'|'family-photograph'|'period-picture';record?:string;subjects?:string[];primary?:string;versions?:RestorationVersion[];ours?:Picture;orig?:string|Picture;portraits?:Picture[];spots?:Spot[];pano?:Pano;small?:boolean};
 /** A thing on a picture (play layer, 2.11.2026, `scripts/feed-play.py`): a box in percent of the picture from the top left, its name and two lines
  *  on why it is here; `kids` replaces `text` in the children's mode; `find` is the task of the «Найди» game. */
 export type Spot={x:number;y:number;w:number;h:number;label:Row;text:Row;kids?:Row;find?:Row};
@@ -34,10 +39,12 @@ export type Spot={x:number;y:number;w:number;h:number;label:Row;text:Row;kids?:R
  *  document crop of the chapter whose asset is `truth.record`. `kids` texts replace the others in the children's mode where present. */
 export type GameStep={q:Row;kids?:Row;choices?:{text:Row;outcome:Row;kids?:Row;icon?:string;gain?:Row}[];draw?:{from:number;to:number;cut:number;low:Row;high:Row;lowKids?:Row;highKids?:Row;button?:Row;stampLow?:Row;stampHigh?:Row}};
 export type Route={asset:string;points:{x:number;y:number;label?:Row}[]};
-export type Game={title:Row;intro?:Row;kids?:Row;reward?:Row;route?:Route;steps:GameStep[];truth:{text:Row;kids?:Row;record?:string}};
+export type Game={episode?:Episode;title:Row;intro?:Row;kids?:Row;reward?:Row;route?:Route;inspect?:boolean;steps:GameStep[];truth:{text:Row;kids?:Row;record?:string}};
 /** `read` is the transcription of the crop in the original language and spelling (never translated); `parts` are further small crops
  *  of the same document, each with its own reading, shown under the first one. `**word**` in a reading is highlighted; `where` says where
  *  to look on the full page. `source` (archive references) is listed under «Подробнее», not under the crop. */
+/** A paper record whose title says it is a stone: its picture is a photograph, not a scan. */
+const STONE=/^(?:[^\s]+\s)?(?:памятник|надгроби|надмаг|могильная плита|nagrob|gravestone|headstone|tombstone|gravsten)/im;
 export type Rec=Size&{kids?:boolean;moreOnly?:boolean;fictional?:boolean;record?:string;asset?:string;kind?:'index'|'home-paper'|'archive-scan'|'document-scan'|'derived-paper'|'family-photograph'|'period-picture';subjects?:string[];title?:Row;full?:string;source?:string;read?:string;where?:string;parts?:(Size&{asset?:string;read?:string})[]};
 /** The line of generations drawn above every chapter (`Feed.gens`, oldest first); a chapter marks its generation(s) in `gen.at`
  *  and names who and where it is about (`who`, `where` — proper names, language-neutral). `kids` labels replace `name` in the children's mode.
@@ -64,7 +71,7 @@ export type TreeNode=string|{id?:string;name?:Row;year?:string};
 export type Feed={id:string;title:Row;lead:Row;cover:string;poster?:Picture & {sign?:{asset:string}};sign_at?:string;film?:FeedFilm;period:string|Row;line?:string;people?:string[];gens?:Gen[];chapters:Chapter[];names?:Record<string,Row>};
 /** A person's name as the feed writes it in the reader's language (feed.names, RULES LANG-2); else the tree card's short name. */
 const feedName=(feed:Feed,pid:string,language:string,short=false):string|undefined=>{const r=feed.names?.[pid] as (Record<string,string>&{short?:Record<string,string>})|undefined;if(!r||typeof r!=='object')return undefined;return (short?r.short?.[language]:undefined)||r[language]||undefined};
-const personName=(feed:Feed,model:Model,pid:string,language:string)=>model.info[pid]?.clanSurname?model.info[pid].short:feedName(feed,pid,language)||model.info[pid]?.short||pid;
+const personName=(feed:Feed,model:Model,pid:string,language:string)=>model.info[pid]?.short||feedName(feed,pid,language)||pid;
 export const tr=(x:any,language:string):string=>inLanguage(x,language);
 const FRAME_LABELS:Record<string,Record<string,string>>={
  'period-picture':{ru:'Здесь будет картинка тех лет',pl:'Tu będzie obraz z tamtych lat',en:'A picture from those days will go here',sv:'Här kommer en bild från den tiden'},
@@ -77,7 +84,7 @@ function DraftFrame({frame,language}:{frame:NonNullable<Beat['placeholder']>;lan
  if(!frame.ratio||!frame.says)return null;
  const kind=FRAME_LABELS[frame.kind||''];
  return <figure className="feed-placeholder" style={{aspectRatio:frame.ratio.join(' / ')}}>
-  <figcaption>{frame.says}{kind&&<small>{kind[language]||kind.en}</small>}</figcaption>
+  <figcaption>{frame.says}{kind&&<small>{kind[language]||localWords('feed.FRAME_LABELS.'+frame.kind,kind.ru,language as Language)}</small>}</figcaption>
  </figure>;
 }
 const imageStyle=({width,height}:Size)=>({'--image-width':width && width+'px','--image-height':height && height+'px'} as CSSProperties);
@@ -90,7 +97,7 @@ const smallHeader=(p:Picture|undefined)=>p&&(p.small??(p.width??Infinity)<640);
 const coverImage=(p:Picture|undefined)=>p?.ours||p;
 const derived=(p:{kind?:string}|undefined)=>p?.kind==='derived-paper';
 const inMore=(r:Rec|undefined)=>r?.moreOnly===true||derived(r);
-const timelineNames:Record<Language,string>={ru:'Лента времени',pl:'Oś czasu',en:'Timeline',sv:'Tidslinje'};
+const timelineNames:Record<Language,string>=locales('feed.timelineNames',{ru:'Лента времени',pl:'Oś czasu',en:'Timeline',sv:'Tidslinje'});
 
 function Timeline({stops,labels,language}:{stops:TimelineStop[];labels:Row;language:Language}){
  const [index,setIndex]=useState(0);
@@ -130,9 +137,6 @@ function Timeline({stops,labels,language}:{stops:TimelineStop[];labels:Row;langu
 
 /** A feed without its own cover opens with its first picture, else its first document: never a dark empty tile. */
 const coverOf=(f:Feed)=>f.cover||f.chapters.map(c=>c.picture?.asset||c.figures?.find(x=>x.asset)?.asset||c.record?.asset||c.records?.find(r=>r.asset)?.asset).find(Boolean)||'';
-export function chapterHash(feed: string, step: number) {
- return '#feed='+encodeURIComponent(feed)+'&step='+(step+1);
-}
 export async function shareChapter(feed: string, step: number) {
  const url=location.origin+location.pathname+chapterHash(feed,step);
  if(navigator.share){await navigator.share({url});return false}
@@ -173,39 +177,94 @@ function childParagraphs(text:string,language:Language,beats:number){
 }
 /** "For whom" (21.10.2026): the reader is the person chosen as "me" in the tree (or by a `me=` link). Kinship on the strip of generations is
  *  counted from the reader; a child gets the children's mode. Children hear the long chain of "great-" they like; adults get the tree's words. */
+const childTerms=locales('feed.KIDS_ANCESTOR',{ru:{mother:'мама',father:'папа',grandmother:'бабушка',grandfather:'дедушка',
+ greatPrefix:'пра-',greatGrandmotherBase:'прабабушка',greatGrandfatherBase:'прадедушка'}});
+const ancestor=(lang:'be'|'uk')=>(n:number,f:boolean)=>{
+ const t=childTerms[lang];
+ return n===1?(f?t.mother:t.father):n===2?(f?t.grandmother:t.grandfather):t.greatPrefix.repeat(n-3)+(f?t.greatGrandmotherBase:t.greatGrandfatherBase);
+};
 const KIDS_ANCESTOR:Record<string,(n:number,f:boolean)=>string>={
+ be:ancestor('be'),uk:ancestor('uk'),
  ru:(n,f)=>n===1?(f?'мама':'папа'):n===2?(f?'бабушка':'дедушка'):'пра-'.repeat(n-3)+(f?'прабабушка':'прадедушка'),
  pl:(n,f)=>n===1?(f?'mama':'tata'):n===2?(f?'babcia':'dziadek'):'pra-'.repeat(n-3)+(f?'prababcia':'pradziadek'),
  en:(n,f)=>n===1?(f?'mum':'dad'):n===2?(f?'grandma':'grandpa'):'great-'.repeat(n-2)+(f?'grandma':'grandpa')};
-const KIDS_YOUR:Record<string,[string,string]>={ru:['твой','твоя'],pl:['Twój','Twoja'],en:['your','your']};
-const KIDS_MAYBE:Record<string,string>={ru:'может быть, ',pl:'może ',en:'maybe '};
+const KIDS_YOUR:Record<string,[string,string]>=locales<[string,string]>('feed.KIDS_YOUR',{ru:['твой','твоя'],pl:['Twój','Twoja'],en:['your','your']});
+const KIDS_MAYBE:Record<string,string>=locales('feed.KIDS_MAYBE',{ru:'может быть, ',pl:'może ',en:'maybe '});
 const CHILD_AGE=14;
 function kinWords(r:Relation,labels:Row,language:string,kids:boolean){
  const word=KIDS_ANCESTOR[language];
  if(kids&&word&&r.kind==='ancestor'&&!r.spouseOf&&r.viaSpouse===undefined&&r.g){const f=r.g==='f';return (r.sure?'':KIDS_MAYBE[language])+KIDS_YOUR[language][f?1:0]+' '+word(r.n1,f)}
  const s=relationPhrase(r,labels,language);
  const TY:Record<string,string>={ваш:'твой',ваша:'твоя',вашего:'твоего',вашей:'твоей'};
- return kids&&language==='ru'?s.split(' ').map(w=>TY[w]||w).join(' '):s;
+ if(!kids)return s;
+ const familiar=language==='be'?{ваш:'твой',ваша:'твая',вашага:'твайго',вашай:'тваёй'}:
+  language==='uk'?{ваш:'твій',ваша:'твоя',вашого:'твого',вашої:'твоєї'}:language==='ru'?TY:undefined;
+ return familiar?s.split(' ').map(w=>(familiar as Record<string,string>)[w]||w).join(' '):s;
 }
+const readAgain:Record<Language,string>=locales('feed.readAgain',{ru:'Прочитать ещё раз',pl:'Przeczytaj jeszcze raz',en:'Read it again',sv:'Läs igen'});
+function PaperChoice({game,kids,labels,language,zoom,reading}:{game:Game;kids:boolean;labels:Row;language:Language;zoom:(doc:Doc)=>void;reading:()=>ReactNode}){
+ const [pick,setPick]=useState<number>();
+ const [scan,setScan]=useState<'loading'|'ready'|'broken'>('loading');
+ const card=useRef<HTMLElement>(null);
+ const result=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(pick!==undefined)result.current?.scrollIntoView({block:'nearest'})},[pick]);
+ const step=game.steps[0],choices=step?.choices,asset=game.truth?.record;
+ if(!asset||!choices?.length)return null;
+ const question=tr(kids&&step.kids||step.q,language);
+ const answer=pick===undefined?undefined:choices[pick];
+ const again=()=>{
+  setPick(undefined);
+  card.current?.focus({preventScroll:true});
+  card.current?.scrollIntoView({block:'start'});
+ };
+ return <section className="paper-choice" ref={card} tabIndex={-1} aria-label={question}>
+  <h3>{question}</h3>
+  {scan!=='broken'&&<button className="paper-zoom" disabled={scan!=='ready'}
+   onClick={()=>zoom({asset,sid:asset,title:question,photo:false})}>
+   <img src={asset} alt="" loading="lazy" onLoad={()=>setScan('ready')} onError={()=>setScan('broken')}/>
+   <span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+    <circle cx="8" cy="8" r="6"/><path d="M12.5 12.5 18 18M5 8h6M8 5v6"/>
+   </svg>{labels.zoomIn}</span>
+  </button>}
+  {scan==='broken'?<button className="link" aria-expanded={pick!==undefined}
+   onClick={()=>setPick(pick===undefined?-1:undefined)}>{labels.feedTranscribedExcerpt}</button>
+  :<div className="game-choices">{choices.map((choice,j)=><button key={j} className={pick===j?'on':''}
+    disabled={scan!=='ready'||pick!==undefined&&pick!==j} aria-pressed={pick===j}
+    onClick={()=>setPick(j)}>{tr(choice.text,language)}</button>)}</div>}
+  <div ref={result} aria-live="polite">{pick!==undefined&&<>
+   {reading()}
+   {answer&&<p>{tr(kids&&answer.kids||answer.outcome,language)}</p>}
+   <p>{tr(kids&&game.truth.kids||game.truth.text,language)}</p>
+   {answer&&<button className="link" onClick={again}>↻ {readAgain[language]}</button>}
+  </>}</div>
+ </section>;
+}
+
 /** Full-screen reader: one chapter at a time, progress on top, explicit controls to turn. A feed with children's texts (`kids`)
- *  has two modes: a short one for children (the default; no details, versions or fact chips) and the full one for parents. */
+ *  has two modes: the full story by default and a shorter reading for children. */
 export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,changeLanguage,me='',setMe,paper,openPaper,sheetFor}:{sheetFor?:(record:string,asset:string)=>Sheet|undefined;paper?:(href:string)=>string|undefined;openPaper?:(id:string,list:string[])=>void;feed:Feed;step:number;setStep:(n:number)=>void;onClose:()=>void;go:(id:string,details?:boolean)=>void;model:Model;labels:Row;language:Language;changeLanguage:(language:Language)=>void;me?:string;setMe?:(id:string)=>void}){
  const n=feed.chapters.length;const i=Math.min(Math.max(step,0),n-1);const c=feed.chapters[i];
  const [open,setOpen]=useState(false);const [sheet,setSheet]=useState<Doc>();const hasKids=feed.chapters.some(x=>x.kids);
- const [mode,setModeState]=useState<'kids'|'adults'>('kids');
- useEffect(()=>{try{const m=readerStorage.getItem(MODE_KEY);if(m==='kids'||m==='adults')setModeState(m)}catch{}},[]);
+ const ageMode=(pid:string)=>{const b=model.info[pid]?.birth;return b?(new Date().getFullYear()-b<CHILD_AGE?'kids':'adults'):undefined};
+ const linkedReader=!!me&&/(^|[#&])me=/.test(location.hash);
+ const [mode,setModeState]=useState<'kids'|'adults'>(()=>{
+  const byAge=ageMode(me);
+  if(linkedReader&&byAge)return byAge;
+  try{const saved=readerStorage.getItem(MODE_KEY);if(saved==='kids'||saved==='adults')return saved}catch{}
+  return byAge||'adults';
+ });
  const setMode=(m:'kids'|'adults')=>{setModeState(m);try{readerStorage.setItem(MODE_KEY,m)}catch{}};
  // the reader: a child (younger than CHILD_AGE) gets the children's mode when chosen here or arriving by a `me=` link
  const reader=me&&model.info[me]&&!model.info[me].placeholder?model.info[me]:null;
  const [pick,setPick]=useState(false);const [toc,setToc]=useState(false);const [options,setOptions]=useState(false);const [query,setQuery]=useState('');const [copied,setCopied]=useState(false);
- const modeFor=(pid:string)=>{const b=model.info[pid]?.birth;if(b)setMode(new Date().getFullYear()-b<CHILD_AGE?'kids':'adults')};
- useEffect(()=>{if(me&&/(^|[#&])me=/.test(location.hash))modeFor(me)},[me]);// eslint-disable-line react-hooks/exhaustive-deps
+ const modeFor=(pid:string)=>{const byAge=ageMode(pid);if(byAge)setMode(byAge)};
+ useEffect(()=>{if(linkedReader)modeFor(me)},[me,linkedReader]);// eslint-disable-line react-hooks/exhaustive-deps
  const chooseReader=(pid:string)=>{setMe?.(pid);modeFor(pid);setPick(false);setQuery('');setCopied(false)};
  const lastIds=feed.gens?.[feed.gens.length-1]?.ids||[];
  const needle=query.trim().toLocaleLowerCase();
- const hits=!pick?[]:needle?Object.values(model.info).filter(x=>isPerson(x)&&(x.name+' '+x.short).toLocaleLowerCase().includes(needle)).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,8)
+ const hits=!pick?[]:needle?Object.values(model.info).filter(x=>model.familyPeople.has(x.id)&&(x.name+' '+x.short).toLocaleLowerCase().includes(needle)).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,8)
   // without a query: the youngest descendants of the feed's line, the readers it is most likely shown to
-  :Object.values(model.info).filter(x=>isPerson(x)&&(x.birth??0)>=1990&&lastIds.some(a=>model.relation(x.id,a)?.kind==='ancestor')).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,10);
+  :Object.values(model.info).filter(x=>model.familyPeople.has(x.id)&&(x.birth??0)>=1990&&lastIds.some(a=>model.relation(x.id,a)?.kind==='ancestor')).sort((a,b)=>(b.birth??0)-(a.birth??0)).slice(0,10);
  const share=async()=>{try{if(await shareChapter(feed.id,i))setCopied(true)}catch{}};
  const [density,setDensity]=useState(1);
  useEffect(()=>{
@@ -220,7 +279,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(sheet||e.defaultPrevented||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable="true"]'))return;if(e.key==='Escape')onClose();else if(e.key==='ArrowRight'){e.preventDefault();next()}else if(e.key==='ArrowLeft'){e.preventDefault();prev()}else if(e.code==='Space'&&!(e.target instanceof HTMLElement&&e.target.closest('button,a,summary'))){e.preventDefault();body.current?.scrollBy({top:(e.shiftKey?-1:1)*(body.current.clientHeight*.85),behavior:'smooth'})}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)});
  useEffect(()=>{const u=feed.chapters[i+1]?.picture?.asset;if(u){const im=new Image();im.src=u}},[feed,i]);
  const people=[...(c.person?[c.person]:[]),...(c.people||[])].filter(pid=>isPerson(model.info[pid]));
- const paras=(t:string)=>t.split(/\n{2,}/).map((x,k)=>{const ls=x.split('\n');return ls.every(l=>/^[-•] /.test(l))?<ul key={k}>{ls.map((l,j)=><li key={j}>{l.slice(2)}</li>)}</ul>:<p key={k}>{x}</p>});
+ const paras=(t:string)=>t.split(/\n{2,}/).map((x,k)=>{const ls=x.split('\n');return ls.every(l=>/^[-•] /.test(l))?<ul key={k}>{ls.map((l,j)=><li key={j}>{proseLinks(l.slice(2))}</li>)}</ul>:<p key={k}>{proseLinks(x)}</p>});
  /** A scene title opens a paragraph as `**Title.** text` (lab feeds, 11.11.2026): shown bold, not as literal asterisks. */
  const scened=(t:string)=>t.split(/\*\*(.+?)\*\*/).map((x,k)=>k%2?<strong key={k}>{x}</strong>:x);
  const kinds=(labels.feedKind||{}) as Record<string,string>;const kind=c.kind;
@@ -242,21 +301,23 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
    mark:found.box,reading:p.read,photo:false,href:r.full,hrefLabel:r.full?labels.feedOpenDoc:undefined}:undefined;
  };
  const record=(r:Rec,k:number)=>{
+  const revealed=k===-1&&reserved(r);
   const title=tr(r.title,language),id=paperId(r);
   const openRecord=id&&openPaper?()=>openPaper(id,chapterPapers):undefined;
   const parts=cuts(r).map(p=>({...p,sheet:sheetDoc(r,p)}));
   const first=parts.find(p=>p.sheet)?.sheet;
   const hasImage=parts.some(p=>p.asset);
   const scanKind=r.kind==='archive-scan'||r.kind==='document-scan';
+  const stone=hasImage&&STONE.test(typeof r.title==='string'?r.title:Object.values(r.title||{}).join('\n'));
   const paperLabel=r.kind==='index'?labels.feedIndexOnly
     :r.fictional&&!hasImage?labels.feedFictionalExcerpt
     :r.kind==='home-paper'?labels.feedHomePaper
-    :scanKind?(hasImage?labels.feedArchiveScan:labels.feedTranscribedExcerpt):'';
+    :scanKind?(stone?labels.feedGravestone:hasImage?labels.feedArchiveScan:labels.feedTranscribedExcerpt):'';
   return <figure key={k} className={'feed-record'+(r.kind==='index'||!r.asset?' feed-index':'')}>
    {parts.map((p,j)=>{
     const faces=k>=0&&(r.kind==='family-photograph'||r.kind==='period-picture')&&p.asset
      ?model.portraitsFor(p.asset,r.record,r.subjects,c.people):[];
-    const thumb=p.asset&&p.asset!==headerCut?<img src={p.asset} alt={title} {...imageSizing(p)} loading="lazy"/>:null;
+    const thumb=!revealed&&p.asset&&p.asset!==headerCut?<img src={p.asset} alt={title} {...imageSizing(p)} loading="lazy"/>:null;
     const show=p.sheet?()=>setSheet(p.sheet):openRecord;
     return <div key={j} className="feed-snip">
      {faces.length?<FeedFigure f={{...faces[0],portraits:faces.slice(1)}} labels={labels} language={language} kids={kidsMode}/>:thumb&&show?<button className="feed-paper" onClick={show} aria-label={p.sheet?labels.fullPage:labels.feedOpenDoc}>{thumb}</button>:thumb}
@@ -265,6 +326,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
    })}
    <figcaption>
     {title&&<b>{title}</b>}
+    {revealed&&!kidsMode&&<span>{[r.source,r.where].filter(Boolean).join(' · ')}</span>}
     {paperLabel&&<em>{paperLabel}</em>}
     {first?<button className="link" onClick={()=>setSheet(first)}>{labels.fullPage}</button>
      :openRecord?<button className="link" onClick={openRecord}>{labels.feedOpenDoc}</button>
@@ -288,10 +350,26 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
   remaining-=1+parts.length;
   return {...r,parts};
  };
+ // The question takes the place of the ordinary cut, including its caption in the sources.
+ let inspections:Set<string>|undefined;
+ const reserve=(game?:Game)=>{
+  if(game?.inspect&&game.truth?.record)(inspections??=new Set()).add(game.truth.record);
+ };
+ reserve(c.game);
+ const reserved=(r?:{asset?:string})=>r?.asset&&inspections?.has(r.asset);
  const placedRecords=visibleFlow.map(beat=>{
+  if(beat.do?.kind==='game')reserve(beat.do.game);
   const r=beat.after>=0&&beat.record!==undefined?allRecs[beat.record]:undefined;
-  return inMore(r)?undefined:r&&kidsMode?limitCrops(r):r;
+  return inMore(r)?undefined:r;
  });
+ if(kidsMode){
+  // Spend the same four slots, with inline questions ahead of ordinary excerpts.
+  const allocate=(questions:boolean)=>placedRecords.forEach((r,j)=>{
+   if(r&&Boolean(reserved(r))===questions)placedRecords[j]=limitCrops(r);
+  });
+  if(inspections)allocate(true);
+  allocate(false);
+ }
  const selectedKids=c.kidsSelection||allRecs.some(r=>r.kids===true);
  const unplacedRecords=!kidsMode?unplaced:(selectedKids?markedRecs:unplaced.slice(0,1))
   .flatMap(({r,k})=>{const visible=limitCrops(r,selectedKids?remaining-1:1);return visible?[{r:visible,k}]:[]});
@@ -300,7 +378,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const chapterPapers=navigableRecords.map(paperId).filter((x):x is string=>!!x);
  const headerRecord=headerCut&&visibleRecords.find(r=>cuts(r).some(p=>p.asset===headerCut&&match(r,p.asset)));
  const headerDoc=headerRecord?sheetDoc(headerRecord,cuts(headerRecord).find(p=>p.asset===headerCut)!):undefined;
- const header=derived(c.picture)?undefined:c.picture;
+ const header=derived(c.picture)||reserved(c.picture)?undefined:c.picture;
  const inlineHeader=smallHeader(coverImage(header))?header:undefined;
  const headerImage=header&&<img key={header.asset} src={header.asset} alt={tr(header.caption,language)} {...imageSizing(header)}/>;
  const moved=(kind:Activity['kind'],key?:string)=>visibleFlow.some(f=>f.do?.kind===kind&&f.do.key===key&&
@@ -310,8 +388,16 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const cover=header&&!inlineHeader?staticPicture(header):undefined;
  const figure=(f:Picture,k:number)=><FeedFigure key={'f'+k+(f.ours?.asset||'')} f={staticPicture(f)} labels={labels} language={language} {...play}/>;
  const chapterGame=feed.id+'/'+(c.id||tr(c.year,''));
- const game=(g:Game,id:string,key=id)=><GameCard key={key} id={id} game={g} kids={kidsMode} labels={labels} language={language}
-  doc={(a:string)=>{const r=visibleRecords.find(x=>x.asset===a);return r?record(r,-1):null}}/>;
+ const game=(g:Game,id:string,key=id)=>{
+  if(g.episode&&getEpisode(c))return null;
+  if(g.inspect){
+   const r=g.truth?.record&&visibleRecords.find(x=>x.asset===g.truth.record);
+   return r?<PaperChoice key={key} game={g} kids={kidsMode} labels={labels} language={language}
+    zoom={setSheet} reading={()=>record(r,-1)}/>:null;
+  }
+  return <GameCard key={key} id={id} game={g} kids={kidsMode} labels={labels} language={language}
+   doc={(a:string)=>{const r=visibleRecords.find(x=>x.asset===a);return r?record(r,-1):null}}/>;
+ };
  const activity=(item:Activity,key:number)=>{
   if(item.kind==='game')return game(item.game,item.key,`${chapterGame}/do/${item.key}/${key}`);
   if(item.kind==='assembly')return <AssemblyCard key={`${chapterGame}/assembly/${key}`} assembly={item.assembly} language={language} labels={labels}/>;
@@ -326,8 +412,8 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
   </figure>;
  };
  // archive references of the documents and authors/licences of the pictures go under «Подробнее», so the story stays light (author, 24.10.2026)
- const srcDocs=kidsMode?[]:[...allRecs,...(c.extras||[]).flatMap(x=>x.records||[])].filter(r=>r.source||r.where).map(r=>({t:tr(r.title,language),s:[r.source,r.where].filter(Boolean).join(' · '),u:r.full}));
- const srcPics=kidsMode?[]:([c.picture,c.picture?.ours,...(c.figures||[]).flatMap(f=>[f,f.ours]),...(c.extras||[]).flatMap(x=>[x.picture,x.picture?.ours])].filter(Boolean) as Picture[]).filter(p=>p.credit||p.license||p.url).map(p=>({t:tr(p.caption,language),s:[p.credit,p.license].filter(Boolean).join(' · '),u:p.url}));
+ const srcDocs=kidsMode?[]:[...allRecs,...(c.extras||[]).flatMap(x=>x.records||[])].filter(r=>!reserved(r)&&(r.source||r.where)).map(r=>({t:tr(r.title,language),s:[r.source,r.where].filter(Boolean).join(' · '),u:r.full}));
+ const srcPics=kidsMode?[]:([c.picture,c.picture?.ours,...(c.figures||[]).flatMap(f=>[f,f.ours]),...(c.extras||[]).flatMap(x=>[x.picture,x.picture?.ours])].filter(Boolean) as Picture[]).filter(p=>!reserved(p)&&(p.credit||p.license||p.url)).map(p=>({t:tr(p.caption,language),s:[p.credit,p.license].filter(Boolean).join(' · '),u:p.url}));
  const srcList=(title:string,xs:{t:string;s:string;u?:string}[])=>xs.length>0&&<div className="feed-src"><b>{title}</b><ul>{xs.map((d,k)=><li key={k}>{d.t}{d.s&&<>{d.t?': ':''}{d.s}</>}{d.u&&<> · <a href={d.u} target="_blank" rel="noreferrer">↗</a></>}</li>)}</ul></div>;
  const groundRecords=kidsMode?[]:allRecs.filter(inMore);
  const groundPictures=kidsMode?[]:[c.picture,...(c.figures||[])].filter((p):p is Picture=>!!p&&derived(p));
@@ -336,7 +422,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  const beats=visibleFlow.flatMap((beat,j)=>[
    beat.timeline?.length?<Timeline key={i+'-timeline-'+j} stops={beat.timeline} language={language} labels={labels}/>:null,
    !beat.timeline?.length&&beat.after>=0&&beat.figure!==undefined&&c.figures?.[beat.figure]&&!derived(c.figures[beat.figure])?figure(c.figures[beat.figure],beat.figure):null,
-   placedRecords[j]?record(placedRecords[j]!,beat.record!):null,
+   placedRecords[j]&&!reserved(placedRecords[j])?record(placedRecords[j]!,beat.record!):null,
    beat.placeholder?.ratio&&<DraftFrame key={'placeholder'+j} frame={beat.placeholder} language={language}/>,
    beat.do&&activity(beat.do,j)
   ].filter(Boolean).map(node=>({after:beat.after,node})));
@@ -378,12 +464,14 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
     </SpotFrame>
     {credit&&cover&&<p className="feed-credit">{[tr(coverImage(cover)?.caption,language),tr(coverImage(cover)?.disclosure,language),cover.credit].filter(Boolean).join(' · ')}{cover.url&&<> · <a href={cover.url} target="_blank" rel="noreferrer">{labels.storyPicSource} ↗</a></>}</p>}
    </div>
-   {feed.gens&&c.gen&&<GenStrip model={model} gens={feed.gens} gen={c.gen} kids={kidsMode} language={language} labels={labels}
-    reader={reader?.short} kin={g=>{if(!reader)return '';for(const id of g.ids||[]){const r=model.info[id]?model.relation(reader.id,id):null;if(r)return kinWords(r,labels,language,kidsMode)+(kinNote(r,language)?' — '+kinNote(r,language):'')}return ''}}/>}
+   {feed.gens&&c.gen&&<GenStrip model={model} gens={feed.gens} gen={c.gen} people={[...new Set([c.person,...(c.people||[])])].filter((id):id is string=>!!id)} kids={kidsMode} language={language} labels={labels}
+    kin={id=>{const r=reader&&model.relation(reader.id,id);return r&&kinshipTerm(r,language)?kinWords(r,labels,language,kidsMode):''}}/>}
    <div className="feed-text">
     {c.part&&<span className="feed-part">{tr(c.part,language)}</span>}
     {showKind&&<span className={'feed-kind '+kind}>{kinds[kind!]}</span>}
     <h2>{tr(kt?.title||c.title,language)}</h2>
+    <ChapterTime c={c} feed={feed.id} step={i} model={model} language={language}/>
+    <EpisodeList feeds={[feed]} step={i} language={language}/>
     {c.keepsakes?.map(item=><KeepsakeFigure key={item.asset} item={item} language={language}/>)}
     {(originalText||originalIntro)&&<p><small>{labels.feedOriginalText}</small></p>}
     {v&&<div className="feed-simple" lang={originalIntro?source:undefined}>{paras(tr(c.text,language))}</div>}
@@ -398,7 +486,7 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
     {!kt&&unplacedFigures}
     {(more||srcDocs.length>0||srcPics.length>0||groundRecords.length>0||groundPictures.length>0)&&<details className="story-more" open={open} onToggle={e=>setOpen((e.target as HTMLDetailsElement).open)}><summary>{kind==='truth'?labels.feedMoreTruth:labels.feedMore}</summary>{more&&paras(more)}{groundRecords.map(record)}{groundPictures.map(figure)}{srcList(labels.feedSrcDocs,srcDocs)}{srcList(labels.feedSrcPics,srcPics)}</details>}
     {c.places&&c.places.length>0&&<div className="feed-places"><small>{labels.feedPlaces}</small>{c.places.map((p,k)=><div key={k} className="feed-place"><b>{tr(p.name,language)}</b>{p.note&&<span>{tr(p.note,language)}</span>}{p.url&&<a href={p.url} target="_blank" rel="noreferrer">◎ {labels.feedOnMap} ↗</a>}</div>)}</div>}
-    {unplacedRecords.map(({r,k})=>record(r,k))}
+    {unplacedRecords.map(({r,k})=>reserved(r)?null:record(r,k))}
     {(c.extras||[]).filter(x=>!kidsMode||x.kids).map((x,k)=><details key={i+'-'+k} className="story-more feed-extra"><summary>{labels.feedExtra}: {tr(x.title,language)}</summary>
      {x.picture&&(!kidsMode||!derived(x.picture))&&<FeedFigure f={staticPicture(x.picture)} labels={labels} language={language} {...play}/>}
      <div className="feed-simple">{paras(tr(kidsMode?x.kids:x.text,language))}</div>
@@ -421,20 +509,19 @@ export function FeedViewer({feed,step,setStep,onClose,go,model,labels,language,c
  </div>
 }
 
-const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
 /** The line of generations, oldest on the left; the chapter's generation is lit, the ones before it are passed. */
 /** A picture inside the text. A real picture with a paired drawing shows the drawing, and the real one sits in its corner as a small
  *  «Оригинал» inset: a tap opens it over the feed, so the page never jumps and the scene keeps its rhythm (author, 31.10.2026). */
 /** A paired photograph shows its caption and the original in the corner. How it was made opens with the original. */
-const PAIR_WORDS:Record<Language,{restored:string;treated:string;how:string;variant:string;invented:string;version:string;recipe:string;original:string;check:(n:Record<string,string>)=>string}>={
+const PAIR_WORDS:Record<Language,{restored:string;treated:string;how:string;variant:string;invented:string;version:string;recipe:string;original:string;check:string}>=locales('feed.PAIR_WORDS',{
  ru:{restored:'Восстановлено по старому снимку',treated:'Обработка настоящего снимка',how:'как сделано',variant:'Вариант',invented:'Додумано',version:'номер',recipe:'Рецепт',original:'оригинал доступен',
-  check:n=>`Сверка с оригиналом: попытка ${n.chosen_attempt} из ${n.attempts}; уменьшено до ${n.reduced_width_px} пикс., размытие ${n.blur_radius_px} пикс., средняя разница ${n.mean_absolute_error} из 255`},
+  check:'Сверка с оригиналом: попытка {chosen_attempt} из {attempts}; уменьшено до {reduced_width_px} пикс., размытие {blur_radius_px} пикс., средняя разница {mean_absolute_error} из 255'},
  pl:{restored:'Odtworzone ze starego zdjęcia',treated:'Obróbka prawdziwego zdjęcia',how:'jak to zrobiono',variant:'Wariant',invented:'Dopowiedziane',version:'numer',recipe:'Przepis',original:'oryginał dostępny',
-  check:n=>`Porównanie z oryginałem: próba ${n.chosen_attempt} z ${n.attempts}; zmniejszone do ${n.reduced_width_px} pks, rozmycie ${n.blur_radius_px} pks, średnia różnica ${n.mean_absolute_error} z 255`},
+  check:'Porównanie z oryginałem: próba {chosen_attempt} z {attempts}; zmniejszone do {reduced_width_px} pks, rozmycie {blur_radius_px} pks, średnia różnica {mean_absolute_error} z 255'},
  en:{restored:'Restored from an old photograph',treated:'Treated real photograph',how:'how it was made',variant:'Variant',invented:'Invented',version:'version',recipe:'Recipe',original:'the original is available',
-  check:n=>`Compared with the original: attempt ${n.chosen_attempt} of ${n.attempts}; reduced to ${n.reduced_width_px} px, blur ${n.blur_radius_px} px, mean difference ${n.mean_absolute_error} of 255`},
+  check:'Compared with the original: attempt {chosen_attempt} of {attempts}; reduced to {reduced_width_px} px, blur {blur_radius_px} px, mean difference {mean_absolute_error} of 255'},
  sv:{restored:'Återskapat från ett gammalt fotografi',treated:'Bearbetat fotografi',how:'så gjordes det',variant:'Variant',invented:'Detaljer som lagts till',version:'version',recipe:'Recept',original:'originalet finns att se',
-  check:n=>`Jämförelse med originalet: försök ${n.chosen_attempt} av ${n.attempts}; förminskat till ${n.reduced_width_px} px, oskärpa ${n.blur_radius_px} px, genomsnittlig skillnad ${n.mean_absolute_error} av 255`}};
+  check:'Jämförelse med originalet: försök {chosen_attempt} av {attempts}; förminskat till {reduced_width_px} px, oskärpa {blur_radius_px} px, genomsnittlig skillnad {mean_absolute_error} av 255'}});
 /** The variant a reader chose stays chosen while the page is open: in the feed, on the person card and after leaving the chapter. */
 const chosenVariant=new Map<string,string>();
 /** "Model X; model and revision not recorded" → "Model X": an empty statement is skipped, not printed. */
@@ -474,7 +561,7 @@ function SingleFigure({f,labels,language,kids=false,offer='look',head=false}:Fig
     {recipe&&<>
      {recipe.invented?.length>0&&<p>{w.invented}: {recipe.invented.map(x=>tr(x,language)).filter(Boolean).join(', ')}</p>}
      <p>{[recorded(recipe.model),when(recipe.date),recipe.version?`${w.version} ${recipe.version}`:''].filter(Boolean).join(' · ')}</p>
-     {recipe.comparison&&<p>{w.check(Object.fromEntries(Object.entries(recipe.comparison).map(([k,v])=>[k,number(v)])))}</p>}
+     {recipe.comparison&&<p>{w.check.replace(/\{(\w+)\}/g,(_,key)=>number(recipe.comparison[key]))}</p>}
      <details className="pair-recipe"><summary>{w.recipe}</summary><pre>{JSON.stringify(recipe,null,2)}</pre></details>
     </>}
    </details>:null;
@@ -501,30 +588,54 @@ function SingleFigure({f,labels,language,kids=false,offer='look',head=false}:Fig
  </figure>;
 }
 
-function GenStrip({model,gens,gen,kids,language,labels,reader,kin}:{model:Model;gens:Gen[];gen:NonNullable<Chapter['gen']>;kids:boolean;language:Language;labels:Row;reader?:string;kin:(g:Gen)=>string}){
- const generationName=(g:Gen)=>g.ids?.some(id=>model.info[id]?.clanSurname)?g.ids.map(id=>model.info[id]?.givenName||model.info[id]?.short).filter(Boolean).join(' · '):tr(kids&&g.kids?g.kids:g.name,language);
+/** One line above the title says who the page is about, what they are to the reader, and where; the rail above it shows the generation.
+ *  A name gets its kinship word only when the language has one and a single person of the page bears the name; a distant tie has no word here. */
+function GenStrip({model,gens,gen,people,kids,language,labels,kin}:{model:Model;gens:Gen[];gen:NonNullable<Chapter['gen']>;people:string[];kids:boolean;language:Language;labels:Row;kin:(id:string)=>string}){
+ const generationName=(g:Gen)=>g.ids?.some(id=>model.info[id]?.readerName||model.info[id]?.clanSurname)?g.ids.map(id=>model.info[id]?.givenName||model.info[id]?.short).filter(Boolean).join(' · '):tr(kids&&g.kids?g.kids:g.name,language);
  // A chapter outside any one generation (a surname page, the whole land: `at` empty) shows the whole line, nothing lit or passed.
- const ats=(Array.isArray(gen.at)?gen.at:[]).filter(Number.isInteger);const at=new Set(ats);const first=ats.length?Math.min(...ats):-1;const txt=(x:string|Row)=>typeof x==='string'?x:tr(x,language);
- // Kinship of the selected generations to the reader, in child and adult forms.
- const lit=reader?[...ats].sort((a,b)=>a-b).map(k=>gens[k]).filter(Boolean).map(g=>[generationName(g),kin(g)]).filter(([,w])=>w):[];
+ const ats=(Array.isArray(gen.at)?gen.at:[]).filter(Number.isInteger);const at=new Set(ats);const first=ats.length?Math.min(...ats):-1;
+ const stripLabel=(value:typeof gen.who)=>tr(value,language).trim().replace(/^[-–—]$/,'');
+ const who=stripLabel(gen.who).split(/( · | → )/),where=stripLabel(gen.where);
+ const bearers=(name:string,ids:string[])=>ids.filter(id=>model.info[id]&&[model.info[id].givenName,model.info[id].short].includes(name));
+ const words=who.map(name=>{if(!name.trim()||who.filter(other=>other===name).length>1)return '';
+  const own=bearers(name,[...new Set(ats.flatMap(k=>gens[k]?.ids||[]))]),found=own.length?own:bearers(name,people);
+  return found.length===1?kin(found[0]):''});
+ const spoken=words.filter(Boolean).length<=2?words:[];
  return <div className="feed-gens" aria-label={labels.feedGensLabel}>
   <ol>{gens.map((g,k)=><li key={k} className={at.has(k)?'on':k<first?'past':''}><i/><b>{generationName(g)}</b><small>{g.years}</small></li>)}</ol>
-  {ats.length>0&&<div className="feed-gens-current">
-   {gens.map((g,k)=>at.has(k)&&<div key={k}><b>{generationName(g)}</b>{g.years&&<small>{g.years}</small>}</div>)}
-  </div>}
-  {(ats.length>0||gen.who||gen.where)&&<p>{ats.length>0&&<span>{labels.feedGen} {ats.length>1?ROMAN[first]+'–'+ROMAN[Math.max(...ats)]:ROMAN[first]}</span>}{gen.who&&<>{ats.length>0&&' · '}{txt(gen.who)}</>}{gen.where&&<em>{(ats.length>0||gen.who)&&' · '}◎ {txt(gen.where)}</em>}</p>}
-  {lit.length>0&&<p className="feed-kin">{!kids&&<span>{labels.feedReader} {reader}: </span>}{lit.map(([name,w])=>`${name} — ${w}`).join('; ')}</p>}
+  {(who[0]||where)&&<p>{who.map((name,k)=><Fragment key={k}>{k%2?name:<b>{name}</b>}{spoken[k]&&<span>, {spoken[k]}</span>}</Fragment>)}{where&&<em>{who[0]&&' '}{'◎\u00a0'+where}</em>}</p>}
  </div>
 }
+function diagramParents(model:Model, child:string, parents:(string|undefined)[]) {
+ const {slots,extra,versions}=model.parents(child);
+ return [...slots,...extra,...versions].filter((link):link is Slot=>!!link&&parents.includes(link.id));
+}
+function diagramWeights(model:Model, links:{status?:string;weight?:number}[]) {
+ return [...new Set(links.filter(edge=>edge.status==='hypothesis'||model.connectionLevel(edge)>1||
+  (typeof edge.weight==='number'&&edge.weight<1)).map(edge=>edge.weight))];
+}
+function DiagramNode({id,name,year,weights,cls='',model,labels,open}:{
+ id:string;name:string;year?:string;weights:(number|undefined)[];cls?:string;
+ model:Model;labels:Row;open:(id:string)=>void;
+}){
+ return <button className={'ft-node '+cls+(year?' ft-dated':'')+(weights.length?' ft-version':'')} onClick={()=>open(id)} disabled={!model.info[id]}>
+  {name}{year&&<small>{year}</small>}{weights.length>0&&<small>{labels.assumption}{weights.map((weight,i)=>
+   weight===undefined?null:<Fragment key={i}>{' · '+Number((weight*100).toFixed(2))+'%'}</Fragment>)}</small>}
+ </button>;
+}
+
 /** The family of today: common ancestors on top, then one card per child with spouse and children. */
 function FeedClan({clan,model,labels,name,open}:{clan:Clan;model:Model;labels:Row;name:(id:string)=>string;open:(id:string)=>void}){
- const Node=({id,cls=''}:{id:string;cls?:string})=><button className={'ft-node '+cls} onClick={()=>open(id)} disabled={!model.info[id]}>{name(id)}</button>;
+ const Node=({id,cls,links=[]}:{id:string;cls?:string;links?:{status?:string;weight?:number}[]})=>
+  <DiagramNode {...{id,cls,model,labels,open}} name={name(id)||id} weights={diagramWeights(model,links)}/>;
  return <div className="feed-tree feed-clan" aria-label={labels.feedTreeLabel}>
   <div className="ft-row ft-parents">{clan.parents.map(id=><Node key={id} id={id}/>)}</div>
   <div className="ft-link"/>
   <div className="fc-grid">{clan.families.map(f=><div key={f.head} className="fc-family">
-   <div className="fc-couple"><Node id={f.head} cls="hl"/>{f.spouse&&<Node id={f.spouse}/>}</div>
-   {f.kids.length>0&&<div className="fc-kids">{f.kids.map(id=><Node key={id} id={id}/>)}</div>}
+   <div className="fc-couple"><Node id={f.head} cls="hl" links={diagramParents(model,f.head,clan.parents)}/>
+    {f.spouse&&<Node id={f.spouse} links={[model.spouseConnection(f.head,f.spouse)]}/>}</div>
+   {f.kids.length>0&&<div className="fc-kids">{f.kids.map(id=><Node key={id} id={id}
+    links={diagramParents(model,id,[f.head,f.spouse])}/>)}</div>}
   </div>)}</div>
  </div>
 }
@@ -532,18 +643,25 @@ function FeedClan({clan,model,labels,name,open}:{clan:Clan;model:Model;labels:Ro
 /** A small family diagram: a couple, their children in a row, and lines of descent from one child down to the family of today. */
 function FeedTree({tree,model,language,labels,name:pname,open}:{tree:NonNullable<Chapter['tree']>;model:Model;language:Language;labels:Row;name:(id:string)=>string|undefined;open:(id:string)=>void}){
  const hl=new Set(tree.highlight||[]);
- const Node=({node}:{node:TreeNode})=>{const x=typeof node==='string'?{id:node}:node;const id=x.id||'';const known=!!(id&&model.info[id]);
-  // the feed's own reader-language short name first, then the node's label (string or per language), then the tree card
-  const name=(id&&pname(id))||(x.name?tr(x.name,language):'')||(known?model.info[id].short:id);
-  return <button className={'ft-node'+(hl.has(id)?' hl':'')+(x.year?' ft-dated':'')} onClick={()=>open(id)} disabled={!known}>{name}{x.year&&<small>{x.year}</small>}</button>};
+ const idOf=(node:TreeNode)=>typeof node==='string'?node:node.id;
+ const parents=tree.parents.map(idOf);
+ const Node=({node,couple=false,from=parents}:{node:TreeNode;couple?:boolean;from?:(string|undefined)[]})=>{
+  const x=typeof node==='string'?{id:node}:node;
+  const id=x.id||'',info=model.info[id];
+  const spouse=couple?parents.find(p=>p&&p!==id&&model.spouses(id).includes(p)):undefined;
+  const name=info?model.familyName(id,spouse).name:(id&&pname(id))||(x.name?tr(x.name,language):'')||id;
+  const year=info?model.tileDates(id).birth||info.referenceText||(info.guess&&'≈'+info.guess.year):x.year;
+  const links=couple?(spouse?[model.spouseConnection(id,spouse)]:[]):diagramParents(model,id,from);
+  return <DiagramNode {...{id,name,year,model,labels,open}} cls={hl.has(id)?'hl':''} weights={diagramWeights(model,links)}/>;
+ };
  const key=(n:TreeNode,k:number)=>typeof n==='string'?n:(n.id||tr(n.name,'pl')||'')+k;
  return <div className="feed-tree" aria-label={labels.feedTreeLabel}>
-  <div className="ft-row ft-parents">{tree.parents.map((n,k)=><Node key={key(n,k)} node={n}/>)}</div>
+  <div className="ft-row ft-parents">{tree.parents.map((n,k)=><Node key={key(n,k)} node={n} couple/>)}</div>
   <div className="ft-link"/>
   <div className="ft-row ft-children">{tree.children.map((n,k)=><Node key={key(n,k)} node={n}/>)}</div>
   {(tree.descend?.length||tree.right?.length)?<div className="ft-cols">
-   {tree.descend&&tree.descend.length>0&&<div className="ft-col"><small>{tr(tree.descendLabel,language)}</small>{tree.descend.map((n,k)=><div key={key(n,k)} className="ft-step"><i/><Node node={n}/></div>)}</div>}
-   {tree.right&&tree.right.length>0&&<div className="ft-col"><small>{tr(tree.rightLabel,language)}</small>{tree.right.map((n,k)=><div key={key(n,k)} className="ft-step"><i/><Node node={n}/></div>)}</div>}
+   {tree.descend&&tree.descend.length>0&&<div className="ft-col"><small>{tr(tree.descendLabel,language)}</small>{tree.descend.map((n,k)=><div key={key(n,k)} className="ft-step"><i/><Node node={n} from={k?[idOf(tree.descend![k-1])]:tree.children.map(idOf)}/></div>)}</div>}
+   {tree.right&&tree.right.length>0&&<div className="ft-col"><small>{tr(tree.rightLabel,language)}</small>{tree.right.map((n,k)=><div key={key(n,k)} className="ft-step"><i/><Node node={n} from={k?[idOf(tree.right![k-1])]:tree.children.map(idOf)}/></div>)}</div>}
   </div>:null}
  </div>
 }

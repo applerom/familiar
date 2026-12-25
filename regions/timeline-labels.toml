@@ -1,0 +1,44 @@
+# Research command wording. Sourced text is always read as written.
+selected = { en = "selected area", ru = "выбранная местность", pl = "wybrany obszar" }
+comparison = { en = "comparison area", ru = "сравнительная территория", pl = "obszar porównawczy" }
+tree = { en = "family tree", ru = "семейное дерево", pl = "drzewo rodzinne" }
+day = { en = "date in the source", ru = "день источника", pl = "dzień w źródle" }
+tree-day = { en = "day in the tree calendar", ru = "день по календарю дерева", pl = "dzień według kalendarza w drzewie" }
+interval = { en = "interval", ru = "интервал", pl = "przedział" }
+tree-year-band = { en = "range of years", ru = "окно по годам", pl = "zakres lat" }
+attested-period = { en = "documented period", ru = "документированный период", pl = "udokumentowany okres" }
+tree_day_note = { en = "Day matched using the calendar specified in the tree.", ru = "День сопоставлен по стилю, указанному в дереве.", pl = "Dzień ustalony według kalendarza wskazanego w drzewie." }
+tree_year_note = { en = "Original tree date retained. Comparison uses the range of years.", ru = "Исходная дата дерева сохранена. Для сравнения взято окно по годам.", pl = "Zachowano datę z drzewa. Do porównania wybrano zakres lat." }
+document_date = { en = "Date of a record linked to a person in the working tree.", ru = "Дата документа, связанного с человеком в рабочем дереве.", pl = "Data dokumentu powiązanego z osobą w roboczym drzewie." }
+coverage = { en = "Counts refer to the cards selected for this query. Zero means the collection has no matching cards.", ru = "Числа означают отобранные карточки. Ноль описывает наполнение банка для этого запроса.", pl = "Liczby dotyczą kart wybranych w tym zapytaniu. Zero oznacza brak pasujących kart w zbiorze." }
+no_land = { en = "no area identified", ru = "нет привязки места", pl = "brak przypisanego obszaru" }
+neighbours = { en = "Nearby and shared series for comparison", ru = "Соседние и общие ряды для сравнения", pl = "Sąsiednie i wspólne serie do porównań" }
+missing = { en = "Comparison series unavailable", ru = "Не подключены сравнительные ряды", pl = "Niedostępne serie porównawcze" }
+no_cards = { en = "No dated cards match these filters.", ru = "Для этих условий датированных карточек пока нет.", pl = "Brak datowanych kart dla tych kryteriów." }
+add_land = { en = "Use --land to specify where the event took place.", ru = "Добавьте --land с известным местом события.", pl = "Podaj znane miejsce zdarzenia za pomocą --land." }
+missing_link = { en = "No family link found in this period for the selected line or person.", ru = "Для выбранной линии или человека в этом окне семейной привязки пока нет.", pl = "Brak powiązania rodzinnego z wybraną linią lub osobą w tym okresie." }
+undated = { en = "Tree events without comparable dates", ru = "Событий дерева без сопоставимой даты", pl = "Zdarzenia w drzewie bez porównywalnej daty" }
+no_place = { en = "Place unspecified", ru = "Место не указано", pl = "Brak miejsca" }
+original = { en = "Date in source", ru = "Дата в источнике", pl = "Data w źródle" }
+people = { en = "People", ru = "Люди", pl = "Osoby" }
+applies = { en = "Applies", ru = "Применимость", pl = "Okres obowiązywania" }
+alternative = { en = "Another explanation", ru = "Другое объяснение", pl = "Inne wyjaśnienie" }
+test = { en = "What to check", ru = "Что проверить", pl = "Co sprawdzić" }
+parallels = { en = "Links in time and place to check", ru = "Сопоставления по месту и времени для проверки", pl = "Powiązania w miejscu i czasie do sprawdzenia" }
+same-land = { en = "same area", ru = "одна местность банка", pl = "ten sam obszar" }
+source-day = { en = "same day", ru = "тот же день", pl = "ten sam dzień" }
+overlapping-interval = { en = "overlapping dates", ru = "интервалы пересекаются", pl = "daty się pokrywają" }
+checks = { en = "Testing the proposed explanations", ru = "Проверка выбранных объяснений", pl = "Sprawdzenie proponowanych wyjaśnień" }
+context-later = { en = "comparison event came later", ru = "событие сравнения произошло позже", pl = "późniejsze zdarzenie" }
+context-earlier = { en = "comparison event came first", ru = "предшествует", pl = "wcześniejsze zdarzenie" }
+source-gap = { en = "card unavailable", ru = "карточка ещё не доступна", pl = "brak karty" }
+regional = { en = "Country-level context. Local and personal links need their own evidence.", ru = "Региональные справки по странам выбранных местностей. Для места и человека нужен отдельный источник.", pl = "Dane dla krajów. Związek z konkretnym miejscem i osobą wymaga osobnego źródła." }
+used = { en = "on the page", ru = "на странице", pl = "na stronie" }
+unused = { en = "in the collection", ru = "в банке", pl = "w zbiorze" }
+open = { en = "Years still uncertain", ru = "Годы страницы пока открыты", pl = "Lata jeszcze nieustalone" }
+locations = { en = "Places on this page", ru = "Места страницы", pl = "Miejsca na stronie" }
+near = { en = "Places for comparison", ru = "Места для сравнения", pl = "Miejsca do porównania" }
+outside = { en = "Places outside the collection", ru = "Места вне банка", pl = "Miejsca spoza zbioru" }
+unmatched = { en = "No place matched the collection.", ru = "Сопоставленных мест в банке пока нет.", pl = "Brak dopasowanych miejsc w zbiorze." }
+empty = { en = "The collection has no cards or observations for this period.", ru = "В этом окне в банке пока нет карточек или наблюдений.", pl = "Brak kart lub obserwacji z tego okresu w zbiorze." }
+unlinked = { en = "No link to a life yet.", ru = "Ни к чьей судьбе не привязано.", pl = "Brak powiązania z czyimś życiem." }

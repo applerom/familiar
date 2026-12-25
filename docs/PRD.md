@@ -77,6 +77,10 @@ Four layers. A layer never contains content of a layer below it in this table.
 | **Family instance** | people, cases, versions, decisions, feeds, taste settings, media | always: this is the family |
 | **Host environment** | which subscriptions, which models per role, concurrency, schedule, UI | the host works differently |
 
+A region can describe separate sources on one host. Use their distinct ids
+and routes. Preserve unknown years, the access boundary, a control query
+and any need to read images or material missing from the text search.
+
 This repository holds the first layer and the contracts of the other three.
 The default host environment is one subscription and no orchestration tooling.
 Multi-subscription fleet management is a separate, project-independent tool;
@@ -249,8 +253,7 @@ export = "export"                          # regenerated; never the only copy of
   The permanent media manifest declares its media files. Other archive bytes
   are absent from the private snapshot. Mutable forms are copied; immutable
   archives use hard links on the same volume with a verified-copy fallback.
-  Staged edits detach links before writing, so failed mutations cannot change
-  originals. Public validation fingerprints the adopted corpus and its selected files.
+  A family edit takes no snapshot (docs/gate.md). Public validation fingerprints the adopted corpus and its selected files.
   Collector captures and unreferenced original/import/media archive bytes are
   working research material outside the gate snapshot and watch; explicit file
   references, import JSON and the media manifest select the inputs actually used.
@@ -383,6 +386,26 @@ married names are excluded; an untyped surname shared with the woman's husband
 is treated as married unless explicitly marked as a birth name. Ordinary gender
 endings compare as one spelling. Attributed input names remain unchanged.
 
+**Names in the reader's language.** `tree/reader-names.json` holds an entry per
+person ID. Each `forms` entry has a language, a `given` name, an optional
+`surname` override and an `origin` of `generated` or `edited`. The birth
+surname can come from the person's clan. Each `surname_forms[].by_language`
+entry supplies a spelling or the `masculine` and `feminine` forms separately.
+`marriages` records surnames by spouse ID and language. A marriage can also
+use a clan spelling, with a language override where needed. An empty spouse
+key records a known married surname for a spouse without a tree card.
+`default_spouse` selects which title to show in a list. A tree with a specific
+couple uses the surname recorded for that marriage. The birth surname appears
+below it when the two differ and is included in search.
+
+Run `tree names fill` after adding people. It saves missing forms with the
+regional given-name equivalents and transliteration. A family editor can run
+`tree names set PERSON pl --given NAME` or edit the corresponding entry.
+Use `--surname` to correct a surname and add `--spouse PERSON` for a married
+surname. Changing the clan entry updates its reader spellings together.
+Families can propose a spelling through the card's existing feedback.
+Names and quotations in paper readings remain as written.
+
 Derived facts use an origin-matching heading and badge. A firm place from a
 combined birth/death column stays firm, with `uncertainty: event-kind`: only
 the kind of event is unknown. Memory source captions say whose account it was
@@ -468,14 +491,16 @@ The family reader and signed-in desk also use `privacy.family_years` (default
 estimates, amendments and inferred identity dates provide no life evidence.
 Family declarations and refusals survive a merge. A precautionary import flag
 leaves status unknown. At home, an explicit death decision on the canonical
-card can resolve a merged participant's protection. Outside, each original
-card in the merge must have its own grounds for death. Contradictory birth
-and death dates remain protected.
+card can resolve a merged participant's protection. Outside, each separate
+original card in the merge must have its own grounds for death. A retained
+imported alias can use its active card's dated age bound. When both original
+versions are beyond the horizon, contradictory dates in a merge can still
+establish deceased status for disclosure.
 An attributed participant was born by the latest possible date of the act.
-An adopted birth or baptism act dates a parent's participation when it names
-both people and supports their verified parent link and the child's dated event.
-An ordinary tree link, a tentative relationship or another person's death
-supplies no birth bound. The same evidence rules apply outside and at home.
+A verified stated age in a dated record can tighten that bound. A child's
+recorded birth bounds a parent across a verified link. A baptism can date a
+parent when the act names both people and supports that link and the child's
+dated event. The family display also uses its own attributed memory and kinship.
 At home, a chapter can show an archival paper with a recorded date beyond the
 family horizon even when the corpus has no tree links for its subjects. The
 chapter's cast is not evidence of who appears on the paper. Protected records
@@ -664,8 +689,8 @@ stages and translation gaps. `feed translate ID LANG UNIT TEXT` saves one unit
 under the studio import lock. `feed accept ID --stage STAGE` records a human or
 agent review against the current dependencies; it is never called by build.
 `feed new ID`, `feed person ID PERSON --name SOURCE_FORM`, and
-`feed doc ID KEY FRAME BOX READING` prepare authored catalogs. Cropping requires
-Pillow. They intentionally edit author data, unlike build/status.
+`feed doc ID KEY FRAME BOX READING` prepare authored catalogs. The last one also
+enters the cut and its frame in the media manifest. Cropping requires Pillow. They intentionally edit author data, unlike build/status.
 
 `paths.feed_graph` optionally supplies an already materialized graph; without it,
 person IDs come from snapshot people and evidence. `paths.media_archive` supplies
@@ -674,6 +699,14 @@ the instance path confinement and explicit host mapping contract.
 Translations use `_source` as the source-snapshot key, independently of the
 configured source language. Catalogs use stable corpus record IDs, never paths.
 Crop indices use explicit `index_base`, defaulting to one-based; `field` is literal data. Build preserves order and chapter/catalog content.
+The guest branch retains the fictional-family flag on its profile and
+the fictional notice on its document pages. Each guest reading uses
+the subjects and permissions of its own paragraph or fact.
+
+A first visit opens the full story. Readers under 14 start with the short
+reading when available. A saved choice takes precedence until the reader
+selects a person or follows a personal link with a known birth year.
+
 Placed paper cuts appear in both reading modes by default. In the children's mode,
 placed cuts use the four-crop chapter allowance first. For unplaced papers,
 `kids: true` selects crops in catalogue order from the remaining allowance.
@@ -850,17 +883,25 @@ from the same package), `status`, `text`, `sources`, `basis`, and `weight` (0–
 a spouse union alone does not establish parenthood.
 `relationship_decisions[]` selects exactly one existing union (`family`) or
 parent/child pair; `previous_status` protects against stale decisions. Sources,
-status, plain text and basis are required. Old link data stays in derived history;
+status, plain text and basis are required. `main_line: true` or `false` moves the
+family's choice between a person's links; a link put below 0.3 or refused leaves
+the main line by itself. Old link data stays in derived history;
 accepting a union does not accept its parent links. `fact_replacements[]` names
 one prior text/source set, its replacement and a retirement reason; the old fact
 survives in `retiredFacts`. `events` adds dated, record-backed person events.
+A documentary birth or death replaces earlier events of its own type on the
+same card. The superseded readings remain in their original inputs.
+The merge first resolves package additions, including forward references.
+Decisions, replacements and dated revisions then follow ascending relative
+package paths (case-folded, with the original spelling as the tiebreaker).
+A package that cannot apply its revisions leaves no additions behind.
 Removing a contribution restores the unchanged inputs.
 
-`research form card-document.json` supplies the form for `research document
+`research form document` supplies the form for `research document
 FILE.json --author ID`: canonical `record`, existing canonical `subjects`, optional
 `snippets` with file, caption and literal read. File names are relative to the
-form. One atomic writer operation saves the corpus record, source, per-person
-attachments and checksummed PNG/JPEG/WebP cut-outs in the permanent manifest.
+form. A JSON array of forms saves all records, sources, per-person attachments
+and checksummed PNG/JPEG/WebP cut-outs in one transaction with a shared manifest.
 Existing records, contributions and media are refused; use a new ID. A document
 attachment itself establishes no identity or relationship. The usual accumulated
 subject and living-document exclusions apply to its reading, scan and source link.
@@ -1011,19 +1052,51 @@ strength strong/moderate/weak), verdict correct/contested/error, next_test,
 owner_response {state, text}. Use state=pending with an explicit pending text
 until the owner answers; a reviewer cannot impersonate the owner.
 
-`research packet --case <id>` or `--people <ids>` assembles an instance-only
-packet; `--mode owner` includes primary evidence then the owner argument.
-`--mode second-look` withholds arguments and weights until `--stage argument`,
-after the checker saves its own evidence table. This is an agent protocol,
-not access control. `--json` returns the same data. `--max-chars` bounds compact
-JSON (default 24000) with an omission manifest; missing collections are named.
-Unlinked memories, answers and records are explicitly included as supersets.
+`research packet --case <id>` or `--people <ids>` assembles a private preview.
+For a brief, use `research packet --people p-rosa --kin-only` (5000 characters
+by default, plain text or `--json`). It reads the applied tree and selected
+questions without running the publication checks. The host can remember the
+plain report while the working files stand. JSON and full packets read afresh.
+
+The opening `kin` lines number people once. An asterisk marks the focus.
+Each parent link gives its own status. Siblings may share only one parent,
+and both links must hold. Two parents on a card imply no marriage. Dates
+and places retain their event labels. Card estimates, hypotheses and conflicting
+readings carry their qualifications. Living and unknown cards contribute names
+and kinship only to this summary. Brackets give IDs for follow-up with
+`research person ID --papers`. The household and `version_index` are excerpts.
+An ellipsis can stand for the rest of a label or a whole question after its ID.
+`argument_samples` quotes grounds with their direction, without recalculating
+weights. `skipped` counts budget omissions in the summary and protected questions.
+
+The full packet always reports the diagnostic verdict. `--mode owner` offers
+linked records, testimony, cards and selected arguments before wider collections.
+`--mode second-look` starts with literal record fields, testimony and search
+coverage. It withholds working cards, links and arguments. Save an independent
+evidence table before opening `--stage argument`, which also unlocks the household.
+Earlier reviews and stories stay closed. This is an agent protocol. The
+engine cannot judge whether a literal reading contains interpretation.
+
+`--max-chars` bounds the serialized packet (default 24000, minimum 1000).
+The omission manifest counts whole entries left out by collection separately
+from the excerpts. Use the linked IDs and relative locators or repeat with a
+larger budget. A JSONL line number starts at one. Missing collections are named.
 Original images are referenced, never certified as read by packet assembly.
 
 <!-- PRD_ANCHOR: PERSON-CARD -->
 <a id="person-card"></a>
 
-`research person <ID-or-name>` is the story author's private discovery card.
+`research person <ID-or-name>` answers on one screen of plain text: who the
+person is with the nearest kin, the card dates supplemented by an unambiguous
+recorded birth or death when the display has no date and permits showing
+one, each recorded question
+with its versions by weight and what is still to ask, and the cited papers
+with the address of a copy and of the record. A name borne by several people
+lists them with their IDs. A living or unknown person gets name and kinship
+only. `--papers` lists every paper. A repeated question is answered from the
+remembered report while the family's files have not changed.
+
+`research person <ID-or-name> --wide` is the story author's private discovery card.
 It works for a person absent from the tree too. It keeps parents, spouses,
 children, siblings and half-siblings with their attributed relation status;
 `--relative ID` adds a candidate research seed without asserting kinship.
@@ -1033,6 +1106,12 @@ adds a spelling; the engine never rejects a hit for a conflicting date, parent
 or place. Recorded versions, weights, literal fields and match qualifications
 remain at their source; missing weights stay unknown. Retrieval is not an
 identity or kinship decision.
+
+`research person ID --said` lists as plain text only what the family itself said:
+words filed on the person's card, items of `family/memory`, questions asked and
+their answers. A similar name stands apart for the author to check. Notes kept
+elsewhere join through a `[[research.person_card.sources]]` row with
+`kind = "memory"`. A living or unknown person gets no list.
 
 Default canonical discovery includes both JSON and JSONL (including the search
 log); coverage counts read files and retains each matching line's locator.
@@ -1198,8 +1277,8 @@ emits one object to place inside that array.
 
 **Feed document (`documents.json`, keyed by document id)**
 
-`research form documents` emits the complete object; `research form document`
-emits one value to put under its document id, for example `{"paper": <value>}`.
+`research form documents` emits the complete object, one value under each document id.
+`research form document` is the form of the command `research document`.
 `research form evidence` emits the `tree/evidence.json` object with sources
 and edges arrays; replace the fictional person and source references with saved ids.
 A source introduced by intake is declared only by that intake contribution;
@@ -1276,7 +1355,9 @@ The optional boolean `subjects_complete` attests that the listed `subjects`
 cover the whole document, including people written only by initials.
 An index-entry can have `saved_result: null`: it is a locator with an unsaved
 result, never proof of a read original. A non-null saved_result is a local file
-path, included in the immutable input snapshot and dependency fingerprint.
+path inside the family or an `archive:` path, never a machine's absolute one,
+included in the immutable input snapshot and dependency fingerprint. An entry
+that cites a record whose saved result cannot be opened is refused when it is written.
 Missing saved results are reported as evidence gaps when used in a feed.
 Literal record fields may contain nested maps and lists: every key and leaf is
 rendered as escaped text and restriction-scanned, without language filtering.
@@ -1352,7 +1433,7 @@ boundary; no caller can reinstate private editorial fields after that boundary.
 | `families[].status, derived, basis` | qualified union; basis may contain narrative | basis requires dead family members in public mode |
 | `narrator, defaultViewer` | declared viewer references; absent viewer never implies “your” | kinship only |
 | `readerLabels` | language-pack display words | no family data |
-| `namePresentation` | display/full/source name, `byLanguage` reader-language forms, patronymic, maiden surname, note; sex/marriage and surname flags, maiden status and source references | dead only |
+| `namePresentation` | display/full/source name, `byLanguage` reader titles, given and birth name parts by language, married surnames by spouse, patronymic, maiden surname, note, sex and marriage flags | reader title for everyone when safe, remaining fields for the family or the deceased |
 | `story, storyMore` | multilingual card narrative and expandable continuation | dead only |
 | `illustrations[]` | selected attributed images using the image schema | dead only |
 | `confirmation` | level, identityAccepted, research, translated basis and source references; does not confirm relatives | dead only |
@@ -1407,6 +1488,14 @@ string concatenation. No file-setting host override is implicit.
 A pack is the detachable knowledge of a place or of a language: true for any
 family from there and empty of every family. Packs are what families can share.
 The working detail of each file is in `regions/CONTRACT.md`.
+
+`pack timeline` compares a page, person or line with dated local evidence.
+A page separates context it already uses from other candidates in its time
+window. A line keeps dated records and events even for places outside the
+bank. A letter's date can precede the change that the letter announces.
+Timeline headings, research questions and notes use the family's source
+language (English, Polish or Russian, with English for other research
+locales). Authored accounts, citations, topic and filter IDs stay intact.
 
 **Questions a pack answers** (driven by roles and skills, not by files):
 
@@ -1659,7 +1748,8 @@ context before work: 30 KB, 40 KB for the feed author.
 | Researcher (case, scenario order, generation review) | `researcher` | links, versions with weights |
 | Second look (reader, refuter) | `second-look` | corrected reading, objections by strength |
 | Recipe searcher | `recipe-searcher` | coverage tables from known sources |
-| Feed author (scenario, text, game) | `feed-author` | chapters |
+| Scenarist (the telling) | `scenarist` | pages as plain text, questions for the search |
+| Feed author (papers, grounds, game) | `feed-author` | chapters |
 | Shot director | `shot-director` | shot cards |
 | Artist | `artist` | drawings |
 | Reviewer (blind check, page reading) | `reviewer` | findings per page or picture |
@@ -1676,6 +1766,18 @@ The pilot's `blind-check` skill is the reference shape for an entry sheet.
 Stages: intake → research → versions → scenario → text → shot card → drawing →
 blind check → reading → translation → connect. Connect is a step of the pipeline run by an engine command, not a role. State is data: each stage
 records what it was built from, so a changed input marks its dependants stale.
+
+For a story, the lead and researcher start with a household facing a choice,
+a plausible rival explanation and a practical way to distinguish them.
+The scenarist can send a question back before writing. Readers weigh
+the consequences for an adult and a younger reader before opening the
+author's notes. See [Investigate a choice](../method/living-history.md#investigate-a-choice).
+
+An outside preview once kept the picture and lost the whole reading when
+a passage depended on a withheld source. During `feed review --kind reader`
+the editor learns which chapter lost an authored title, adult or children's
+text in the source language. This private advice leaves review bytes, privacy
+decisions and the author's choice to omit a reading intact.
 
 Research has two starts, chosen by what the family has:
 
@@ -1719,6 +1821,10 @@ State: `pilot` — works in the pilot instance, not extracted; `planned`;
 Engine acceptance follows the weighted core guarantees and single installed
 journey in `docs/why-layer.md` section 9. Form/surface lint is removed; timing
 advises, test size blocks. Optional WHY diagnostics preserve explicit links.
+Resolve the reader's root URL at runtime for installations under a subpath.
+The optional reader rebuild runs lint and bundling separately under the
+same file permissions. The visibility control preserves direct restrictions
+while checking that exclusions also reach copies and derivatives.
 
 
 - **Extraction.** A piece moves here only when a second consumer needs it. It
@@ -1804,12 +1910,16 @@ subject completeness in prose requires review. Approval dependencies include
 permission and restricted-vocabulary contents. Research packets preserve graph
 contribution locators; owner decisions are staged separately from primary inputs.
 Zero-read observations can be recorded as access-gap, never as negative evidence.
+An adopted citation's record chain is validated when written. A saved validation
+verdict is reusable only while its cited file dependencies still match.
 "No record", "unread" and "no access from home" are three outcomes: the access ledger
 holds the books of each place with their state, the plan and the search map show them
 apart; a copy the archive sells is a step from a chair (`copy`, with `price` and what is still
 missing in `needs`), and a closed road proposes a reading-room order or a letter
 (`docs/research-coverage.md`). The ledger is the one truth; `ACCESS.md` beside it is its
 print, renewed with every verdict.
+Frame downloads carry an intended scope. Only reading evidence supplies a
+depth, and a reading scoped to part of a series keeps the year open.
 
 <!-- PRD_ANCHOR: SOURCE-SEARCH -->
 ### Bounded source search and host access
@@ -1952,11 +2062,13 @@ An optional `pack` puts a draft or ready letter in the evening list. Its
 positive integer `order` is the numbered position. Letters at the same position
 follow their `step`, which defaults to 1. Give each a short `title`, `settles`,
 `cost` and `manual` step for the list. Set `pack` to null to take a letter out.
-The evening list comes first, with the remaining letters below it.
-
-We group letters by line and person and rank each group by value, line weight,
-uncertainty, cost and freshness. Without an evening list, the three highest-ranked
-eligible ready letters appear first. A paid route ranks below a free route to the same goal. A settled
+Ready letters come first in their declared `priority` (`first`, `second`/`next`,
+`third`, `later`), then evening-list order, then rank by value, line weight,
+uncertainty, cost and freshness. They are grouped by where they go (forum, chat,
+archive or office, a person), from the letter's own destination, channel and kind;
+a place with several letters gets its heading and count. Drafts, sent letters and
+letters set aside fold below. Rows can be narrowed to one sender or line, and
+`#document-<id>` opens one letter by link. A paid route ranks below a free route to the same goal. A settled
 version or a leading weight above .9 sets a letter aside, with the authored
 relevance explanation taking precedence. Letters without an aim appear last.
 Each compact row opens its letter inline on a phone or in a wide reading pane.
@@ -1974,12 +2086,16 @@ cannot fetch this page or forge its actions; public demo exports omit correspond
 Personal AWS desks offer an owner-only Access page for issuing a tree-linked
 login, resetting its password, enabling/disabling or deleting it. Each API call
 verifies the signed owner cookie against current Cognito attributes and KVS.
-Temporary passwords appear once, with a personal handoff cue; no invitations
-are sent. They are plain on purpose — the login's letters and the person's
-birth year (else the current year) — because relatives, often elderly, read
-them off a message and type them; Cognito forces a new password at first
-sign-in, and the pool asks only for six characters. Revocation matches the existing CLI; the current owner cannot change
-their own login through the page. IAM grants only the desk's pool and KVS.
+The host hands over a permanent password personally. It appears once on
+issue or reset. Each of its two groups holds a random short word and four
+random digits so a relative can read it back over the phone. The terminal
+and both forms share the generator. The terminal clears the private AWS
+request after each call. There is no saved handout or invitation email.
+The pool minimum on provision is 15 characters. First sign-in works
+immediately. A relative with verified email may reset the password, or
+the host can issue a new one. Revocation matches the CLI. The current
+owner cannot change their own login through the page. IAM grants only
+the desk's pool and KVS.
 
 A narrator sees their family's personal reader, progress and questions locally
 on loopback, or behind one shared login when optionally hosted on AWS, and

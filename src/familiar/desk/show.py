@@ -3,7 +3,8 @@
 # PRD_REF: docs/PRD.md#FAMILY-DESK
 # INVARIANTS:
 # - research labels and their recorded arguments are available to the signed-in family [review: engine lead]
-# - commit messages, search queries, paths and unaccepted person details never enter the show [review: engine lead]
+# - commit messages, search queries and paths never enter the show; guest proposals have an owner-only list [review: engine lead]
+# - commits outside the watched history leave the investigation unchanged [review: engine lead]
 # - output contains ordered event pages and numeric weight history, never research timestamps [review: engine lead]
 # - absent reasons, source types and readings are never invented [review: engine lead]
 # - unfinished collector records and journal lines do not block or invalidate the derived investigation summary [review: engine lead]
@@ -47,6 +48,55 @@ def weight(value):
     return 0
 
 
+def _git(active, *args, payload=None):
+    def query():
+        try:
+            result = subprocess.run(['git', '-C', str(active.root), *args], input=payload,
+                                    capture_output=True, timeout=30, check=False)
+            if result.returncode == 0:
+                return result.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if args[0] in ('log', 'cat-file'):
+            shared(active, 'incomplete-history', list).append(args[0])
+        return None
+    return shared(active, ('desk-history', args, payload), query)
+
+
+def _watched(active):
+    return [active.path(k).relative_to(active.root).as_posix()
+            for k in ('versions', 'records', 'contributions', 'evidence')]
+
+
+def _watch_history(active, inputs):
+    """Keep HEAD in the live watch. Only changes along the watched paths alter the investigation."""
+    repository = (_git(active, 'rev-parse', '--show-toplevel') or b'').decode().strip()
+    if not repository or Path(repository).resolve() != active.root:
+        return False
+    git_dir = (_git(active, 'rev-parse', '--absolute-git-dir') or b'').decode().strip()
+    if git_dir:
+        def watch(path):
+            inputs[path] = path.read_bytes() if path.is_file() else None
+            return inputs[path]
+        raw = watch(Path(git_dir) / 'HEAD')
+        if raw and raw.startswith(b'ref: '):
+            watch(Path(git_dir) / raw.decode().strip()[5:])
+        watch(Path(git_dir) / 'packed-refs')
+        watch(Path(git_dir) / 'shallow')
+    return True
+
+
+def history_key(active, inputs):
+    if not _watch_history(active, inputs):
+        return None
+    # A commit unchanged from its first parent on every watched path is skipped
+    # by the path-limited history below, including a story-only commit.
+    latest = _git(active, 'log', '-1', '--first-parent', '--no-renames',
+                  '--format=%H', '--', *_watched(active))
+    shallow = next((raw for p, raw in inputs.items() if p.name == 'shallow'), None)
+    return [latest, shallow]
+
+
 def project(active, graph, w, *, asks=()):
     """Read once; dates order events internally and are discarded before delivery."""
     inputs, listings = {}, {}
@@ -60,9 +110,10 @@ def project(active, graph, w, *, asks=()):
         paths, listings[root, pattern] = listing(root, pattern)
         return paths
     def read_rows(root, pattern, working):
+        from familiar.instance.gate import file_bytes
         for path in sorted(root.glob(pattern)) if working else select(root, pattern):
             try:
-                raw = path.read_bytes() if working else read(path)
+                raw = file_bytes(path) if working else read(path)
             except OSError:
                 if not working:
                     raise
@@ -84,15 +135,6 @@ def project(active, graph, w, *, asks=()):
             return shared(active, ('desk-collector-rows', root, pattern),
                           lambda: list(read_rows(root, pattern, True)))
         return read_rows(root, pattern, False)
-    def git(*args, payload=None):
-        def query():
-            try:
-                result = subprocess.run(['git', '-C', str(active.root), *args], input=payload,
-                                        capture_output=True, timeout=30, check=False)
-                return result.stdout if result.returncode == 0 else b''
-            except (OSError, subprocess.TimeoutExpired):
-                return b''
-        return shared(active, ('desk-history', args, payload), query)
     def opaque(value):
         return hashlib.sha256(str(value).encode()).hexdigest()[:16]
     def relative(path):
@@ -134,18 +176,9 @@ def project(active, graph, w, *, asks=()):
         lanes.append({'id': lane, 'question': question, 'title': title, 'kind': 'question',
                       'open': row.get('status', row.get('state')) not in {'closed', 'resolved'}})
         version_paths[path] = (lane, row)
-    repository = git('rev-parse', '--show-toplevel').decode().strip()
-    owns_history = bool(repository and Path(repository).resolve() == active.root)
-    git_dir = git('rev-parse', '--absolute-git-dir').decode().strip() if owns_history else ''
-    if git_dir:
-        head = Path(git_dir) / 'HEAD'
-        raw = read(head)
-        if raw and raw.startswith(b'ref: '):
-            read(Path(git_dir) / raw.decode().strip()[5:])
-        read(Path(git_dir) / 'packed-refs')
-    watched = [relative(active.path(k)) for k in ('versions', 'records', 'contributions', 'evidence')]
-    log = git('log', '--reverse', '--no-renames', '--raw', '--no-abbrev',
-              '--format=%x01%H %cI', '--', *watched).decode('utf-8', 'replace') if owns_history else ''
+    log = (_git(active, 'log', '--reverse', '--no-renames', '--raw', '--no-abbrev',
+                '--format=%x01%H %cI', '--', *_watched(active)) or b'').decode(
+                    'utf-8', 'replace') if _watch_history(active, inputs) else ''
     changes = defaultdict(list)
     at = ''
     for line in log.splitlines():
@@ -161,7 +194,8 @@ def project(active, graph, w, *, asks=()):
     objects = {oid for path in version_paths for _, status, oid in changes[relative(path)]
                if status != 'D'}
     blobs, offset = {}, 0
-    raw = git('cat-file', '--batch', payload=('\n'.join(sorted(objects)) + '\n').encode()) if objects else b''
+    raw = (_git(active, 'cat-file', '--batch', payload=('\n'.join(sorted(objects)) + '\n').encode())
+           or b'') if objects else b''
     while offset < len(raw):
         end = raw.index(b'\n', offset)
         header = raw[offset:end].split()
@@ -170,6 +204,8 @@ def project(active, graph, w, *, asks=()):
         size = int(header[2])
         blobs[header[0].decode()] = json.loads(raw[end + 1:end + 1 + size])
         offset = end + size + 2
+    if objects - blobs.keys():
+        shared(active, 'incomplete-history', list).append('missing blob')
     latest = max((entries[-1][0] for entries in changes.values() if entries), default='') + '~'
     for path, (lane, row) in version_paths.items():
         items, history = {}, []
@@ -272,11 +308,22 @@ def project(active, graph, w, *, asks=()):
             for at, status, _ in entries:
                 if status == 'A':
                     event(at, 'tree', 'person', w['tree_extended'])
-    reviewed_pending = []
-    for path, row in rows(active._inside('family/feedback/inbox')):
+    from .feedback import guest_person_proposal, guest_proposal_source
+    reviewed_pending, guest_pending = [], []
+    feedback = dict(rows(active._inside('family/feedback/inbox')))
+    revised = {row.get('previous') for row in feedback.values()
+               if row.get('guest_cut') and row.get('kind') in {'add_person', 'withdraw_person'}}
+    for path, row in feedback.items():
         if row.get('kind') != 'add_person':
             continue
-        if read(active._inside('family/feedback/read/' + path.name)):
+        mark = read(active._inside('family/feedback/read/' + path.name))
+        if guest_person_proposal(row):
+            if not mark and row['id'] not in revised:
+                original = feedback.get(path.with_name(row['proposal'] + '.json'), row) if row.get('proposal') else row
+                guest_pending.append({'id': row['id'], 'text': row['text'],
+                                      'source': guest_proposal_source(active, row, read),
+                                      'files': len(original.get('files', []))})
+        elif mark:
             reviewed_pending.append(row.get('id', path.stem))
         elif row.get('anchor') in people or (not people and row.get('anchor') == 'self'):
             pending.append({k: row.get(k, '') for k in ('id', 'anchor', 'relation', 'text', 'place', 'client_time')})
@@ -304,14 +351,14 @@ def project(active, graph, w, *, asks=()):
             'lanes': lanes, 'versions': versions, 'shifts': shifts[:4],
             'event_pages': [events[i:i + PAGE_SIZE] for i in range(0, len(events), PAGE_SIZE)],
             'asks': [a | {'lane': lane_ids.get(a['lane'], 'tree')} for a in asks],
-            'pending': pending, 'reviewed_pending': reviewed_pending}, inputs, listings
+            'pending': pending, 'reviewed_pending': reviewed_pending, 'guest_pending': guest_pending}, inputs, listings
 
 
 def research_front(active):
     from familiar.instance.writer import desk_checked
-    from familiar.research.coverage import collect, line_front
+    from familiar.research.coverage import line_front, planning_coverage
     try:
-        return desk_checked(active, 'line_front', lambda: line_front(collect(active)))
+        return desk_checked(active, 'line_front', lambda: line_front(planning_coverage(active)))
     except (ValueError, OSError, KeyError, TypeError, AttributeError):
         return None
 

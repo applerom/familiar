@@ -15,12 +15,12 @@ FAMILY = 'family'
 SEARCH_ONLY = 'search-only'
 
 
-def select(instance):
-    if hasattr(instance, '_display_memory'):
+def select(instance, *, include_family=True):
+    if include_family and hasattr(instance, '_display_memory'):
         return instance._display_memory
     visible, protected, phrases = [], set(), set()
     for path, memory in _tellings(instance.path('memory')):
-        if memory.get('visibility', FAMILY) == FAMILY:
+        if include_family and memory.get('visibility', FAMILY) == FAMILY:
             visible.append((path, memory))
             continue
         protected.add(memory['id'])
@@ -33,7 +33,7 @@ def select(instance):
                 if isinstance(value, str) and len(value.strip()) >= 16:
                     phrases.add(' '.join(unescape(value).split()))
     result = visible, protected, phrases
-    if getattr(instance, '_immutable_snapshot', False):
+    if include_family and getattr(instance, '_immutable_snapshot', False):
         instance._display_memory = result
     return result
 
@@ -43,11 +43,14 @@ def _tellings(root):
         if not path.is_file() or path.suffix not in {'.json', '.jsonl'}:
             continue
         raw = path.read_text(encoding='utf-8-sig')
-        if path.suffix == '.jsonl':
-            rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
-        else:
-            parsed = json.loads(raw)
-            rows = parsed if isinstance(parsed, list) else [parsed]
+        try:
+            if path.suffix == '.jsonl':
+                rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
+            else:
+                parsed = json.loads(raw)
+                rows = parsed if isinstance(parsed, list) else [parsed]
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'{path}:{exc.lineno}:{exc.colno}: {exc.msg}') from exc
         yield from ((path, memory) for memory in rows)
 
 

@@ -26,6 +26,9 @@ UPLOAD_SECONDS = 86400
 ATTACH_LIMITS = {'file_bytes': 30 * MB, 'message_files': 10, 'message_bytes': 100 * MB,
                  'day_files': 40, 'day_bytes': 300 * MB, 'head_bytes': 64,
                  'part_bytes': LEGACY_PART_BYTES, 'single_part_bytes': PART_BYTES}
+GUEST_LIMITS = ATTACH_LIMITS | {'file_bytes': 10 * MB, 'message_files': 5, 'message_bytes': 25 * MB,
+                               'day_files': 10, 'day_bytes': 50 * MB}
+STORAGE_BYTES = 1024 * MB
 ATTACH_KINDS = {'jpg', 'png', 'webp', 'heic', 'avif', 'tif', 'pdf'}
 HEIF_BRANDS = {b'heic', b'heix', b'heim', b'heis', b'hevc', b'hevx', b'hevm', b'hevs', b'mif1', b'msf1'}
 
@@ -67,38 +70,48 @@ def display_name(value):
     return ''.join(c for c in text if unicodedata.category(c)[0] != 'C').strip()[:120]
 
 
-def admit(files, used_files=0, used_bytes=0):
+def attachment_limits(role):
+    return GUEST_LIMITS if role == 'guest' else ATTACH_LIMITS
+
+
+def admit(files, used_files=0, used_bytes=0, *, role='reader'):
     """Kinds for the files of one message, or Refused; `head` is the file's first bytes."""
     if not isinstance(files, list) or not files:
         raise Refused('file_failed')
-    if len(files) > ATTACH_LIMITS['message_files'] or used_files + len(files) > ATTACH_LIMITS['day_files']:
-        raise Refused('file_many' if len(files) > ATTACH_LIMITS['message_files'] else 'file_day')
+    limits = attachment_limits(role)
+    if len(files) > limits['message_files'] or used_files + len(files) > limits['day_files']:
+        raise Refused('file_many' if len(files) > limits['message_files'] else 'file_day')
     kinds, total = [], 0
     for n, item in enumerate(files, 1):
         size = item.get('size') if isinstance(item, dict) else None
         if type(size) is not int or size <= 0 or not isinstance(item.get('head'), bytes):
             raise Refused('file_kind', n)
-        if size > ATTACH_LIMITS['file_bytes']:
+        if size > limits['file_bytes']:
             raise Refused('file_large', n)
         kind = attachment_kind(item['head'])
         if not kind:
             raise Refused('file_kind', n)
         kinds.append(kind)
         total += size
-    if total > ATTACH_LIMITS['message_bytes']:
+    if total > limits['message_bytes']:
         raise Refused('file_large')
-    if used_bytes + total > ATTACH_LIMITS['day_bytes']:
+    if used_bytes + total > limits['day_bytes']:
         raise Refused('file_day')
     return kinds
 
 
-def slot_request(body):
+def slot_request(body, *, role='reader', edition=None):
     """The sender asks to upload: message id and, per file, its size, name and first bytes."""
     if len(body) > 20000:
         raise Refused('file_many')
     data = json.loads(body)
     if not isinstance(data, dict) or not isinstance(data.get('files'), list):
         raise Refused('file_failed')
+    if role == 'guest':
+        if set(data) - {'id', 'files', 'build'}:
+            raise Refused('guest_scope')
+        if not edition or data.get('build') != edition:
+            raise Refused('edition_changed')
     identity = str(uuid.UUID(data['id']))
     files = data['files']
     single = data.get('single') is True
@@ -109,7 +122,7 @@ def slot_request(body):
         if not isinstance(item, dict) or not isinstance(item.get('head'), str) or len(item['head']) > 88:
             raise Refused('file_kind', n)
         heads.append({'size': item.get('size'), 'head': base64.b64decode(item['head'], validate=True)})
-    kinds = admit(heads)
+    kinds = admit(heads, role=role)
     manifest = declared([{'n': n, 'size': item['size'], 'sha256': item.get('sha256'), 'name': item.get('name')}
                          for n, item in enumerate(files, 1)])
     return identity, [item | {'kind': kind} for item, kind in zip(manifest, kinds)], single
@@ -133,19 +146,24 @@ def quota_ledger(ledger, now):
     return {key: slot for key, slot in ledger.items() if slot['until'] + UPLOAD_SECONDS > now}
 
 
-def reserve(ledger, identity, files, now, login):
+def reserve(ledger, identity, files, now, login, *, role='reader', edition=None):
     """One charge per manifest, kept for a full day after its last active grant."""
     ledger = quota_ledger(ledger, now)
     slot = ledger.get(identity)
     if slot:
+        if slot.get('edition') != edition:
+            raise Refused('edition_changed')
         if slot['files'] != files or slot['first'] + UPLOAD_SECONDS <= now:
             raise Refused('file_failed')
     else:
         reserved = [item for old in ledger.values() for item in old['files']]
-        if (len(reserved) + len(files) > ATTACH_LIMITS['day_files']
-                or sum(f['size'] for f in reserved + files) > ATTACH_LIMITS['day_bytes']):
+        limits = attachment_limits(role)
+        if (len(reserved) + len(files) > limits['day_files']
+                or sum(f['size'] for f in reserved + files) > limits['day_bytes']):
             raise Refused('file_day')
         slot = {'first': now, 'files': files}
+        if edition is not None:
+            slot['edition'] = edition
     slot = slot | {'login': login, 'until': min(now + SLOT_SECONDS, slot['first'] + UPLOAD_SECONDS)}
     return ledger | {identity: slot}, slot
 
@@ -156,17 +174,20 @@ def file_transfer(identity, digest):
     return str(uuid.uuid5(uuid.UUID(identity), digest))
 
 
-def reserve_file(ledger, identity, item, saved, now, login):
+def reserve_file(ledger, identity, item, saved, now, login, *, role='reader'):
     """Count durable and in-flight files together. A digest can only use one place."""
+    if role == 'guest':
+        raise Refused('guest_scope')
     key = file_transfer(identity, item['sha256'])
     ledger = quota_ledger(ledger, now)
     related = {s['files'][0]['sha256']: s['files'][0]['size'] for s in ledger.values()
                if s.get('remark') == identity and s['first'] + UPLOAD_SECONDS > now}
     related.update(saved)
     related[item['sha256']] = item['size']
-    if len(related) > ATTACH_LIMITS['message_files']:
+    limits = attachment_limits(role)
+    if len(related) > limits['message_files']:
         raise Refused('file_many')
-    if sum(related.values()) > ATTACH_LIMITS['message_bytes']:
+    if sum(related.values()) > limits['message_bytes']:
         raise Refused('file_batch_large')
     old = ledger.get(key)
     if old and old.get('remark') != identity:
@@ -175,7 +196,7 @@ def reserve_file(ledger, identity, item, saved, now, login):
         item = check_file_slot(old, identity, item)
     elif old:
         ledger.pop(key)
-    result, slot = reserve(ledger, key, [item], now, login)
+    result, slot = reserve(ledger, key, [item], now, login, role=role)
     slot = slot | {'remark': identity, 'until': min(now + 35 * 60, slot['first'] + UPLOAD_SECONDS)}
     return result | {key: slot}, slot
 

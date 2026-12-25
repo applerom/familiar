@@ -209,7 +209,9 @@ The source-class vocabulary lives here: `address-book`, `archive-guide`,
 `award`, `cemetery`, `census-revision`, `civil-register`, `emigration`, `forum`,
 `forced-labour`, `inventory`, `law`, `map`, `military`, `newspaper`,
 `parish-register`, `personnel-file`, `place-reference`, `record-keeper`, `repression`,
-`village-council`. Add a class here with a keeper-reviewed use, not in a test.
+`village-council`, `photograph`, `newsreel`, `timetable`, `tariff`.
+Use `photograph` for a collection of still images and `newsreel` for moving images with an event or shot catalogue.
+Use `timetable` for published service times and `tariff` for a documented fare or rate. Add a class here with a keeper-reviewed use, not in a test.
 
 Pace is not a pack value. The pack states what the site publishes
 (`site_limits`); the host's shared ledger decides the pace for all families of
@@ -369,3 +371,39 @@ line together, with its scope and `land/fact` ID for the family's allocation
 table. Use `--themes` for a list
 of themes and card counts with the same filters. With `--themes`, omitting
 `--from` and `--to` counts all years. An empty result is a coverage gap.
+
+## Chronological comparison
+
+`pack timeline` reads these everyday sheets together with an optional
+`timeline = ["path/to/sheet.md"]` on each `[[land]]`. An event sheet uses the
+same headings and basic card fields. A land with event sheets only has
+`files = []`. A land can name quantitative sheets with `measurements`.
+Each sheet holds `[[series]]` tables with units, sources and dated numeric values,
+as described in the [context timeline method](../method/context-timeline.md).
+Family events and tree IDs belong in the family layer.
+The optional bundled `world-history` pack carries public comparisons whose
+actual territory is printed on every card. Add a land's `context = ["world"]`
+or other explicitly relevant place IDs to select comparison territories.
+Optional `aliases` are complete place strings from the tree. Duplicate aliases
+remain unresolved. Names of neighbouring villages alone establish no residence.
+
+| Optional card fields | Meaning |
+| --- | --- |
+| `when`, `until`, `original` | Gregorian year, month or day, inclusive end, literal source date/style. Keep `years` as the envelope of the event. Without finer dating its whole declared interval is used. |
+| `activefrom`, `activeto`, `activebasis` | Bounded, separately evidenced applicability such as a register's jurisdiction or an operating service. Include all three. Later changes can shorten this window. |
+| `where`, `kind` | Actual place and form of evidence such as a photograph, law, recollection, field observation or register. |
+| `lenses`, `groups` | Space-separated additional historical questions and documented occupational, social or confessional group tags. Theme mappings and source leads live in `regions/timeline-lenses.toml`. An optional `item` names the entry of `regions/chronicle-programme.toml` the card or series fills ([chronicle of a land](../method/land-chronicle.md)). |
+| `lines`, `people`, `role` | Private curated line and tree IDs. A named person defaults to role `person`. Set `family` for a household and `lead` for an unresolved identity, place or act. Subject tags describe the relevance of the record. |
+| `compare`, `alternative`, `test` | Space-separated `land/card` IDs of proposed comparisons, a competing explanation and the source or field that distinguishes them. Missing references are reported as gaps. |
+
+`--from` alone selects the full precision supplied. Use repeated `--lens` or
+`--group` for alternatives within that filter. A selected person's or line's
+own cards stay visible as anchors. Group coverage on older cards can be
+unknown. Each result names the sheet and pack that resolve relative source
+links. The [research and writing method](../method/context-timeline.md)
+gives examples and source collections.
+
+`regional_series` also returns the matching calendar, border and record-language
+entries from the installed chronology sheets for the countries of the selected
+lands. Their original territory, status and basis accompany each entry.
+Country-level entries stay outside the per-event matches and local card counts.

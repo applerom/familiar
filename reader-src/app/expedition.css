@@ -1,0 +1,194 @@
+html:has(.expedition[open]){scrollbar-gutter:auto!important;overflow:hidden}
+.expedition {
+ --gold:#e4b66e;--ivory:#fff2ce;--line:#b88a5075;--ink:#131f22;
+ --story:var(--font-story,Georgia,serif);--ui:var(--font-ui,system-ui);
+ position:fixed;inset:0;max-width:none;max-height:none;margin:0;padding:0;
+ width:100%;height:100dvh;border:0;background:#121d20;color:var(--ivory);
+ font:500 15px/1.48 var(--ui);overscroll-behavior:none;color-scheme:dark;overflow:hidden;
+}
+.expedition::backdrop{background:#121d20}
+body:has(.expedition[open]){overflow:hidden}
+.expedition *{box-sizing:border-box}
+.expedition :is(button,a){
+ all:unset;box-sizing:border-box;cursor:pointer;font:600 14px/1.35 var(--ui);color:inherit;
+ text-align:center;-webkit-tap-highlight-color:transparent;touch-action:manipulation
+}
+.expedition :is(button,a)[hidden]{display:none}
+.expedition :is(button,a):focus-visible{outline:2px solid #fff4bc;outline-offset:2px}
+.expedition button:disabled{opacity:.52;cursor:default}
+.expedition :is(button:enabled,a):hover{color:white;filter:brightness(1.16)}
+.expedition h2,.expedition h3{margin:0;color:var(--ivory);font:600 clamp(28px,3vw,47px)/1.16 var(--story);letter-spacing:-.03em;outline:none}
+.expedition h3{font-size:clamp(22px,2vw,29px)}
+.expedition p{margin:12px 0 17px;font:400 clamp(15px,1.18vw,19px)/1.55 var(--story);white-space:pre-line;text-wrap:pretty;color:#fff4d9}
+.expedition small{display:block;color:var(--gold);font:600 12px/1.45 var(--ui);letter-spacing:.035em}
+.expedition svg{width:20px;height:20px;vertical-align:middle;flex-shrink:0}
+.vale-world{
+ width:100%;height:100%;display:grid;grid-template-columns:1fr clamp(310px,24vw,390px);
+ grid-template-rows:56px minmax(0,1fr);background:#101a1d
+}
+.vale-map{position:relative;grid-row:2;grid-column:1;overflow:hidden;isolation:isolate;min-width:0;background:#364f42}
+.vale-world:has(.opening){grid-template-columns:1fr}
+.vale-map canvas,.expedition .vale-map .vale-chart,.vale-tags,.vale-map:after{position:absolute;inset:0;width:100%;height:100%}
+.vale-map canvas{cursor:grab;touch-action:none;user-select:none;display:block}
+.vale-map canvas:active{cursor:grabbing}
+.vale-map:after{content:'';box-shadow:inset 0 0 48px 6px #10160ea6,inset 0 0 0 2px #c89446b0;pointer-events:none}
+.vale-tags{pointer-events:none}
+.vale-tags button{
+ pointer-events:auto;position:absolute;transform:translate(-50%,7px);white-space:nowrap;min-height:27px;
+ background:linear-gradient(#293a35ee,#13201df5);color:#fff3d4;border:1px solid #d5ab64;border-radius:4px;
+ box-shadow:0 2px 6px #17120dcc,0 0 0 2px #291b10b0;text-shadow:0 1px 2px #000;
+ font:600 clamp(12px,.96vw,16px)/1.15 var(--story);padding:4px 11px 6px
+}
+.vale-tags button:before{
+ content:'';position:absolute;left:calc(50% - 4px);top:-5px;width:7px;height:7px;transform:rotate(45deg);
+ background:#ffe9a4;border:1px solid #805124;box-shadow:0 0 6px #fff3ae
+}
+.vale-tags button.visited{background:#251f18dc}
+.vale-tags button.target,.vale-tags button:hover{background:#7d2c19;border-color:#ffe48b;box-shadow:0 0 0 2px #472110,0 0 14px 3px #ffd77d}
+.vale-tags button[data-now]{background:linear-gradient(#a43d21,#5c1516);color:#fff8bb}
+.vale-map[data-plain]{background:radial-gradient(ellipse,#62613c,#19292a)}
+.vale-map[data-plain]:before{content:'';position:absolute;inset:0;background:url('./valley-table.webp') center/contain no-repeat}
+.vale-map[data-plain] canvas{opacity:0;cursor:default}
+.vale-map[data-plain] .vale-tags button[data-now]:after{content:'';position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:clamp(25px,4vw,47px);aspect-ratio:1;border:2px solid #ffc960;border-radius:50%;background:url('./travellers.webp') top left/300% 200%;box-shadow:0 2px 6px #0008}
+.vale-tools{
+ display:flex;position:absolute;left:18px;bottom:17px;border-radius:6px;border:1px solid var(--gold);background:#121e1fed;
+ box-shadow:0 3px 14px #0008;overflow:hidden
+}
+.vale-tools button{width:41px;height:40px;color:var(--gold);font-size:23px}
+.vale-tools button:hover{background:#86532580}
+.vale-top,.vale-side,.vale-sheet{
+ background:radial-gradient(ellipse at 42% 0%,#34514b52,transparent 70%),repeating-linear-gradient(45deg,#ffffff02 0 1px,transparent 1px 4px),linear-gradient(125deg,#203232,#101a1e 74%);
+}
+.vale-top{
+ grid-row:1;grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;
+ border-bottom:1px solid #a87b41;color:var(--gold);gap:10px;padding:0 14px;z-index:3;box-shadow:0 4px 10px #0005
+}
+.vale-top a,.vale-top button{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:39px;font-size:21px}
+.vale-top>a{font:500 26px/1.15 var(--story);gap:10px}
+.vale-top>a span{font-size:19px;color:var(--ivory)}
+.vale-top>div,.vale-top strong,.vale-stock span,.vale-rest button span,.vale-task span{display:flex;align-items:center;gap:7px}
+.vale-top strong{font:600 17px var(--story);color:var(--ivory)}
+.vale-top svg,.vale-goal svg,.vale-rest svg,.vale-task svg{color:var(--gold)}
+.vale-top .vale-stock{gap:22px;font-size:17px;font-weight:700;color:var(--ivory);font-variant-numeric:tabular-nums}
+.vale-side{
+ grid-column:2;grid-row:2;min-height:0;display:flex;flex-direction:column;overflow:auto;
+ border-left:2px ridge #987346;box-shadow:-4px 0 16px #0006;isolation:isolate
+}
+.vale-lead{display:flex;align-items:center;gap:14px;padding:22px 18px}
+.vale-face{
+ display:block;flex-shrink:0;background-image:url('./travellers.webp');background-size:300% 200%;
+ aspect-ratio:1;width:70px;border:2px solid #e6b360;border-radius:50%;box-shadow:0 0 0 3px #433123,0 0 0 4px #b18b52,inset 0 0 15px #1a0f0b77
+}
+.vale-lead b{font:600 clamp(17px,1.28vw,23px)/1.5 var(--story);display:block}
+.vale-lead>div>span{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+.vale-pips{display:flex;gap:4px}
+.vale-pips i{width:12px;height:12px;background:#051614;border:1px solid #8a7952;transform:skew(-14deg)}
+.vale-pips .on{background:linear-gradient(#ffee88,#d5962b);border-color:#ffde81;box-shadow:0 0 6px #f7a94b4a}
+.vale-goal{
+ display:flex;gap:11px;align-items:center;border-block:1px solid var(--line);background:linear-gradient(90deg,#6f351c7d,#45241865);
+ color:#ffdda1;padding:13px 18px;font:600 15px/1.45 var(--story)
+}
+.vale-goal svg{width:23px;height:28px;transform:rotate(23deg)}
+.vale-scene{padding:20px 21px;overflow:auto;flex:1 1 auto;min-height:130px;scrollbar-color:#826744 #101c20;scrollbar-width:thin}
+.vale-person{display:flex;align-items:center;gap:15px}
+.vale-person .vale-face{width:62px;border-width:1px}
+.vale-scene p{margin:17px 0;font-size:clamp(15px,1.18vw,18px)}
+.vale-scene p.vale-route{font:600 14px/1.6 var(--ui);color:#ffe8b4}
+.expedition .vale-task,.vale-rest button,.vale-row button,.expedition .vale-main,.expedition .vale-hard{
+ display:flex;justify-content:space-between;align-items:center;gap:6px;padding:11px 14px;border:1px solid #937041;
+ background:linear-gradient(#34423c,#132523);margin-top:9px;width:100%;border-radius:4px;box-shadow:inset 0 0 0 2px #17211d,0 3px 8px #0004;color:#ffe9ba;min-height:44px
+}
+.vale-task span,.vale-rest button span{font-size:13px;color:var(--gold);gap:3px;white-space:nowrap}
+.vale-task svg,.vale-rest button span svg{width:16px}
+.vale-task:disabled{filter:saturate(.6)}
+
+.expedition .vale-main,.vale-rest .shine{
+ justify-content:center;background:linear-gradient(170deg,#ffdf8a,#e4a247 65%,#c47b36);border-color:#ffd782;
+ font:700 17px/1.35 var(--story);color:#331c0b;box-shadow:inset 0 0 0 2px #8c4f23,0 3px 12px #100c0985
+}
+.expedition .vale-main:enabled:hover,.expedition a.vale-main:hover,.expedition .shine:enabled:hover{color:#351806}
+.vale-main+small{margin:8px 0}
+.vale-rest{padding:12px 17px 16px;border-top:1px solid var(--line);background:#090e121f}
+.vale-rest button{justify-content:flex-start;margin:0;font:600 16px var(--story)}
+.vale-rest button span{margin-left:auto}
+.vale-rest .shine :is(span,svg){color:inherit}
+.vale-rest small{margin-top:5px}
+.vale-roads{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
+.vale-roads button,.expedition .vale-back{font-size:13px;color:#e4bc85;padding:8px 6px}
+.vale-roads button{background:#fff1;border-radius:3px}
+.vale-shade{position:absolute;inset:56px 0 0;display:grid;place-items:center;z-index:2;padding:14px;background:#081114a8;isolation:isolate}
+.vale-shade.opening{background:linear-gradient(90deg,#070e13a8,transparent);justify-items:start;padding-left:clamp(16px,5vw,110px)}
+.vale-sheet{
+ max-width:540px;max-height:100%;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+ padding:clamp(18px,2.4vw,36px);border:1px solid #ffcf78;border-radius:4px;
+ box-shadow:0 0 0 4px #3a241c,0 0 0 5px #bf8d50,0 20px 60px #060e11c9,inset 0 0 24px #0509077d
+}
+.vale-sheet.painted{display:flex;align-items:flex-start;gap:26px;max-width:760px}
+.vale-sheet>.vale-face{width:34%;border-radius:3px;margin:6px 0}
+.vale-sheet h2{margin:6px 0 16px}
+.vale-sheet section{flex:1;min-width:0}
+.vale-sheet .vale-back{display:block;margin:10px auto 0}
+.vale-sheet .vale-hard{flex-wrap:wrap;justify-content:center;column-gap:12px}
+.vale-sheet .vale-task{justify-content:center;margin:15px 0 7px}
+.vale-row{display:flex;gap:8px}
+.vale-row button{justify-content:center}
+.wolf-sheet{width:min(510px,96%);text-align:center}
+.wolf-sheet h2{font-size:27px;margin:0}
+.wolf-sheet p{font-size:15px;margin:10px 0}
+.vale-grove{width:min(100%,43dvh);margin:14px auto;display:grid;grid-template-columns:repeat(5,1fr);background:#131b17;gap:2px;border:2px solid #be904d}
+.vale-grove button{
+ position:relative;display:grid;place-items:center;aspect-ratio:1;background:radial-gradient(ellipse,#586343,#344231);
+ font-size:26px;box-shadow:inset 0 0 12px #1116
+}
+.vale-grove button:disabled{opacity:1}
+.vale-grove button:enabled{background:#91713c;color:#fff4ac;box-shadow:inset 0 0 0 2px #ffda7c}
+.vale-grove svg{position:absolute;width:72%;height:72%;stroke-width:1.6;filter:drop-shadow(0 2px 2px #162221)}
+.vale-grove button:has(path[d^="M2 3"]) svg{color:#ff9974}
+.vale-grove .exit svg:first-child{width:37%;height:37%;top:0;right:0;color:#ffda46;fill:#d45932}
+@media(min-width:761px) and (max-height:660px){
+ .vale-lead{padding:9px 14px}.vale-face,.vale-person .vale-face{width:45px}
+ .vale-goal,.vale-scene,.vale-rest{padding:8px 13px}.vale-scene p{margin:8px 0}
+}
+@media(max-width:760px){
+ .vale-world{grid-template-columns:1fr;grid-template-rows:45px minmax(0,1fr) min(42dvh,355px)}
+ .vale-world:has(.opening){grid-template-rows:45px 1fr}
+ .vale-map{grid-column:1;grid-row:2}.vale-tags button{font:700 clamp(10px,2.75vw,13px)/1.12 var(--ui);padding:4px 5px;min-height:23px;transform:translate(-50%,4px)}
+ .vale-tools{bottom:8px;left:9px}.vale-tools button{height:31px;width:34px;font-size:19px}
+ .vale-top{padding:0 5px;gap:2px}.vale-top>a span{display:none}.vale-top .vale-stock{font-size:14px;gap:7px}
+ .vale-top svg{width:16px}.vale-top button,.vale-top a{min-width:30px;font-size:18px}.vale-top strong{font-size:14px;gap:3px}
+ .vale-top>div,.vale-top .vale-stock span{gap:3px}
+ .vale-side{grid-column:1;grid-row:3;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr;border-top:1px solid var(--gold);border-left:none}
+ .vale-lead{padding:7px 12px;gap:10px}.vale-lead small{display:none}.vale-lead b{font-size:14px}.vale-lead>div>span{font-size:11px}
+ .vale-pips i{width:9px;height:9px}
+ .vale-lead .vale-face,.vale-person .vale-face{width:37px;border-width:1px}
+ .vale-goal{grid-row:2;grid-column:1/-1;font:600 13px/1.33 var(--ui);padding:5px 11px;gap:5px}
+ .vale-goal svg{width:17px;height:17px}
+ .vale-rest{grid-column:2;grid-row:1;padding:6px;border:0;max-width:42vw}
+ .vale-rest button{font:600 12px var(--ui);padding:5px 7px;gap:3px;min-height:38px;flex-wrap:wrap;justify-content:center}
+ .vale-rest button span{margin:0;font-size:12px}.vale-rest svg{width:16px}.vale-rest small{font-size:10px}
+ .vale-scene{grid-row:3;grid-column:1/-1;padding:9px 14px 15px;min-height:0}
+ .vale-scene p{font-size:14px;line-height:1.45;margin:8px 0}.vale-person{gap:10px}.vale-person>div{display:flex;gap:7px;align-items:center}
+ .vale-person h3{font-size:18px}.vale-scene .vale-task{margin-top:6px;min-height:36px;padding:6px 10px}
+ .vale-roads{margin-top:8px}.vale-roads button{font-size:12px}
+ .vale-shade,.vale-shade.opening{inset:45px 0 0;padding:14px;justify-items:center}
+ .vale-sheet.painted{display:block;max-width:460px}
+ .vale-sheet>.vale-face{float:left;width:26%;margin:2px 17px 9px 1px}
+ .vale-sheet h2{font-size:25px;margin-bottom:12px}.vale-sheet p{font-size:15px}
+ .vale-sheet .vale-main{clear:both}.vale-sheet .vale-hard{gap:4px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .vale-world{grid-template-columns:1fr 280px;grid-template-rows:38px 1fr}
+ .vale-side{grid-column:2;grid-row:2;display:flex}.vale-scene{min-height:116px}.vale-map{grid-column:1;grid-row:2}
+ .vale-lead,.vale-goal,.vale-rest{padding:4px 12px}.vale-lead .vale-face,.vale-person .vale-face{width:31px}
+ .vale-tools{bottom:4px}.vale-tools button{width:30px;height:30px}.vale-shade{inset:38px 0 0}
+ .vale-lead small{display:none}.vale-rest button{min-height:30px;font-size:13px;padding:5px 10px}
+}
+
+.vale-atlas{display:none}
+@media(min-width:761px) and (min-height:755px){
+ .vale-atlas{display:block;width:min(78%,25vh);align-self:center;position:relative;margin:0 12px 14px;box-shadow:0 0 0 3px #31241c,0 0 0 4px #a37d4f,0 6px 12px #080f10}
+ .vale-atlas:after{content:'';inset:0;position:absolute;box-shadow:inset 0 0 18px #301c0eab;pointer-events:none}
+ .expedition .vale-atlas svg{display:block;width:100%;height:auto}
+ .vale-atlas g:has(title){cursor:pointer}.vale-atlas g:hover>circle:last-of-type{fill:white}
+}
+@media(max-width:365px){.vale-rest button>svg{display:none}.vale-rest button{padding:5px 4px}.vale-lead{padding:6px;gap:8px}.vale-lead b{font-size:12px}.vale-top .vale-stock{gap:4px}.vale-top button,.vale-top a{min-width:27px}.vale-top>div{gap:0}.vale-tags button{font-size:9.5px}}

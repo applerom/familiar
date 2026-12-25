@@ -74,9 +74,12 @@ CHANGES_WITH:
   let local = [];
   try { local = JSON.parse(localStorage.getItem('familiar-desk-pending:' + (profile.family?.id || document.title)) || '[]'); } catch (_) { /* optional */ }
   const reviewed = new Set(data.reviewed_pending || []);
-  const additions = [...new Map([...(data.pending || []), ...local].filter(p => !reviewed.has(p.id)).map(p => [p.id, p])).values()];
+  const additions = [...new Map([...(data.pending || []), ...local].filter(p => !reviewed.has(p.id)).map(p => [p.id, p])).values(),
+    ...(data.guest_pending || [])];
   for (const item of additions) {
-    const row = el('li'); row.append(el('p', '', item.text), el('small', '', w.pending));
+    const row = el('li');
+    const line = [item.source, item.files ? '📎 ' + item.files : '', w.pending].filter(Boolean).join(' · ');
+    row.append(el('p', '', item.text), el('small', '', line));
     document.querySelector('#show-added-list').append(row);
   }
   document.querySelector('#show-added').hidden = !additions.length;

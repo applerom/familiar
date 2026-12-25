@@ -27,6 +27,8 @@ DEFAULTS = {
     "feed_graph": "export/graph.json", "media_archive": "media-archive",
     "working_version": "tree/working-version.json", "associations": "tree/associations.json",
     "card_reviews": "tree/card-reviews.json", "tree_metadata": "tree/metadata.json",
+    "name_table": "work/names-by-language.tsv",
+    "reader_names": "tree/reader-names.json", "reader_places": "tree/reader-places.json",
     "tree_snapshot": "tree/snapshot", "imports": "imports",
     "evidence": "tree/evidence.json", "contributions": "tree/contributions",
     "identity_decisions": "tree/identity-decisions.json", "translations": "tree/translations", "cases": "cases",
@@ -38,7 +40,7 @@ DEFAULTS = {
     "privacy": "family/privacy.json", "archive_rights": "family/archive-rights.json", "variant_overrides": "family/variants.json",
     "feeds": "feeds", "edition": "edition/cards.json", "gallery": "edition/gallery.json",
     "records": "records", "originals": "originals", "captures": "captures", "media": "media",
-    "searches": "searches", "series": "sources/series.json", "state": ".state", "build": ".build", "export": "export",
+    "searches": "searches", "series": "sources/series.json", "source_recipes": "sources/recipes.json", "state": ".state", "build": ".build", "export": "export",
 }
 
 
@@ -123,12 +125,12 @@ class Instance:
         return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
 
     def _inside(self, value):
-        from .gate import _FIXED
+        from .gate import _FIXED, resolved, within
         memo, key = _FIXED.get(), ('inside', str(self.root), str(value))
         if memo is not None and key in memo:
             return memo[key]  # one checked call re-creates instances; locations resolve once in it
-        path = (self.root / value).resolve()
-        require(path.is_relative_to(self.root), f"path leaves family root: {value}")
+        path = resolved(self.root / value)
+        require(within(path, self.root), f"path leaves family root: {value}")
         if memo is not None:
             memo[key] = path
         return path
@@ -140,6 +142,17 @@ class Instance:
             self._paths[key] = (Path(self.host_paths[key]).resolve() if key in self.host_paths
                                 else self._inside(self.overrides.get(key, DEFAULTS[key])))
         return self._paths[key]
+
+    @property
+    def reader_languages(self):
+        """A family can supply name columns before commissioning translations of its books."""
+        from familiar.tree.reader_names import family_table
+        return tuple(dict.fromkeys((*self.languages, *family_table(self)[0])))
+
+    def named(self, key, *parts):
+        """The family-relative name a record keeps for a file in a location; `local` resolves it, mapped or not."""
+        base = self.overrides.get(key, DEFAULTS[key]).replace('\\', '/').strip('/')
+        return '/'.join((base, *parts))
 
     def local(self, value):
         """A family-relative file a record names (saved page, frame, raw answer).
@@ -154,8 +167,9 @@ class Instance:
                          if p not in ('', '.'))
             if parts[:len(base)] == base:
                 root = self.path(key)
-                path = root.joinpath(*parts[len(base):]).resolve()
-                require(path.is_relative_to(root), f"path leaves {key}: {value}")
+                from .gate import resolved, within
+                path = resolved(root.joinpath(*parts[len(base):]))
+                require(within(path, root), f"path leaves {key}: {value}")
                 return path
         return self._inside(rel)
 
@@ -176,13 +190,13 @@ class Instance:
             return asset_file(self, rel, photo) if photo.get('show') != 'private' and permits_display(self) else None
         base = self.path('media')
         manifest = base / 'manifest.json'
-        if manifest.is_file():
-            from .gate import shared
+        from .gate import file_text, is_file, shared
+        if is_file(manifest):
             immutable = getattr(self, '_immutable_snapshot', False)
             data = getattr(self, '_media_catalog', None) if immutable else None
             if data is None:
                 def index():
-                    catalog = json.loads(manifest.read_text(encoding='utf-8'))
+                    catalog = json.loads(file_text(manifest))
                     require(type(catalog.get('schema_version')) is int and catalog['schema_version'] == 1,
                             'unsupported media manifest version')
                     rows = {}
@@ -197,9 +211,10 @@ class Instance:
             row = data.get(rel)
             if row is None:
                 return None
-            path = (base / row['file']).resolve()
-            require(path.is_relative_to(base), 'media path escapes its root')
-            if not path.is_file():
+            from .gate import resolved, within
+            path = resolved(base / row['file'])
+            require(within(path, base), 'media path escapes its root')
+            if not is_file(path):
                 return None
             require(input_digest(path) == row['sha256'], 'media checksum mismatch')
             return path

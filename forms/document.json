@@ -1,15 +1,50 @@
 {
-  "record": "bea-paper",
-  "caption": "Invented certificate",
-  "source": "Home holder",
+  "_about": "research document FILE.json --author researcher. Use a new record.id. Both record.id and --author take 1–64 characters, start with an ASCII letter and allow ASCII letters, digits, hyphens and underscores. Give existing subjects, or give record.place_scope with the written place and surname. For every read act put all named people, including witnesses, in record.acts[].named as in record.json. Keep fields and reading literal. Each optional cut-out needs a path relative to the form, a caption and its literal read.",
+  "record": {
+    "id": "bea-marriage",
+    "kind": "archive-record",
+    "title": "Invented marriage certificate",
+    "source": {
+      "holder": "Invented archive",
+      "locator": "Book one, entry two"
+    },
+    "language": [
+      "en"
+    ],
+    "fields": {
+      "Year": "1901"
+    },
+    "reading": "Bea Example and Ben Example married in 1901.",
+    "acts": [
+      {
+        "event": "marriage",
+        "date": "1901",
+        "number": "2",
+        "named": [
+          {"role": "bride", "written": "Bea Example", "given": "Bea", "maiden": "Example"},
+          {"role": "groom", "written": "Ben Example", "given": "Ben", "surname": "Example"}
+        ]
+      }
+    ],
+    "sheet_readings": [
+      {
+        "person": "bea-telling-bea-person",
+        "locator": "Book one, entry two",
+        "columns": {"Name": "Bea Example", "Spouse": "Ben Example", "Year": "1901", "Witness": ""},
+        "neighbours": [{"locator": "Book one, entry three", "reading": "No. 3. Sam Example and Alex Example."}]
+      }
+    ],
+    "observations": [{"person": "bea-telling-bea-person", "facts": {"name": "Bea Example", "spouse": "Ben Example", "marriage_date": "1901"}}]
+  },
   "subjects": [
-    "bea-subject"
+    "bea-telling-bea-person",
+    "bea-telling-ben-person"
   ],
   "snippets": [
     {
-      "read": "Name: Bea Example",
-      "field": "Name",
-      "asset": null
+      "file": "bea-marriage-detail.png",
+      "caption": "The names and year in the marriage entry",
+      "read": "Bea Example and Ben Example, 1901"
     }
   ]
 }

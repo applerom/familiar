@@ -2,7 +2,12 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow", "fonttools", "brotli"]
 # ///
-"""Render a JSON edit with Pillow and FFmpeg. Times are seconds, boxes are pixels."""
+"""Render a JSON edit with Pillow and FFmpeg. Times are seconds, boxes are pixels.
+
+A layer's file may be a picture or a clip (.mp4, .mov, .webm): a clip plays from `from` seconds at `speed`
+(1 by default) and holds its last frame. `mask` names a grey picture that cuts a clipped layer to a shape.
+The edit's `fps` sets the film's frame rate (30 by default; 24 suits clips shot at 24).
+"""
 
 import argparse
 import io
@@ -10,7 +15,9 @@ import json
 import subprocess
 from functools import lru_cache
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
+import atexit
+import shutil
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
@@ -31,12 +38,31 @@ def picture(path):
         return source.convert('RGBA')
 
 
+CLIPS = {}
+
+
+def clip_frame(path, second):
+    """One frame of a clip at the film's rate; the clip is unpacked once."""
+    if path not in CLIPS:
+        folder = Path(mkdtemp(prefix='film-clip-'))
+        atexit.register(shutil.rmtree, folder, True)
+        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', str(path), '-vf', f'fps={FPS}',
+                        '-q:v', '2', str(folder / '%05d.jpg')], check=True)
+        CLIPS[path] = sorted(folder.glob('*.jpg'))
+    frames = CLIPS[path]
+    with Image.open(frames[min(len(frames) - 1, max(0, round(second * FPS)))]) as source:
+        return source.convert('RGBA')
+
+
 def layer_frame(canvas, layer, elapsed, duration, root):
     start = layer.get('at', 0)
     if elapsed < start or elapsed >= layer.get('until', float('inf')):
         return
     anchor_x, anchor_y, box_width, box_height = layer.get('box', (0, 0, *SIZE))
-    source = picture(root / layer['file'])
+    if str(layer['file']).lower().endswith(('.mp4', '.mov', '.webm')):
+        source = clip_frame(root / layer['file'], layer.get('from', 0) + (elapsed - start) * layer.get('speed', 1))
+    else:
+        source = picture(root / layer['file'])
     if 'crop' in layer:
         source = source.crop(layer['crop'])
     source_width, source_height = source.size
@@ -83,6 +109,9 @@ def layer_frame(canvas, layer, elapsed, duration, root):
     if layer.get('clip', cover):
         window = Image.new('RGBA', (box_width, box_height))
         window.alpha_composite(resized, (x, y))
+        if 'mask' in layer:
+            shape = picture(root / layer['mask']).convert('L').resize((box_width, box_height))
+            window.putalpha(Image.composite(window.getchannel('A'), Image.new('L', window.size, 0), shape))
         canvas.alpha_composite(window, (anchor_x, anchor_y))
     else:
         canvas.alpha_composite(resized, (anchor_x + x, anchor_y + y))
@@ -178,7 +207,7 @@ def audio_command(edit, root, duration):
         tempo = cut.get('tempo', 1)
         fade_in, fade_out = cut.get('fade', [.1, .2])
         inputs.extend(['-ss', str(start), '-t', str(length * tempo), '-i', str(root / cut['file'])])
-        chain = [f'atempo={tempo}', 'aresample=48000']
+        chain = [f'atempo={tempo}', 'aresample=48000', 'aformat=channel_layouts=stereo']
         if 'lowpass' in cut:
             chain.append(f'lowpass=f={cut["lowpass"]}')
         chain.extend([f'volume={cut.get("gain", .6)}', f'atrim=duration={length}'])
@@ -190,12 +219,16 @@ def audio_command(edit, root, duration):
         label = f'[s{index}]'
         filters.append(f'[{index}:a]' + ','.join(chain) + label)
         tracks.append(label)
-    filters.append(''.join(tracks) + f'amix=inputs={len(tracks)}:normalize=0,apad,atrim=duration={duration}[sound]')
+    # A silent bed of the film's length carries the mix past the last cut: padding after amix loses its timestamps.
+    filters.append(f'anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={duration}[bed]')
+    filters.append('[bed]' + ''.join(tracks) + f'amix=inputs={len(tracks) + 1}:normalize=0:duration=first,alimiter=limit=0.94[sound]')
     output = ['-filter_complex', ';'.join(filters), '-map', '0:v', '-map', '[sound]', '-c:a', 'aac', '-b:a', '112k']
     return inputs, output
 
 
-def render(edit, root, font_path, target):
+def render(edit, root, font_path, target, max_mb=8, rate=1550):
+    global FPS
+    FPS = edit.get('fps', FPS)
     shots = edit['shots']
     starts = [round(shot['at'] * FPS) for shot in shots]
     final_frame = round(edit['duration'] * FPS)
@@ -205,8 +238,8 @@ def render(edit, root, font_path, target):
     durations = [(end - start) / FPS for start, end in zip(starts, ends)]
     font_data = font_file(font_path)
     audio_inputs, audio_output = audio_command(edit, root, final_frame / FPS)
-    video = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-maxrate', '1550k',
-             '-bufsize', '1600k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart']
+    video = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-maxrate', f'{rate}k',
+             '-bufsize', f'{rate + 50}k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart']
     metadata = [arg for key, value in edit.get('metadata', {}).items() for arg in ('-metadata', f'{key}={value}')]
     cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo',
            '-pix_fmt', 'rgb24', '-video_size', f'{WIDTH}x{HEIGHT}', '-framerate', str(FPS), '-i', '-',
@@ -233,8 +266,8 @@ def render(edit, root, font_path, target):
             raise
         if encoder.wait():
             raise RuntimeError(f'FFmpeg exited with {encoder.returncode}')
-    if target.stat().st_size > 8_000_000:
-        raise ValueError('Film exceeds 8 MB')
+    if target.stat().st_size > max_mb * 1_000_000:
+        raise ValueError(f'Film exceeds {max_mb} MB')
 
 
 def main():
@@ -244,12 +277,14 @@ def main():
     args.add_argument('--font', type=Path, default=Path(__file__).resolve().parents[1]
                       / 'reader-src/app/assets/Literata.woff2')
     args.add_argument('--out', required=True, type=Path)
+    args.add_argument('--max-mb', type=float, default=8, help='refuse a larger file')
+    args.add_argument('--rate', type=int, default=1550, help='video ceiling, kbit/s')
     options = args.parse_args()
     edit = json.loads(options.edit.read_text(encoding='utf-8'))
     options.out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='film-', dir=options.out.parent) as work:
         candidate = Path(work) / 'film.mp4'
-        render(edit, options.root, options.font, candidate)
+        render(edit, options.root, options.font, candidate, options.max_mb, options.rate)
         candidate.replace(options.out)
 
 

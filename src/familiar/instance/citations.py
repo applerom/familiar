@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import PurePosixPath
 
-from .gate import boundary
+from .gate import boundary, file_bytes, files_under, hidden, observed
 
 # Match relative paths in structured values and prose locators, skipping URLs and archive: locators.
 _TEMP = re.compile(r"(?<![\w:/\\])(?:\.[/\\])?(?P<path>(?:tmp|temp|\.tmp)[/\\][^\s<>'\x22;,:()\[\]{}|?*#]+)",
@@ -40,14 +40,14 @@ def _matches(value):
 def _citations(instance):
     for key in ('records', 'searches'):
         base = instance.path(key)
-        paths = sorted(base.rglob('*')) if base.is_dir() else [base]
+        paths = files_under(base) if base.is_dir() else [base]
         for path in paths:
-            if path.suffix not in {'.json', '.jsonl'} or not path.is_file():
+            if path.suffix not in {'.json', '.jsonl'}:
                 continue
-            if any(part.startswith('.') for part in path.relative_to(base.parent).parts):
+            if hidden(path, base):
                 continue
             try:
-                raw = path.read_bytes()
+                raw = file_bytes(path)
             except OSError:
                 continue  # Ordinary validation already owns read failures.
             lower = raw.lower()
@@ -92,7 +92,7 @@ def temporary_references(instance):
             refs.setdefault(path, file)
         _rewrite(raw, record)
     return {name: path for name, path in refs.items()
-            if PurePosixPath(name).suffix or (instance.root / name).is_file()}
+            if PurePosixPath(name).suffix or observed(instance.root / name).is_file()}
 
 
 @boundary('transaction')

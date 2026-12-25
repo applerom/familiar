@@ -4,6 +4,7 @@ import html
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -25,7 +26,8 @@ def language_link(out, href, label):
 
 
 def build_family(root, family, out, environment, *, teaching_copy=False):
-    command = [shutil.which('familiar') or 'familiar', '--root', str(family)]
+    # Run the engine installed alongside this interpreter, even if scripts are off PATH.
+    command = [sys.executable, '-m', 'familiar.cli', '--root', str(family)]
     # The English authoring example is labelled even before independent reading.
     subprocess.run(command + ['desk', 'export-demo', '--output', str(out)]
                    + (['--teaching-copy'] if teaching_copy else []), cwd=root,

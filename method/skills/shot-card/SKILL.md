@@ -194,6 +194,13 @@ emblem of the whole clan — and leave realism to the chapters.
   rebuild can keep the same name and change all three.
 - Show a craft by its workshop, the thing made or the worker's posture
   from a distance. In close view generators reverse tools or invent grips.
+- Work is taken from how it was done, not invented. Before a card with
+  any work in it (a plough, a plane, a saw, a ladle, a march with gear),
+  look at photographs or film of that work in its time in public
+  collections and write from them: where the body's weight goes, the
+  direction of push or pull, which hand holds what, where the tool meets
+  the material, how an animal is harnessed. Name the reference in the card;
+  the artist checks the drawing against it.
   Leave lettering to the site.
 - Each clan may have its own manner; one family's covers share format and
   finish. Landscape 3:2, drawn from 1500 × 1000 px, the idea inside the central

@@ -5,15 +5,18 @@
 # - the score is the researcher's instrument and objection: it never merges, never writes and never blocks [review: engine lead]
 # - dependent arguments in one group are damped (strongest whole, the next at 1/2, then 1/4), never multiplied in full [review: engine lead]
 # - name shares come only from traces the family already has; with few traces the fallback says so [review: engine lead]
+# - sponsor ratios use comparable local acts, with one vote per household and a regional prior [review: engine lead]
 # - a candidate's share among candidates keeps the unseen candidates as their own row [review: engine lead]
 # CHANGES_WITH:
 # - MOD-NAME-KEY
 # - MOD-SEARCH-VARIANTS
+# - MOD-ACT-RATES
 # - regions/belarus-podlasie/evidence.toml
 # :END_MODULE_CONTRACT
 import math
 import re
 from datetime import date
+from functools import cached_property
 
 from familiar.instance.gate import boundary
 from familiar.instance.packs import pack_file, read
@@ -25,44 +28,64 @@ FALLBACK = {'pool': 600, 'pool_basis': 'engine fallback: no region evidence file
             'surname_share_basis': 'engine fallback share of one surname', 'village_share': 0.2,
             'village_share_basis': 'engine fallback share of one village'}
 NAME_BACKGROUND, SMOOTHING, FEW_TRACES = 1 / 25, 12, 30
+VOWEL_CLASSES = str.maketrans('oeyj', 'aiii')
 
 
 class Context:
     """What one family's data says once: name classes, name shares, place records, region evidence."""
 
     def __init__(self, instance):
-        from familiar.tree.builder import _build
+        self.instance = instance
         self.key = key(instance)
-        self.evidence = {'rite': {}, 'defaults': dict(FALLBACK)}
+        self.evidence = {'rite': {}, 'defaults': dict(FALLBACK), 'act_names': {}}
         for pack in instance.packs:
             if file := pack['data'].get('pack', {}).get('files', {}).get('evidence'):
                 data = read(pack_file(pack, file))
                 self.evidence['rite'] |= data.get('rite', {})
                 self.evidence['defaults'] |= data.get('defaults', {})
+                self.evidence['act_names'] |= data.get('act_names', {})
         entries = _entries(instance)
         self.given, self.places, self.surnames = {}, {}, {}
+        self.act_places, self.act_surnames = {}, {}
+        self._rates_by_place = {}
         for entry in entries:
             texts = [entry.get('canonical', ''), *(f['text'] for f in entry['forms'])]
             book = {'given_name': self.given, 'place': self.places, 'surname': self.surnames}.get(entry['kind'])
             for text in filter(None, texts):
                 if book is self.given:
                     book.setdefault(self.word(text), set()).add(entry['id'])
+                elif book is self.places:
+                    book.setdefault(self.word(text), entry)
+                    self.act_places.setdefault(self.place_letters(text), entry)
                 elif book is not None:
                     book.setdefault(self.word(text), entry)
+                    self.act_surnames.setdefault(self.surname_letters(text), entry)
         from familiar.tree.builder import read_json
         for row in read_json(instance.path('tree_metadata'), {}).get('surname_forms', []):
             for text in [row.get('form'), *row.get('variants', [])]:
                 if text:
-                    self.surnames.setdefault(self.word(text), {'id': 'clan:' + row.get('id', '')})
-        self.counts, self.total = {'M': {}, 'F': {}}, {'M': 0, 'F': 0}
-        for person in _build(instance)['people'].values():
+                    entry = {'id': 'clan:' + row.get('id', '')}
+                    self.surnames.setdefault(self.word(text), entry)
+                    self.act_surnames[self.surname_letters(text)] = entry
+
+    @cached_property
+    def graph(self):
+        from familiar.tree.builder import research_graph
+        return research_graph(self.instance)
+
+    @cached_property
+    def name_counts(self):
+        from familiar.tree.builder import read_graph
+        counts, total = {'M': {}, 'F': {}}, {'M': 0, 'F': 0}
+        for person in read_graph(self.instance)['people'].values():
             sex = str(person.get('sex', '')).upper()
             given = next((n['given'] for n in person.get('names', []) if n.get('given')), '')
-            if sex in self.counts and given and not person.get('placeholder'):
+            if sex in counts and given and not person.get('placeholder'):
                 classes = self.classes(given)
                 for c in classes:
-                    self.counts[sex][c] = self.counts[sex].get(c, 0) + 1 / len(classes)
-                self.total[sex] += 1
+                    counts[sex][c] = counts[sex].get(c, 0) + 1 / len(classes)
+                total[sex] += 1
+        return counts, total
 
     def word(self, text):
         first = re.sub(r'\(.*?\)', '', str(text)).split()
@@ -74,11 +97,12 @@ class Context:
         return self.given.get(w) or {'form:' + w}
 
     def share(self, classes, sex):
-        sex = sex if sex in self.counts else 'M'
-        n = self.total[sex]
+        counts, total = self.name_counts
+        sex = sex if sex in counts else 'M'
+        n = total[sex]
         if n < FEW_TRACES:
             return NAME_BACKGROUND, f'few traces ({n} named people of that sex): fallback 1/25'
-        q = max((self.counts[sex].get(c, 0) + SMOOTHING * NAME_BACKGROUND) / (n + SMOOTHING) for c in classes)
+        q = max((counts[sex].get(c, 0) + SMOOTHING * NAME_BACKGROUND) / (n + SMOOTHING) for c in classes)
         return q, f'q={q:.3f} among {n} {"men" if sex == "M" else "women"} of the family tree'
 
     def same_surname(self, a, b):
@@ -92,6 +116,50 @@ class Context:
     def place(self, text):
         entry = self.places.get(self.word(text))
         return (entry['id'], entry) if entry else ('form:' + self.word(text), {})
+
+    def act_place(self, text):
+        letters = self.place_letters(text)
+        return self.act_places.get(letters, {}).get('id') or 'form:' + letters
+
+    def place_letters(self, text):
+        return (Key.fold(self.key.translit(text)) or norm(text)) if self.key else norm(text)
+
+    def surname_letters(self, text):
+        # Clerks swap unstressed vowels (Kowal / Kawal). Consonants stay exact: the sound code is too wide here.
+        letters = (Key.fold(self.key.stem(text)) or norm(text)) if self.key else norm(text)
+        return re.sub(r'(.)\1+', r'\1', letters.translate(VOWEL_CLASSES))
+
+    def surname_class(self, text):
+        if not text or '?' in text:
+            return ''
+        letters = self.surname_letters(text)
+        return self.act_surnames.get(letters, {}).get('id') or letters
+
+    @cached_property
+    def act_circle(self):
+        from .act_names import read_acts
+        from .circle import Circle
+        return Circle(self, read_acts(self.instance))
+
+    def sponsor_ratio(self, sign, x, y):
+        def place_ids(mention):
+            return {self.act_place(text) for text in mention.get('places') or [mention.get('place')] if text}
+
+        present, _, basis = self.sign_ratios(sign, sorted(place_ids(x) & place_ids(y)), self.act_circle)
+        return present, basis
+
+    def sign_ratios(self, sign, places, circle):
+        """Likelihood ratios when the sign is there and when it is not, from the nearest acts that suffice."""
+        from .act_rates import calibrated, enough, measure
+        sides, where = None, ''
+        for place in [*places, None]:
+            if place not in self._rates_by_place:
+                self._rates_by_place[place] = measure(circle, place)[0]
+            if enough(self._rates_by_place[place][sign]):
+                sides, where = self._rates_by_place[place][sign], ('same-place ' if place else 'family-wide ')
+                break
+        p, q, basis = calibrated(sign, self.evidence['act_names'], sides)
+        return p / q, (1 - p) / (1 - q), where + basis
 
 
 def a_given(ctx, x, y):
@@ -203,13 +271,48 @@ def a_family(ctx, x, y):
 
 
 def a_network(ctx, x, y):
-    own = [m['surname'] for m in (x, y) if m.get('surname')]
+    excluded = {ctx.surname_class(m.get('surname')) for m in (x, y)} | {''}
+
+    def sponsor_classes(mention):
+        return {key: value for value in mention.get('sponsors', [])
+                if (key := ctx.surname_class(value)) not in excluded}
+
+    sx, sy = sponsor_classes(x), sponsor_classes(y)
+    mx, my = (ctx.surname_class(m.get('mother_maiden')) for m in (x, y))
     out = []
-    for s in x.get('sponsors', []):
-        if any(ctx.same_surname(s, t) for t in y.get('sponsors', [])):
-            kin = any(ctx.same_surname(s, o) for o in own)
-            out.append((1.2 if kin else 2.0, f'shared sponsor surname {s}', 'kin sponsor each other; the own surname is weak'))
+    maternal = {value for value in (sx.get(my), sy.get(mx)) if value}
+    shared = sx.keys() & sy.keys()
+    caveat = 'Household evidence from read baptisms. Related households can share the same sponsors.'
+    if maternal:
+        lr, basis = ctx.sponsor_ratio('maternal_surname', x, y)
+        out.append((lr, f"mother’s maiden surname among the other mention’s godparents: {', '.join(sorted(maternal))}; {basis}", caveat))
+        shared -= {mx, my}
+    if shared:
+        sign = 'nonmaternal_surname' if maternal else 'shared_surname'
+        lr, basis = ctx.sponsor_ratio(sign, x, y)
+        surnames = ', '.join(sorted(sx[name] for name in shared))
+        out.append((lr, f'shared godparent surname: {surnames}; {basis}', caveat))
     return out
+
+
+def a_naming(ctx, x, y):
+    """Naming customs explain repetition; they supply no independent identity ratio."""
+    godparent, grandfather = [], []
+    for mention in (x, y):
+        if not (given := mention.get('given')):
+            continue
+        classes = ctx.classes(given)
+        if any(classes & ctx.classes(name) for name in mention.get('godparent_given', []) if name):
+            godparent.append(given)
+        elif mention.get('grandfather_given') and classes & ctx.classes(mention['grandfather_given']):
+            grandfather.append(given)
+    if godparent:
+        return [(1.0, f"given name also read for a same-sex godparent: {', '.join(sorted(set(godparent)))}",
+                 'One naming observation. A matching grandfather does not add another.')]
+    if grandfather:
+        return [(1.0, f"given name also read for a paternal grandfather: {', '.join(sorted(set(grandfather)))}",
+                 'The family comparisons do not support a grandfather naming weight.')]
+    return []
 
 
 def a_household(ctx, x, y):
@@ -237,7 +340,7 @@ def a_died(ctx, x, y):
 
 ARGUMENTS = [('given name', a_given), ('surname', a_surname), ('age', a_age), ('place', a_place), ('rite', a_rite),
              ('family', a_family), ('sponsors', a_network), ('household', a_household), ('class', a_class),
-             ('death', a_died)]
+             ('death', a_died), ('naming', a_naming)]
 
 
 def damp(ratios):

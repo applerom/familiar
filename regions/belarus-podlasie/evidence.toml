@@ -5,6 +5,7 @@
 # - values are defaults for an argument, each with its basis; a family's own traces replace them where they exist [review: pack keeper]
 # CHANGES_WITH:
 # - MOD-MATCH-SCORE
+# - MOD-ACT-RATES
 # :END_MODULE_CONTRACT
 schema_version = 1
 
@@ -26,3 +27,15 @@ surname_share = 0.05
 surname_share_basis = "assumed share of one surname among the parish's men; count it from full-page reads when they exist"
 village_share = 0.2
 village_share_basis = "assumed share of the parish's men of that surname living in one village"
+
+[act_names]
+# Two parish samples, one vote per household over 15 years. The mother's maiden surname among the godparents:
+# 44% against 5% (30 households, whole acts read) and 26% against 4% (571 households, an index of 1907-1917).
+# Another shared surname: 20% against 8% and 42% against 10%. The values below lie between them, nearer the weaker sample.
+basis = "two parishes, 600 households, one vote each; whole acts of one and an index of the other"
+maternal_surname_same = 0.32
+maternal_surname_other = 0.05
+shared_surname_same = 0.46
+shared_surname_other = 0.14
+nonmaternal_surname_same = 0.28
+nonmaternal_surname_other = 0.10

@@ -18,7 +18,15 @@
     {"id": "census-householder", "name": "Eva Pike", "events": [{"type": "census", "date": "1851"}]},
     {"id": "census-witnessed", "name": "Eve Pike", "events": [{"type": "census", "date": "1851", "role": "household-member"}]},
     {"id": "married-in-1809", "name": "Agnès Pike", "events": [{"type": "marriage", "date": "1809"}]},
-    {"id": "early-death", "name": "Martha Pike", "events": [{"type": "death", "date": "1850"}]},
+    {"id": "early-death", "name": "Martha Pike", "events": [{"type": "death", "date": "1850-01-20"}]},
+    {"id": "dated-child", "name": "Lena Pike", "events": [{"type": "birth", "date": "1881", "status": "verified"}]},
+    {"id": "parent-of-dated-child", "name": "Elias Pike"},
+    {"id": "stated-age", "name": "Arne Pike", "facts": [{"status": "verified", "sources": ["doc-helena-baptism"], "card_details": {"birth_age": {"date": "RECENT", "age": 52}}}]},
+    {"id": "undated-alias", "name": "Alfred Pike"},
+    {"id": "dated-mention", "name": "Clara May", "events": [{"type": "mention", "status": "verified", "date": "1872", "provenance": ["doc-helena-baptism"]}]},
+    {"id": "dated-card", "name": "Phoebe Pike", "facts": [{"status": "verified", "sources": ["doc-helena-baptism"], "card_details": {"birth": "1860", "death": "1861"}}]},
+    {"id": "named-godfather", "name": "Leon Pike"},
+    {"id": "young-namesake", "name": "Leon Pike", "events": [{"type": "birth", "date": "RECENT"}], "facts": [{"status": "verified", "scope": "person", "text": "The family cites the older register.", "sources": ["doc-helena-baptism"]}]},
     {"id": "born-before-death", "name": "Ada Pike"},
     {"id": "uncertain-child", "name": "Edith Pike"},
     {"id": "late-birth", "name": "Ida Pike", "events": [{"type": "birth", "date": "RECENT"}]},
@@ -26,11 +34,14 @@
     {"id": "cautious", "name": "Clara Pike", "living": true, "living_basis": "precaution: imported", "events": [{"type": "birth", "date": "RECENT"}]},
     {"id": "signer", "name": "Simon Pike", "living": true, "living_basis": "precaution: imported"},
     {"id": "wife", "name": "Vera Pike", "living": true, "life_origin": "gedcom"},
-    {"id": "declared", "name": "Daniel Pike", "living": true, "life_origin": "memory", "events": [{"type": "birth", "date": "OLDER"}]}
+    {"id": "declared", "name": "Daniel Pike", "living": true, "life_origin": "memory", "events": [{"type": "birth", "date": "1880"}]},
+    {"id": "died", "name": "John Pike", "living": true, "events": [{"type": "death", "date": "RECENT"}]}
   ],
+  "imported_aliases": {"prior-arnes-card": "stated-age", "prior-alfreds-card": "undated-alias"},
+  "bounds": {"born-before-death": 1850, "dated-mention": 1872, "named-godfather": 1776},
   "archive_source": "doc-helena-baptism",
-  "record": {"kind": "archive-record", "subjects": ["baptized-child", "parent-in-baptism"], "events": [{"type": "baptism", "date": "1788", "subjects": [{"person": "baptism-parent", "role": "father"}]}, {"type": "commission", "date": "1944", "subjects": [{"person": "signer", "role": "signer"}]}, {"type": "loss-report", "date": "1942", "subjects": [{"person": "wife", "role": "wife"}]}]},
-  "expected": {"p-walter": ["unknown", "unknown"], "parent-on-threshold": ["unknown", "unknown"], "parent-of-bride": ["unknown", "dead"], "parent-in-baptism": ["dead", "dead"], "parent-with-citation": ["unknown", "dead"], "baptism-parent": ["dead", "dead"], "signer": ["unknown", "dead"], "wife": ["unknown", "dead"], "cautious": ["living", "living"], "declared": ["living", "living"], "census-householder": ["unknown", "unknown"], "census-witnessed": ["dead", "dead"], "married-in-1809": ["dead", "dead"], "born-before-death": ["unknown", "unknown"], "uncertain-child": ["unknown", "unknown"], "late-birth": ["living", "living"]},
+  "record": {"kind": "archive-record", "subjects": ["baptized-child", "parent-in-baptism"], "events": [{"type": "baptism", "date": "1788", "subjects": [{"person": "baptism-parent", "role": "father"}]}, {"type": "commission", "date": "1944", "subjects": [{"person": "signer", "role": "signer"}]}, {"type": "loss-report", "date": "1942", "subjects": [{"person": "wife", "role": "wife"}]}], "acts": [{"event": "baptism", "date": "1788", "named": [{"role": "godfather", "person": "named-godfather", "written": "Leon Pike", "given": "Leon", "surname": "Pike"}]}]},
+  "expected": {"p-walter": ["unknown", "unknown"], "parent-on-threshold": ["unknown", "unknown"], "parent-of-bride": ["unknown", "dead"], "parent-in-baptism": ["dead", "dead"], "parent-with-citation": ["unknown", "dead"], "baptism-parent": ["dead", "dead"], "signer": ["unknown", "dead"], "wife": ["unknown", "dead"], "cautious": ["living", "living"], "declared": ["dead", "dead"], "died": ["dead", "dead"], "census-householder": ["unknown", "unknown"], "census-witnessed": ["dead", "dead"], "married-in-1809": ["dead", "dead"], "born-before-death": ["dead", "dead"], "uncertain-child": ["unknown", "unknown"], "late-birth": ["living", "living"], "dated-child": ["dead", "dead"], "parent-of-dated-child": ["dead", "dead"], "stated-age": ["dead", "dead"], "undated-alias": ["unknown", "unknown"], "dated-mention": ["dead", "dead"], "dated-card": ["dead", "dead"], "named-godfather": ["dead", "dead"], "young-namesake": ["living", "living"]},
   "edges": [
     {"type": "parent", "from": "parent-in-baptism", "to": "baptized-child", "status": "verified", "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "parent-with-citation", "to": "baptized-child", "status": "verified", "sources": ["doc-helena-baptism"]},
@@ -38,6 +49,7 @@
     {"type": "parent", "from": "p-walter", "to": "baptized-child", "status": "hypothesis", "weight": 0.29, "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "parent-on-threshold", "to": "baptized-child", "status": "hypothesis", "weight": 0.30, "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "parent-of-bride", "to": "dated-bride", "status": "verified", "sources": ["doc-helena-baptism"]},
+    {"type": "parent", "from": "parent-of-dated-child", "to": "dated-child", "status": "verified", "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "early-death", "to": "born-before-death", "status": "verified", "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "early-death", "to": "uncertain-child", "status": "hypothesis", "weight": 0.6, "sources": ["doc-helena-baptism"]},
     {"type": "parent", "from": "early-death", "to": "late-birth", "status": "verified", "sources": ["doc-helena-baptism"]}
@@ -69,16 +81,20 @@
       {
         "id": "p-named",
         "name": "Named"
-      }
+      },
+      {"id": "p-ancestor", "name": "Francis Pike"}
     ],
     "record": {
+      "kind": "archive-record",
       "date": "1910",
       "people": {},
+      "events": [{"type": "other", "date": "1910"}],
       "subjects": [
         {
           "person": "p-named",
           "role": "named"
-        }
+        },
+        {"person": "p-ancestor", "role": "groom-father"}
       ]
     },
     "expected": {
@@ -97,7 +113,8 @@
       "p-named": [
         "unknown",
         "dead"
-      ]
+      ],
+      "p-ancestor": ["dead", "unknown"]
     },
     "edges": [
       {
@@ -134,6 +151,10 @@
     "sealed_living": null
   },
   "same": {
+    "historical_events": {
+      "p-citer": [{"type": "birth", "date": "1880"}],
+      "p-named": [{"type": "birth", "date": "1870"}, {"type": "death", "date": "1875"}]
+    },
     "candidate_paper": {
       "id": "doc-candidate",
       "kind": "home-paper",

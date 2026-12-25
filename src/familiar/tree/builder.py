@@ -10,6 +10,8 @@
 # - snapshot and contribution person notes normalize to objects before checks and publication [review: engine lead]
 # - no working or reader graph is returned when a contribution was rejected [review: engine lead]
 # - one reference index includes active people and resolves every merged id to its successor [review: engine lead]
+# - a checked transaction can project the working view from its pinned snapshot [review: engine lead]
+# - research name lookups resolve identities without computing reader presentation or life assessments [review: engine lead]
 # - evidence and the separate associations file both contribute links to the graph [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (declared reader surfaces and default-deny policy)
@@ -19,6 +21,7 @@
 # - MOD-INSTANCE-RESEARCH-FORMS (evidence container)
 # - MOD-TREE-CONTRIBUTIONS (declaration owner paths)
 # - MOD-TREE-SURNAMES (reversible clan display after identity resolution)
+# - MOD-TREE-READER-NAMES (persisted reader forms after identity and clan resolution)
 # - MOD-TREE-AMENDMENTS (working readings after the life assessment)
 # :END_MODULE_CONTRACT
 import copy
@@ -28,8 +31,12 @@ from .identities import _apply_identities
 
 
 def read_json(path, default=None):
-    from familiar.instance.subjects import normalized
-    return normalized(json.loads(path.read_text(encoding="utf-8-sig"))) if path.exists() else default
+    from familiar.instance.gate import file_text
+    from familiar.instance.subjects import normalized_json
+    try:
+        return normalized_json(file_text(path, 'utf-8-sig'))
+    except FileNotFoundError:
+        return default
 
 
 def people_index(graph):
@@ -65,9 +72,9 @@ def _snapshot_graph(instance, raw, *, apply_identity=True):
     """Canonical attributed snapshots retain names/events while adapting UI keys."""
     if not isinstance(raw, dict):
         raise TypeError('snapshot must use the people[] object form')
+    from .contributions import _clone
     people = {}
-    for person in raw.get('people', []):
-        p = copy.deepcopy(person)
+    for p in _clone(raw.get('people', [])):
         p['name'] = p.get('name') or next((n.get('display') or ' '.join(filter(None, [n.get('given'), n.get('patronymic'), n.get('surname')]))
                           for n in p.get('names', []) if n), '')
         p.setdefault('facts', [])
@@ -78,8 +85,7 @@ def _snapshot_graph(instance, raw, *, apply_identity=True):
     evidence = require_container(instance.path('evidence'), read_json(instance.path('evidence'), {}), form='evidence')
     sources = {s['id']: s for s in evidence.get('sources', [])}
     edges, associations = [], []
-    for edge in evidence.get('edges', []):
-        e = copy.deepcopy(edge)
+    for e in _clone(evidence.get('edges', [])):
         if e.get('type') == 'parent':
             e.update(parent=e['from'], child=e['to'])
             e.setdefault('status', {'same': 'verified', 'probable': 'hypothesis', 'possible': 'hypothesis'}.get(e.get('confidence'), 'hypothesis'))
@@ -106,15 +112,21 @@ def _snapshot_graph(instance, raw, *, apply_identity=True):
                                       'sources': family.get('provenance', []),
                                       **{k: family[k] for k in ('weight', 'identity', 'derived', 'basis') if k in family}})
     # Existing snapshot relationships must exist before a contribution can decide them.
+    from familiar.instance.gate import files_under
     from familiar.tree.contributions import _merge_contributions
     _merge_contributions(instance.path('contributions'), people, edges, sources, graph['research'], instance.root,
                         languages=instance.languages, families=graph['families'],
-                        record_ids={p.stem for p in instance.path('records').rglob('*.json')},
-                        evidence_path=instance.path('evidence'))
+                        record_ids={p.stem for p in files_under(instance.path('records')) if p.suffix.lower() == '.json'},
+                        evidence_path=instance.path('evidence'), locate=instance.local)
     for person in people.values():
         if isinstance(person.get('notes'), list):
             person['notes'] = [{'text': note} if isinstance(note, str) else note for note in person['notes']]
     return _apply_identities(graph, read_json(instance.path('identity_decisions'), {})) if apply_identity else graph
+
+
+def merged_snapshot(instance, raw):
+    """The snapshot with its contributions, merged once per fixed set of inputs; clone it before changing it."""
+    return shared(instance, 'merged-snapshot', lambda: _snapshot_graph(instance, raw, apply_identity=False))
 
 
 def _build_pre_identity(instance):
@@ -122,7 +134,7 @@ def _build_pre_identity(instance):
     raw = read_json(instance.path("tree_snapshot") / "people.json", {"people": []})
     if not isinstance(raw, dict) or not isinstance(raw.get('people'), list):
         raise TypeError('snapshot must use the people[] object form')
-    graph = _snapshot_graph(instance, raw, apply_identity=False)
+    graph = merged_snapshot(instance, raw)
     errors = graph['research']['contributions']['errors']
     if waiting := graph['research']['contributions'].get('quarantine'):
         # Waiting for another wave's commit is quarantine; a package the tree showed before is never quietly lost.
@@ -135,9 +147,13 @@ def _build_pre_identity(instance):
     return graph
 
 
-def _build(instance, *, enrich=None, family_display=False):
+def _working_data(instance):
     from .contributions import _clone
-    data = _clone(shared(instance, 'pre-identity-graph', lambda: _build_pre_identity(instance)))
+    return _clone(shared(instance, 'pre-identity-graph', lambda: _build_pre_identity(instance)))
+
+
+def _build(instance, *, enrich=None, family_display=False):
+    data = _working_data(instance)
     life = copy.deepcopy(data) if enrich is not None else data
     if enrich is not None:
         # In-place presentation enrichment is inside the publication snapshot;
@@ -165,10 +181,26 @@ def _build(instance, *, enrich=None, family_display=False):
             result['defaultViewer'] = narrator
     from .surnames import apply
     apply(instance, result, metadata)
+    if enrich is None:
+        from .reader_names import apply as reader_names
+        reader_names(instance, result, metadata)
     return result
 
 
 from familiar.instance.gate import boundary, shared
+
+
+@boundary('research')
+def research_graph(instance):
+    """Working people, names and relations for private research lookup."""
+    def resolve():
+        metadata = read_json(instance.path('tree_metadata'), {})
+        data = _working_data(instance)
+        if metadata.get('root') in data['people']:
+            data['root'] = metadata['root']
+        return _apply_identities(data, read_json(instance.path('identity_decisions'), {}), labels=metadata.get('labels'))
+
+    return shared(instance, 'research-identity-graph', resolve)
 
 
 def read_graph(instance, *, family_display=False):
@@ -185,13 +217,9 @@ def build(instance, *, enrich=None, view='reader'):
     A working graph never carries a clean/reviewed publication state.
     """
     if view == 'working':
-        from familiar.instance.gate import require_assertions
         from familiar.instance.writer import snapshot
         with snapshot(instance) as (active, inputs):
-            graph = _build(active, enrich=enrich)
-            from .amendments import apply
-            apply(active, graph)
-            require_assertions(graph)
+            graph = _working_view(active, enrich=enrich)
         from familiar.instance.writer import fingerprints
         if inputs != fingerprints(instance):
             raise ValueError('family inputs changed during working tree build')
@@ -200,6 +228,17 @@ def build(instance, *, enrich=None, view='reader'):
         raise ValueError('tree view must be working or reader')
     from familiar.instance.gate import publication
     return publication(instance, 'tree', tree_enrich=enrich).data()
+
+
+def _working_view(instance, *, enrich=None):
+    """Project the working tree from an already pinned family snapshot."""
+    from familiar.instance.gate import require_assertions
+    from .amendments import apply
+
+    graph = _build(instance, enrich=enrich)
+    apply(instance, graph)
+    require_assertions(graph)
+    return graph
 
 
 @boundary('tree-view')

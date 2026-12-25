@@ -1,13 +1,14 @@
+import {locales} from './languages';
 import {inLanguage} from './reader-profile';
 import type {Language} from './i18n';
 import type {Row} from './tree/model';
 
-const words = {
+const words = locales('keepsake.words',{
   ru: {source: 'Лист-источник', save: 'Сохранить', print: 'Сохранить для печати'},
   pl: {source: 'Karta źródłowa', save: 'Zapisz', print: 'Zapisz do druku'},
   en: {source: 'Source page', save: 'Save', print: 'Save for print'},
   sv: {source: 'Källsida', save: 'Spara', print: 'Spara för utskrift'},
-};
+});
 
 export type Keepsake = {
   asset: string;

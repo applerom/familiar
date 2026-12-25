@@ -148,7 +148,10 @@ def _resources(instance, files):
                      for name in shell if name.startswith('assets/tokens-') and name.endswith('.css')).encode()
     # The internal bundle includes private dependency paths. It and generation
     # metadata are not browser resources, even if their names are guessed.
+    from familiar.reader.card_reading import OWNER_NOTES
     for path in bundle['files']:
+        if path == OWNER_NOTES:
+            continue
         content = files[path]
         if path.startswith('sources/') and path.endswith('.html'):
             content = content.replace(b'</head>', tokens + b'</head>', 1)
@@ -157,7 +160,7 @@ def _resources(instance, files):
         | {'profile': 'reader-profile.json', 'files': {
             name: (dict(row, sha256=hashlib.sha256(result[name]).hexdigest())
                    if name.endswith('.html') else row)
-            for name, row in bundle['files'].items()}})
+            for name, row in bundle['files'].items() if name != OWNER_NOTES}})
     return result, {name for name in shell if name.startswith('assets/')}
 
 

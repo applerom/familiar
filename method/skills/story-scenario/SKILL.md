@@ -19,6 +19,9 @@ CHANGES_WITH:
 -->
 # Story scenario
 
+The [scenarist](../../roles/scenarist.md) decides what the film is; this skill
+serves them with the canvas, the orders for the search and the chapter file.
+
 Find the history a family will want to read aloud. Look for the point
 where the land's history became this person's fate. A ship that later burned,
 a brother who disappeared or a job on another shore gives the story its force.
@@ -30,13 +33,18 @@ a brother who disappeared or a job on another shore gives the story its force.
    paper. Note ten to twenty turns where a large force touched a life,
    its sources and its unknowns. Read the canvas first. Use `studio/who.md`
    and `studio/parallels.md` for family questions and checked echoes.
-   A cast or a bundle of papers can supply detail when the turns are chosen.
+   At a change of address, a missing generation or a dated scene, use
+   `familiar pack timeline` to compare the event with local conditions and
+   documentary coverage. Follow [Historical context for a life](../../context-timeline.md)
+   for timing, social group, competing explanations and the next paper to read.
+   [Investigate a choice](../../living-history.md#investigate-a-choice)
+   before drafting. Put the strongest account and a rival beside one
+   practical test. A helper's earlier life, the time needed to earn a
+   deposit or the next season's work can change the whole story.
 2. **Show the keeper the frame.** Use `studio/plan.md` with the surname alone
    as its first heading and the introduction under `## Lead`. Show the most
-   compelling turns and ask what the family wants answered. Page one explains
-   the surname. Page two follows the clan to this place, with the cause and
-   people who came together. Put later chapters in order by generation and
-   year. For each give the person, turn, local cause, supporting points,
+   compelling turns and ask what the family wants answered. The scenarist
+   chooses the opening and the order. For each give the person, turn, local cause, supporting points,
    missing link and light or dark. Use `feeds/shared-events.md` to give sibling
    feeds their own side of a shared event.
    Above every chapter the reader sees the clan's line of generations,
@@ -115,6 +123,7 @@ afterwards, as one speaks of a living person today.
 id: <stable-id>
 reason-to-tell: <one sentence worth retelling>
 fates: <tree ids whose lives carry this page, or "-">
+people: <space-separated tree ids the page is about>
 picture: <same alternatives as L; "-" while the page has none>
 gen: at=<III | II-III | I, IV | -> | who=<names> | where=<places>
 kind: <surname | fork | truth | visit>
@@ -162,6 +171,10 @@ MORE:
 Separate fields with " | " and give paths from the family root. Put each
 open-choice answer in its option's position. The closing line can say what
 the family still seeks. Use `**words**` to highlight them in a reading.
+To let the reader inspect a scan before seeing its reading, add
+`inspect=<record id>` to `D: kind=choice`. Give exactly one earlier inline
+`R:` for that record in the chapter with one local scan. Ask about a
+visible detail and keep the consequence for `after=`.
 
 `play:` preserves an existing entry in `games`, `spots` or `panos` during
 import. The reader shows the page's default game at the `feed-id/chapter-id`

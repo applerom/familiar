@@ -49,6 +49,8 @@ def execute(args):
             verdict = f"{len(report['findings'])} findings" if ran else 'Checks did not run; findings unknown'
             print(f"{verdict}; {ran} checks run; {len(missing)} checks not run; blocked={report['blocked']}; "
                   f"{len(report['coverage'])} feeds (use --json for all findings)")
+            if args.feed:
+                print(f'Only {args.feed} was read. feed check --all reads every feed and the family files.')
         return int(report['blocked'])
     except (ValueError, OSError, KeyError) as exc:
         print(f'feed check: {exc}', file=sys.stderr)
@@ -59,8 +61,8 @@ def register(commands):
     feed = commands.add_parser('feed').add_subparsers(dest='feed_command', required=True)
     check = feed.add_parser('check')
     choice = check.add_mutually_exclusive_group()
-    choice.add_argument('feed', nargs='?')
-    choice.add_argument('--all', action='store_true')
+    choice.add_argument('feed', nargs='?', help='Read this feed alone')
+    choice.add_argument('--all', action='store_true', help='Read every feed and the family files')
     choice.add_argument('--text', type=Path, metavar='FILE', help='Read a chapter draft outside the feed; text cues only, using this family’s settings')
     check.add_argument('--json', action='store_true')
     check.set_defaults(run=execute)

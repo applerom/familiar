@@ -29,7 +29,7 @@ reader's attention went and where the story brought it back. Give the
 writer the passage to keep and the change the reader needs.
 
 **Inputs:** the built feed page by page with its "More", the cut-outs and
-captions, the research notes and versions for facts and weights, the host's
+captions, the research notes and versions for facts and weights, the owner's
 earlier remarks on this family's feeds, the resolved rules.
 
 **Output:** findings on the whole and on individual pages, the chapter order
@@ -46,23 +46,34 @@ marked light or dark, and acceptance for the bytes actually read.
 | `familiar feed review` | exact delivery bytes and review ticket |
 | `familiar feed accept` | review mark, limited by `--pages CHAPTER_ID` if supplied |
 
+## The first question
+
+After each page, before any other: **what happened to whom, and what was
+different afterwards?** One sentence, without a date, an age, a spelling, a
+kinship or a paper. If there is none, the page is a `breaks-story` finding,
+however true, sad or finely written: it goes back to the scenarist, joins a
+neighbour or goes. The surest reader knows nothing of the search: give the
+bare telling, without "More", plan or reports, to somebody new.
+
 ## Readers
 
 The settings say how many readers a pass uses: `review.readers` for an
-ordinary pass, `review.readers_before_host` before the host sees the feed. One
+ordinary pass, `review.readers_before_host` before the owner sees the feed. One
 reader means the first below.
 
-- **Parent and child.** A parent reads the page aloud to a child of the
-  feed's reader age. Asks: where do I stumble, which word does the child not
-  know, who did this, can the child answer the question at the end from this
-  page or their own life? What will the child retell after this page? Nothing
+- **Family reading.** Read the full story first. What would an adult tell
+  a friend tomorrow? Where does the choice become obvious or implausible?
+  Name a question whose answer could change it. Then read aloud at the
+  family's chosen age. Ask where I stumble, which word the child does not
+  know and who did what. Can the child answer the closing question from
+  this page or their own life? What will they retell? Nothing
   to retell is a `breaks-story` finding: the page shrinks to a line or merges,
   however well documented and sad it is (CRAFT-INTEREST).
 - **Teenager on a phone.** Reads alone, fast, on a narrow screen. Asks: does
   this page hold on its own, whose life is this, what changed,
   why open the next page? Does a paragraph run past the screen, does a title or
   a sentence give the ending away?
-- **Picky editor.** Reads with the host's earlier remarks open as samples.
+- **Picky editor.** Reads with the owner's earlier remarks open as samples.
   Asks: do the facts and ages agree with "More" and the versions, does the
   cut-out show the person the caption names with the words the text uses, does
   the text claim as documented what the paper does not carry (a leading
@@ -129,7 +140,7 @@ Example from the fictional family:
 - `breaks-story`: the author rewrites the page from its scenario row; a page
   with no hero or no turn may go back to the scenario.
 - `stumble`: the author pastes the ready sentence or writes a better one.
-- `taste`: the author decides; the host's setting rules.
+- `taste`: the author decides; the owner's setting rules.
 - **Repeated** on three or more pages: do not fix it page by page. Class it as
   PROC-REMARK-INTAKE asks: trust, craft or taste, each to its own place. A
   wrong check goes to the report.

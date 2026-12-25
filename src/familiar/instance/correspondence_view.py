@@ -6,13 +6,15 @@
 # - a missing destination projects no send link or address line [review: engine lead]
 # - outgoing prose uses the same host-text scan as family letters; living details need human review [review: engine lead]
 # - ranked owner letters follow current version weights; manual relevance takes precedence [review: engine lead]
-# - the owner's active pack follows its declared order and step before the ranked letters [review: engine lead]
+# - declared priority (first, second, third, later) leads; within it the owner's pack order, then ranked weight [review: engine lead]
+# - a letter's place comes from its own destination, channel and kind, never from a guess about the recipient [review: engine lead]
 # CHANGES_WITH:
 # - MOD-CORRESPONDENCE
 # - MOD-PUBLICATION
 # :END_MODULE_CONTRACT
 import re
 from collections import defaultdict
+from urllib.parse import urlsplit
 
 from familiar.desk.model import words
 
@@ -25,12 +27,45 @@ SETTLED = {'decided', 'closed', 'settled', 'accepted', 'resolved'}
 INACTIVE_OPTIONS = {'rejected', 'refuted', 'discarded', 'dropped', 'ruled-out', 'superseded'}
 COST = {'free': 1, 'unknown': .8, 'paid': .6}
 OPEN_LETTERS = {'draft', 'ready', 'sent'}
+PRIORITY = {'first': 0, 'second': 1, 'next': 1, 'third': 2, 'later': 3}
+
+
+def place(row):
+    """Where the keeper sends a letter: (kind, key, label), from what the letter says about itself."""
+    destination, recipient = (row.get('destination') or '').strip(), row['recipient'].strip()
+    parts = urlsplit(destination) if destination.startswith(('http://', 'https://')) else None
+    host = (parts.hostname or '').removeprefix('www.') if parts else destination.rpartition('@')[2].casefold()
+    if host == 't.me':
+        path = [p for p in parts.path.split('/') if p]
+        key = 't.me/' + '/'.join(path[:2] if path[:1] == ['c'] else path[:1])
+        said = recipient + ' ' + (row.get('how') or '')
+        named = (re.search(r'(?:чат[еау]?|chat|czacie) [«"]([^»"]+)', said)
+                 or re.search(r'(?i)(чат[еау]? [А-ЯЁ]\w+ (?:уезда|района))', said)
+                 or re.search(r'(?i)([А-ЯЁ]\w+ском) чате', said))
+        if not named:
+            return 'chat', key.casefold(), key
+        label = named[1]
+        label = re.sub(r'^чат[еау]? ', 'чат ', label) if label.lower().startswith('чат') else label
+        label = label[:-2] + 'ий чат' if label.endswith('ском') else label
+        return 'chat', key.casefold(), label[0].upper() + label[1:]
+    if row['channel'] == 'forum':
+        return 'forum', host, host.removeprefix('forum.')
+    if row['channel'] == 'archive' or row.get('kind') in {'archive', 'society'}:
+        name = re.split(r'[,(]', recipient)[0].strip()
+        return 'archive', name.casefold(), name
+    return 'mail', row['id'], recipient
 
 
 def pack_position(item):
     if item['state'] in {'draft', 'ready'} and (pack := item.get('pack')):
         return pack['order'], pack['step']
     return ()
+
+
+def order(item):
+    position = pack_position(item)
+    return (item['shelved'], item['priority'], not position, position, not item['has_aim'], -item['score'],
+            item['title'].casefold(), item['id'])
 
 
 def rank(instance, data, entries, versions, w, *, stale_asks=None):
@@ -74,7 +109,8 @@ def rank(instance, data, entries, versions, w, *, stale_asks=None):
             reason = next((text for value in (summary, label, question.get('title'))
                            if (text := data.text(value, people))), item['settles'])
             item['relevance'] = w['settled'].format(what=reason) if reason else w['settled_unknown']
-        item['shelved'] |= settled
+        # A letter its author marked first is still meant to go; the settled reason stays beside it.
+        item['shelved'] |= settled and item['priority'] != PRIORITY['first']
         if stale_asks is None:
             reply = row['replies'][-1] if row.get('replies') else {}
             context = reply_context(row)
@@ -149,14 +185,18 @@ def project(instance):
             item['pack'] = {'order': pack['order'], 'step': pack.get('step', 1),
                             **{k: prose(pack[k]).strip() for k in PACK_TEXT}}
         item.update(has_aim=bool(aim), score=0, free_first=False,
-                    shelved=bool(item['relevance']) or row['state'] in {'closed', 'not_needed'},
+                    # Relevance explains a letter; only a settled goal or the letter's own state sets it aside.
+                    shelved=row['state'] in {'closed', 'not_needed'},
                     people=[{'id': pid, 'name': data.name(pid)} for pid in
                             dict.fromkeys(data.people[p]['id'] for p in people)])
         try:
             destination_link = address(row.get('destination'), email=True)
         except ValueError:
             destination_link = ''  # A postal address is copyable, never an invented URL.
+        kind_of_place, place_key, place_label = place(row)
         item.update(id=row['id'], state=row['state'], language=row['language'],
+            priority=PRIORITY.get(row.get('priority'), 2), place=kind_of_place, place_key=place_key,
+            place_label=prose(place_label),
             destination_link=destination_link, follow_up=address(row['follow_up']) if row.get('follow_up') else '',
             cost=row.get('cost') or 'unknown',
             kind=row.get('kind') or {'archive': 'archive', 'forum': 'forum'}.get(row['channel'], 'person'),
@@ -172,13 +212,7 @@ def project(instance):
         scan(instance, {'text': '\n'.join(outgoing), 'people': list(dict.fromkeys(row['people'] + people))}, 'host-text')
         projected.append((row, item))
     rank(instance, data, projected, versions, w)
-    def order(pair):
-        _, item = pair
-        position = pack_position(item)
-        return (not position, position, not item['has_aim'], item['shelved'], -item['score'],
-                item['title'].casefold(), item['id'])
-
-    projected.sort(key=order)
+    projected.sort(key=lambda pair: order(pair[1]))
     for row, item in projected:
         sent = row.get('sent', {})
         if row['state'] not in {'closed', 'not_needed'}:

@@ -8,6 +8,7 @@
 # - invalid settings and dangling adopted references cannot receive a valid report; collector-only form errors remain separate [review: engine lead]
 # - empty folders do not count as chapter or cycle content [review: engine lead]
 # - own-file checks name every selected finding without certifying unrelated files or publication [review: engine lead]
+# - a transaction checks its own files and what they name; the whole tree is assessed only when its roots change [test: tests/instance/test_letters_page.py::test_a_write_does_not_read_the_whole_family]
 # - absent source details remain null; literal fields need no invented transcript [review: engine lead]
 # - editorial completeness does not block data validation [review: engine lead]
 # - malformed documents, chapters and evidence containers report their file and repair form together [review: engine lead]
@@ -18,8 +19,10 @@
 # - whole and selected-file checks report rejected contributions with their claim and cause [review: engine lead]
 # - all person references use applied contributions and resolve merged ids to active people [review: engine lead]
 # - a correspondence aim resolves its people and linked research version [review: engine lead]
+# - a change resolves only the people it names: snapshot cards directly, others through applied contributions and identities; a letter never merges the tree [test: tests/instance/test_letters_page.py::test_a_write_does_not_read_the_whole_family]
 # - galleries bind each preserved original and rendition; opaque originals are not family forms [review: engine lead]
 # - whole-instance storage advice reflects live disposable output even when the data verdict is reused [review: engine lead]
+# - memoized verdicts recheck observed capture and archive dependencies; writes check the records adopted through their full citation chain [review: engine lead]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE (the shared family boundary contract)
 # - docs/PRD.md#FORMS
@@ -32,10 +35,13 @@ import json
 import math
 import os
 import re
+import sys
 import unicodedata
+from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
 
-from .gate import boundary, fixed_inputs
+from .gate import boundary, file_bytes, file_text, files_under, fixed_inputs, hidden, is_file, within
 from .research_forms import request_storage_errors
 from familiar.check_policy import decision as check_decision
 
@@ -69,8 +75,47 @@ def remember_applied(instance, report):
         state_memory(instance, APPLIED, {'roots': dict(rows, **{root: now})})
 
 
-def validate_changes(instance, paths, *, pending_letter=None):
-    """Own-item validation; unrelated drafts are neither preconditions nor waivers."""
+class InvalidChanges(ValueError):
+    def __init__(self, instance, errors):
+        super().__init__('; '.join(e['message'] for e in errors))
+        self.details = '\n'.join(
+            f"{e['location'].removeprefix(str(instance.root) + os.sep)}: {e['message']}"
+            for e in errors)
+
+
+# The roots of the tree: an edit here can change who is alive or joined anywhere, so the whole tree is assessed.
+# An ask is put to a living holder and an editorial card to a known person of that same assessed tree.
+TREE_ROOTS = ('tree_snapshot', 'identity_decisions', 'evidence', 'associations', 'privacy', 'tree_metadata', 'edition', 'asks')
+
+
+class _Later(Mapping):
+    """References read when something first names one. known: ids that need no reading of the rest."""
+
+    def __init__(self, read, known=None):
+        self.read, self.known = read, {} if known is None else known
+
+    @cached_property
+    def rows(self):
+        return self.read()
+
+    def __contains__(self, key):
+        return key in self.known or key in self.rows
+
+    def __getitem__(self, key):
+        return self.known[key] if key in self.known else self.rows[key]
+
+    def __iter__(self):
+        return iter(dict.fromkeys([*self.known, *self.rows]))
+
+    def __len__(self):
+        return len(list(iter(self)))
+
+
+def validate_changes(instance, paths):
+    """Own-item validation; unrelated drafts are neither preconditions nor waivers.
+
+    The caller lays the proposed bytes over the live files with fixed_inputs. paths: the files it writes.
+    """
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
 
@@ -90,14 +135,13 @@ def validate_changes(instance, paths, *, pending_letter=None):
             selected.update({'evidence', 'evidence source'})
         if path.suffix not in {'.json', '.jsonl'}:
             continue
-        if pending_letter is not None and path == pending_letter[0]:
-            values = [pending_letter[1]]
-        elif path.suffix == '.jsonl':
-            values = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
-        else:
-            values = [json.loads(path.read_text(encoding='utf-8'))]
+        text = file_text(path)
+        values = [json.loads(line) for line in ([text] if path.suffix == '.json' else text.splitlines()) if line.strip()]
         for value in values:
-            require_assertions(value)
+            try:
+                require_assertions(value)
+            except ValueError as exc:
+                raise InvalidChanges(instance, [{'location': str(path), 'message': str(exc)}]) from exc
             if path.is_relative_to(instance.path('contributions')) and isinstance(value, dict):
                 incoming.update(value.get('people', {}))
             if path.parent == instance.path('tree_snapshot'):
@@ -105,9 +149,9 @@ def validate_changes(instance, paths, *, pending_letter=None):
             if not path.is_relative_to(instance.path('state')):
                 errors = list(numeric_errors(value))
                 if errors:
-                    raise ValueError('; '.join(errors))
+                    raise InvalidChanges(instance, [{'location': str(path), 'message': '; '.join(errors)}])
     try:
-        result = _check(instance, selected, pending_letter=pending_letter, incoming=incoming)
+        result = _check(instance, selected, incoming=incoming, own=[p for p in paths if p.suffix in {'.json', '.jsonl'}])
     except (TypeError, AttributeError, KeyError) as exc:
         raise ValueError('malformed changed item: ' + str(exc)) from exc
     # Draft catalogues may point to a record not saved yet; the output gate
@@ -116,10 +160,10 @@ def validate_changes(instance, paths, *, pending_letter=None):
         e['message'].startswith('unknown record ') and
         any(p.parent.parent == instance.path('feeds') and str(p) == e['location'] for p in paths))]
     if any(p.is_relative_to(instance.path('contributions')) for p in paths):
-        from familiar.tree.builder import _build
-        _build(instance)
+        from familiar.tree.builder import _build_pre_identity
+        _build_pre_identity(instance)  # The tree every reader builds would refuse the same package.
     if errors:
-        raise ValueError('; '.join(e['message'] for e in errors))
+        raise InvalidChanges(instance, errors)
     return result.get('duplicate_candidates', [])
 
 
@@ -148,17 +192,56 @@ def snapshot_key(instance):
                                      sort_keys=True).encode()).hexdigest()[:32]
 
 
+def _cached_check(instance, key):
+    from .diagnostics import _reference, _same_references
+    from .gate import _OBSERVE
+    from .writer import state_memory
+
+    filename = 'verdicts/' + key + '.json'
+    state = instance.path('state')
+    parent = _OBSERVE.get()
+    try:
+        saved = json.loads((state / filename).read_bytes())
+        refs = saved['references']
+        if _same_references(refs):
+            if parent:
+                for path in refs:
+                    parent(Path(path))
+            return dict(saved['result'], verdict_cache='reused')
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+
+    references, listings = {}, {}
+
+    def observe(path):
+        if parent:
+            parent(path)
+        if path == state:
+            return  # Saving diagnostic state changes this directory, independent of validation.
+        name = str(path)
+        if name not in references:
+            try:
+                references[name] = _reference(path, listings)
+            except (OSError, ValueError):
+                references[name] = False  # Unsafe or unreadable inputs cannot match a stamp.
+
+    token = _OBSERVE.set(observe)
+    try:
+        result = _full_check(instance)
+    finally:
+        _OBSERVE.reset(token)
+    try:
+        if _same_references(references):
+            state_memory(instance, filename, {'result': result, 'references': references}, keep=8)
+    except (OSError, ValueError):
+        pass  # The just-computed result can still be returned without a reusable memo.
+    return result
+
+
 @boundary('diagnostic')
 def check(instance, *, paths=None, prefix=None):
     if not (paths or prefix) and (key := snapshot_key(instance)):
-        memo = instance.path('state') / 'verdicts' / (key + '.json')
-        try:
-            result = dict(json.loads(memo.read_text(encoding='utf-8')), verdict_cache='reused')
-        except (OSError, ValueError):
-            result = _full_check(instance)
-            from .writer import state_memory
-            state_memory(instance, 'verdicts/' + key + '.json', result, keep=8)
-        return _storage_advice(instance, result)
+        return _cached_check(instance, key)
     if paths or prefix:
         selected = set()
         for value in paths or []:
@@ -190,68 +273,41 @@ def check(instance, *, paths=None, prefix=None):
         result = _forms(instance, locations)
         return dict(result, scope='selected-files', files=sorted(str(p.relative_to(instance.root)) for p in selected),
                     unverified=['unselected files, family readiness and publication guarantees'])
-    return _storage_advice(instance, _full_check(instance))
-
-
-def _stored_bytes(roots, *, stop_after=None):
-    seen = set()
-    size = 0
-    for root in roots:
-        for folder, directories, names in os.walk(root):
-            directories[:] = [name for name in directories
-                              if name not in {'.git', '__pycache__'}]
-            for name in names:
-                path = Path(folder) / name
-                try:
-                    info = path.stat(follow_symlinks=False)
-                except FileNotFoundError:
-                    continue  # Concurrent builds can swap disposable directories.
-                if path.is_symlink():
-                    continue
-                identity = (info.st_dev, info.st_ino) if info.st_ino else path
-                if identity not in seen:
-                    seen.add(identity)
-                    size += info.st_size
-                if stop_after is not None and size >= stop_after:
-                    return size
-    return size
-
-
-def _storage_advice(instance, result):
-    from familiar.desk.model import output
-
-    try:
-        disposable = _stored_bytes([instance.path(key) for key in ('state', 'build', 'export')]
-                                   + [output(instance), instance._inside('.secrets/desk-reader-cache')])
-        if disposable:
-            owned = _stored_bytes([instance.path(key) for key in
-                                   ('originals', 'captures', 'media', 'media_archive', 'records')],
-                                  stop_after=disposable)
-            if disposable > owned:
-                result['advice'].append({'check': 'disposable-storage', 'location': 'instance storage',
-                    'message': f'Disposable state uses {disposable:,} bytes. Family papers and pictures use '
-                               f'{owned:,} bytes. Run desk build to remove unused build cache files.'})
-    except (OSError, ValueError):
-        pass  # Storage measurements never determine the instance verdict.
-    return result
+    return _full_check(instance)
 
 
 def _full_check(instance):
+    from .writer import media_memory, read_family
     with fixed_inputs():
-        result = _check_and_explain(instance)
+        read_family(instance)
+        with media_memory(instance):
+            result = _check_and_explain(instance)
     remember_applied(instance, result)
     return result
 
 
 def _check_and_explain(instance):
+    from .citations import temporary_references
+    from .diagnostics import journal_memory
     from .gate import evaluate
+    from .writer import semantic_digest
+    memory = journal_memory(instance)
+    if memory is not None and 'explained' in memory:
+        # A journal can change references, readiness or advice. Always revalidate all forms.
+        # Reuse the editorial/graph findings only if the forms give the same verdict and
+        # the only other difference is the separate list of work still in progress.
+        previous = memory['forms']
+        forms = _forms(instance, editorial=True)
+        if (previous == memory['forms'] and forms.get('valid')
+                and memory['citations'] == semantic_digest(temporary_references(instance))):
+            return dict(memory['explained'], research_in_progress=forms['research_in_progress'])
     verdict = evaluate(instance, editorial=True)
     result = verdict['forms']
     result['valid'] = not verdict['blocked']
     result['errors'] = [{'location': f['location'], 'message': f['message']} for f in verdict['findings'] if f['mode'] == 'block' and f['certainty'] == 'finding']
     result['advice'] = [f for f in verdict['findings'] if f['mode'] != 'block']
-    from .citations import temporary_references
-    for name, file in sorted(temporary_references(instance).items()):
+    citations = temporary_references(instance)
+    for name, file in sorted(citations.items()):
         location = file.relative_to(instance.root) if file.is_relative_to(instance.root) else file
         result['advice'].append({'check': 'temporary-citations',
             'location': f'{name} ({location.as_posix()})',
@@ -278,12 +334,20 @@ def _check_and_explain(instance):
     except (ValueError, OSError, TypeError, KeyError, AttributeError) as error:
         result['advice'].append({'check': 'paper-reachability', 'location': 'family view',
                                  'message': f'Paper reachability could not be counted: {error}'})
+    if memory is not None and 'forms' in memory and result['valid']:
+        memory.update(explained=result, citations=semantic_digest(citations))
     return result
 
 
-def _forms(instance, selected=None):
+def _forms(instance, selected=None, *, own=None, editorial=False):
     try:
-        return _check(instance, selected)
+        forms = _check(instance, selected, own=own, editorial=editorial)
+        if editorial and selected is None:
+            from .diagnostics import journal_memory
+            from .writer import semantic_digest
+            if (memory := journal_memory(instance)) is not None:
+                memory['forms'] = semantic_digest({k: v for k, v in forms.items() if k != 'research_in_progress'})
+        return forms
     except (ValueError, OSError, TypeError, AttributeError, KeyError) as exc:
         return {'valid': False, 'errors': [{'location': 'family data', 'weight': 'instance.required-identity-privacy-fields-or-executable-collection-container',
                                            'message': f'malformed form: {exc}'}],
@@ -350,18 +414,52 @@ def story_hints(instance, versions_rows, evidence, graph, chosen, fail):
                      'on the main line from another version; move main_line or the choice')
 
 
-def _check(instance, selected=None, *, pending_letter=None, incoming=()):
+def known_people(instance):
+    """Working people by id for a change that names a few. A snapshot card stays known: a merge keeps its id as an
+    alias and only a recorded withdrawal takes it away. Any other id needs the tree with its contributions and
+    identities applied; who is alive, and since when, is never asked."""
+    from familiar.tree.builder import merged_snapshot, people_index, read_json
+    from familiar.tree.contributions import _clone
+    from familiar.tree.identities import _apply_identities
+    raw = _Later(lambda: read_json(instance.path('tree_snapshot') / 'people.json', {}))
+    decisions = _Later(lambda: read_json(instance.path('identity_decisions'), {}))
+
+    def cards():
+        withdrawn = {row['person'] for row in decisions.get('withdraw_snapshot_cards', [])}
+        found = {person['id']: person for person in raw.get('people', []) if person['id'] not in withdrawn}
+        for row in decisions.get('merges', []):
+            if row.get('status') != 'probable' and found.pop(row['alias'], None) and row['canonical'] in found:
+                found[row['alias']] = found[row['canonical']]
+        return found
+    return _Later(lambda: people_index(_apply_identities(_clone(merged_snapshot(instance, raw.rows)), decisions.rows)),
+                  _Later(cards))
+
+
+def _check(instance, selected=None, *, own=None, incoming=(), editorial=False):
+    """own: the files of one transaction. Only they are checked, against what they name, and no advice is
+    gathered: the full check owns the rest of the family."""
     from familiar.rules.cascade import Registry
     from familiar.rules.roles import method_root
+
+    def touched(*keys):
+        return own is None or any(within(path, instance.path(key)) for key in keys for path in own)
 
     errors = []
     advice = []
     research_work = []
     work_paths = set()
     waiting = []  # quarantine: a contribution or version waits for a reference not committed yet
-    from .display import research_inputs
+    from .display import adopting_roots, dependencies, research_inputs
     adopted = research_inputs(instance) if selected is None else set()
     research_roots = {key: instance.path(key) for key in ('records', 'searches')}
+    reached = set()
+    if selected is not None:
+        roots = [*adopting_roots(instance), research_roots['records'], research_roots['searches']]
+        adopters = {path for name in selected if (path := Path(name)).suffix in {'.json', '.jsonl'}
+                    and any(within(path, root) for root in roots) and is_file(path)}
+        if adopters:
+            reached = dependencies(instance, research_only=True, adopters=adopters)[0]
+            selected = selected | {str(path) for path in reached}
     from .archive import declaration
     try:
         declaration(instance)
@@ -370,7 +468,7 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             errors.append({'location': 'archive_rights', 'message': str(exc), 'weight': 'instance.archive-rights'})
     registry = Registry(method_root() / 'rules', instance)
     data_files = {}
-    for scope in [None] + sorted({target for _, target, _ in registry.layers if target}):
+    for scope in [] if own is not None and instance.root / 'familiar.toml' not in own else [None] + sorted({target for _, target, _ in registry.layers if target}):
         for key in ('privacy.closed_topics_file', 'privacy.present_day_politics_file'):
             result = instance.data_file(registry.resolve_setting(key, scope).value)
             data_files[f'{scope or "family"}:{key}'] = result
@@ -388,8 +486,8 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             target = research_work if working else errors if check_decision(rule) == 'block' else advice
             target.append({'location': location, 'message': message, 'weight': rule})
 
-    working_files = {str(p) for root in research_roots.values() for p in root.rglob('*')
-                     if p.is_file() and p not in adopted} if selected is None else set()
+    working_files = {str(p) for root in research_roots.values() for p in files_under(root)
+                     if p not in adopted} if selected is None else set()
 
     gallery_path = instance.path('gallery')
     if selected is None or str(gallery_path) in selected:
@@ -398,11 +496,12 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             photos = photographs(instance)
             if photos:
                 from familiar.checks.engine import _known_people
-                known = _known_people(instance)
+                known = _known_people(instance) if own is None else known_people(instance)
                 for asset, photo in photos.items():
-                    if missing := set(photo['subjects']) - known.keys():
+                    if missing := {pid for pid in photo['subjects'] if pid not in known}:
                         fail(gallery_path, f'{asset}: unknown photo subjects: {", ".join(sorted(missing))}', 'instance.message')
-                    asset_file(instance, asset, photo)
+                    if getattr(instance, '_guest_scans', None) is None:
+                        asset_file(instance, asset, photo)
         except (ValueError, OSError, TypeError) as exc:
             fail(gallery_path, str(exc), 'instance.message')
 
@@ -412,14 +511,14 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
         raise ValueError('Nonstandard JSON number: ' + value)
 
     def load(path, default):
-        if not path.exists():
+        if not is_file(path):
             return default
         try:
             from .research_forms import require_container
-            from .subjects import normalized
-            raw = json.loads(path.read_text(encoding='utf-8'), parse_constant=nonstandard)
+            from .subjects import normalized_json
+            raw = normalized_json(file_text(path), parse_constant=nonstandard)
             parsed[path] = raw
-            return require_container(path, normalized(raw), form='evidence' if path == instance.path('evidence') else None)
+            return require_container(path, raw, form='evidence' if path == instance.path('evidence') else None)
         except (ValueError, OSError, TypeError) as exc:
             fail(path, str(exc), 'instance.str-exc')
             return default
@@ -427,17 +526,14 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
     for path, message in request_storage_errors(instance):
         fail(path, message, 'instance.message')
 
-    def rows(key):
-        if key == 'correspondence' and pending_letter is not None:
-            from .research_forms import require_container
-            from .subjects import normalized
-            file, row = pending_letter
-            return [(file, require_container(file, normalized(row)))]
+    def rows(key, only=False, extra=()):
         path = instance.path(key)
-        files = [path] if path.is_file() else sorted(path.rglob('*')) if path.exists() else []
+        files = [path] if is_file(path) else files_under(path)
+        if only:
+            files = [file for file in files if file in own or file in extra]
         result = []
         for file in files:
-            if any(p.startswith('.') for p in file.relative_to(path.parent).parts):
+            if hidden(file, path):
                 continue
             if file.suffix == '.json':
                 data = load(file, {})
@@ -448,7 +544,7 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             elif file.suffix == '.jsonl':
                 entries = []
                 try:
-                    lines = file.read_text(encoding='utf-8-sig').splitlines()
+                    lines = file_text(file, 'utf-8-sig').splitlines()
                 except (ValueError, OSError) as exc:
                     fail(file, str(exc), 'instance.str-exc')
                     continue
@@ -526,9 +622,50 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
                 hint += '; inspect working person ids with tree build --view working or tree person'
             fail(where, f'unknown reference {value}; known ids: {hint}', 'instance.f-unknown-reference-value')
 
+    def check_letters(letters, correspondence_versions):
+        from .correspondence import validate as validate_correspondence
+        for path, row in letters:
+            if not chosen(path):
+                continue
+            try:
+                validate_correspondence(row)
+            except (ValueError, TypeError, KeyError) as exc:
+                fail(path, str(exc), 'instance.required-identity-privacy-fields-or-executable-collection-container')
+                continue
+            if path.stem != row['id']:
+                fail(path, 'correspondence id differs from filename', 'instance.required-identity-privacy-fields-or-executable-collection')
+            for person in row['people']:
+                ref(person, people, path)
+            if aim := row.get('aim'):
+                for person in aim.get('people', []):
+                    ref(person, people, path)
+                ref(aim.get('version'), correspondence_versions, path)
+            if row.get('question'):
+                question_ref(row, path)
+            if row.get('request'):
+                ref(row['request'], requests, path)
+            for reply in row.get('replies', []):
+                original = instance.local(reply['original'])
+                if not original.is_relative_to(instance.path('originals')) or not is_file(original):
+                    fail(path, 'reply original must exist inside originals', 'instance.required-identity-privacy-fields-or-executable-collection')
+                else:
+                    raw = file_bytes(original)
+                    if reply.get('original_sha256') and hashlib.sha256(raw).hexdigest() != reply['original_sha256']:
+                        fail(path, 'reply original bytes changed', 'instance.required-identity-privacy-fields-or-executable-collection')
+                    if not reply.get('transcript') and unicodedata.normalize('NFC', raw.decode('utf-8-sig')) != reply['text']:
+                        fail(path, 'reply differs from literal original', 'instance.required-identity-privacy-fields-or-executable-collection')
+
+    def chosen(path):
+        return selected is None or str(path) in selected
+
+    from .correspondence import aim_versions
     snapshot = instance.path('tree_snapshot')
-    people_data = load(snapshot / 'people.json', {})
-    families_data = load(snapshot / 'families.json', {})
+    whole = touched(*TREE_ROOTS)
+    if whole and own is not None:
+        print('Checking the whole tree: this edit can change who is alive or joined in it.', file=sys.stderr)
+    merging = whole or touched('contributions')
+    people_data = load(snapshot / 'people.json', {}) if merging else {}
+    families_data = load(snapshot / 'families.json', {}) if whole else {}
     if selected is not None and str(snapshot / 'people.json') not in selected and not isinstance(people_data, dict):
         people_data = {}
     if selected is not None and str(snapshot / 'families.json') not in selected and not isinstance(families_data, dict):
@@ -541,10 +678,11 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
         if str(snapshot / 'families.json') not in selected:
             family_rows = [p for p in family_rows if isinstance(p, dict)] if isinstance(family_rows, list) else []
     snapshot_people = index([(snapshot, p) for p in people_rows], 'person')
-    from familiar.tree.builder import _snapshot_graph, people_index
-    graph = _snapshot_graph(instance, people_data, apply_identity=False)
-    contribution_files = list(instance.path('contributions').glob('*/*.json'))
-    if selected is None or any(str(path) in selected for path in contribution_files):
+    from familiar.tree.builder import merged_snapshot, people_index
+    from familiar.tree.contributions import _clone
+    graph = (_clone(merged_snapshot(instance, people_data)) if merging
+             else {'people': {}, 'research': {'contributions': {'errors': [], 'applied': []}}})
+    if merging and (selected is None or any(within(path, instance.path('contributions')) for path in selected)):
         for error in graph['research']['contributions']['errors']:
             fail(instance.root / error['file'], error['error'], 'instance.contribution-not-applied')
         for item in graph['research']['contributions'].get('unread', []):
@@ -563,51 +701,84 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
     from familiar.tree.life import _assess
     identity_path = instance.path('identity_decisions')
     decisions = read_json(identity_path, {})
-    graph = _assess(instance, _apply_identities(_assess(instance, graph), decisions))
+    if whole:
+        _assess(instance, graph)
+    if selected is None:
+        for pid, person in graph['people'].items():
+            if stale := person['life_assessment'].get('stale_living_flag'):
+                path = (snapshot / 'people.json' if snapshot_people.get(pid, {}).get('living') is True
+                        else instance.path('contributions'))
+                advice.append({'location': str(path), 'message':
+                               f'{pid}: stale living=true ({stale}); correct the stored flag at its source'})
+    if merging:
+        graph = _apply_identities(graph, decisions)
+    if whole:
+        graph = _assess(instance, graph)
     duplicates = []
     if incoming:
         from familiar.tree.duplicates import compare
         duplicates = compare(instance, graph, people=incoming & graph['people'].keys())
-    people = people_index(graph)
+    people = people_index(graph) if merging else known_people(instance)
     withdrawn = graph.get('_withdrawnSnapshotCards', [])
     edition = instance.path('edition')
     # A studio snapshot carries its own catalogues and dependencies, so omitted editorial cards
     # only matter when checking the whole family or validating the editorial input itself.
-    if selected is None or str(edition) in selected:
+    if selected is None or str(edition) in selected or (edition.is_dir() and any(
+            Path(path).is_relative_to(edition) for path in selected)):
         from .edition import errors as edition_errors
         for message in edition_errors(instance, withdrawn=withdrawn):
             fail(edition, message, 'instance.message')
-    snapshot_refs = people | {pid: snapshot_people[pid] for pid in withdrawn}
-    for pid, person in snapshot_people.items():
+    snapshot_refs = people | {pid: snapshot_people[pid] for pid in withdrawn} if merging else people
+    for pid, person in snapshot_people.items() if own is None else ():
         if pid in graph['people'] and marked_for_deletion(person) and marked_for_deletion(people[pid]):
             advice.append({'location': str(identity_path), 'message':
                            f'{pid}: snapshot is marked for deletion; ask the family whether to withdraw this card '
                            'and record its decision in withdraw_snapshot_cards'})
-    for person in graph['people'].values():
+    for person in graph['people'].values() if own is None else ():
         for message in person['life_assessment'].get('conflicts', []):
             advice.append({'location': str(instance.path('identity_decisions')), 'message': message})
-    for item in read_json(instance.path('identity_decisions'), {}).get('name_forms', []):
+    for item in decisions.get('name_forms', []) if own is None else ():
         if graph.get('identityAliases', {}).get(item.get('person'), item.get('person')) not in graph['people']:
             advice.append({'location': str(instance.path('identity_decisions')), 'message':
                            f"name form for {item.get('person')}: no such person in the tree (renamed or merged?); "
                            'move the form to the current id or drop it'})
     from familiar.tree.surnames import decision_errors
     metadata_path = instance.path('tree_metadata')
-    metadata = load(metadata_path, {})
+    metadata = load(metadata_path, {}) if whole else {}
     for message in decision_errors(metadata):
         fail(metadata_path, message, 'instance.message')
-    records_rows, memory_rows = rows('records'), rows('memory')
-    records = index([(p, r) for p, r in records_rows if p in adopted or selected is not None], 'record')
-    index([(p, r) for p, r in records_rows if p not in adopted and selected is None], 'working record')
-    searches = rows('searches')
-    search_index = index(searches, 'search')
-    index(memory_rows, 'memory')
-    items = index([(path, item) for path, row in memory_rows for item in (row.get('items', []) if isinstance(row.get('items', []), list) else [])], 'memory item')
-    versions_rows, cases_rows, asks_rows = rows('versions'), rows('cases'), rows('asks')
-    versions, cases = index(versions_rows, 'question'), index(cases_rows, 'case')
-    requests, answers = index(asks_rows, 'ask'), index(rows('answers'), 'answer')
-    imports = index(rows('imports'), 'import')
-    grounds = set(records) | set(items) | set(imports) | {'host'}
+
+    def referable(key, label):
+        """A collection with its ids: read whole when the change adds to it, otherwise when something names one."""
+        if touched(key):
+            return (found := rows(key)), index(found, label)
+        return [], _Later(lambda: index(rows(key), label))
+
+    records_rows = rows('records', only=own is not None, extra=reached)
+    if own is None:
+        records = index([(p, r) for p, r in records_rows if p in adopted or selected is not None], 'record')
+        index([(p, r) for p, r in records_rows if p not in adopted and selected is None], 'working record')
+    else:
+        # A record is named by its file, so nobody else's has to be opened to resolve one.
+        from familiar.checks.engine import record_paths
+        from .subjects import normalized
+        records = record_paths(instance)
+        for path, _ in records_rows:
+            if any(p != path and p.suffix == '.json' and normalized(p.stem) == normalized(path.stem)
+                   for p in files_under(instance.path('records'))):
+                fail(path, f'duplicate record id {path.stem}', 'instance.f-duplicate-label-id-ident')
+    searches, search_index = referable('searches', 'search')
+    memory_rows, _ = referable('memory', 'memory')
+    items = _Later(lambda: index([(path, item) for path, row in memory_rows or rows('memory') for item in (
+        row.get('items', []) if isinstance(row.get('items', []), list) else [])], 'memory item'))
+    if touched('memory'):
+        len(items)  # Report a repeated item id even when nothing names it yet.
+    versions_rows, versions = referable('versions', 'question')
+    cases_rows, cases = referable('cases', 'case')
+    asks_rows, requests = referable('asks', 'ask')
+    answers_rows, answers = referable('answers', 'answer')
+    _, imports = referable('imports', 'import')
+    grounds = _Later(lambda: imports, _Later(lambda: dict.fromkeys([*items, 'host']), records))
 
     def provenance(values, where, pack=False, search=False, against=False):
         if not isinstance(values, list) or not values:
@@ -644,9 +815,6 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             for value in row:
                 walk(value, where)
 
-    def chosen(path):
-        return selected is None or str(path) in selected
-
     for ident, person in snapshot_people.items():
         if not chosen(ident):
             continue
@@ -681,14 +849,24 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
         for member in [family.get('husband'), family.get('wife'), *family.get('children', [])]:
             ref(member, snapshot_refs, snapshot)
         walk(family, snapshot)
-    from .research_forms import record_form_issues, saved_result_path
+    from .research_forms import record_form_issues, saved_result_issue
+    from .paper_withdrawals import rows as paper_withdrawals
+    erased_papers = {rid for rid, decision in paper_withdrawals(instance).items() if decision.get('erased')}
+    if editorial:
+        from familiar.research.act_names import needs_acts
+        if count := sum(row.get('id') not in erased_papers and needs_acts(row) for _, row in records_rows):
+            advice.append({'location': 'records', 'message':
+                           f'{count} parish record(s) mention godparents or witnesses without structured acts. '
+                           'Use familiar research form record.'})
     for path, row in records_rows:
         if not chosen(path):
             continue
         required(row, 'id kind title source fields', path)
         if not isinstance(row.get('fields'), dict):
             fail(path, 'fields must be a literal field map', 'instance.fields-must-be-a-literal-field-map')
-        if (row.get('reading') is not None and not isinstance(row['reading'], str)) or not (row.get('reading') or row.get('fields')):
+        erased = row.get('erased') is True and row.get('id') in erased_papers
+        if not erased and ((row.get('reading') is not None and not isinstance(row['reading'], str))
+                           or not (row.get('reading') or row.get('fields'))):
             fail(path, 'reading/fields: provide nonempty literal reading text or a nonempty fields object', 'instance.reading-fields-provide-nonempty-literal-reading-text')
         from .subjects import normalized
         if row.get('id') != normalized(path.stem):
@@ -706,12 +884,8 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
                     if not required(subject, 'person role written', path, 'subjects[].'):
                         continue
                     ref(subject.get('person'), people, path)
-        if row.get('kind') == 'index-entry' and row.get('saved_result') is not None:
-            saved = row['saved_result']
-            if not isinstance(saved, str) or not saved.strip():
-                fail(path, 'saved_result must be a family-relative or archive: path, or null', 'instance.saved-result-must-be-a-local-path')
-            elif not (target := saved_result_path(instance, saved)) or not target.is_file():
-                fail(path, f'saved_result {saved!r}: restore the file or correct its locator', 'instance.saved-result-file-missing-or-outside-instance')
+        if issue := saved_result_issue(instance, row):
+            fail(path, issue[1], issue[0])
         for person in (row.get('people', {}).values() if isinstance(row.get('people'), dict) else []):
             ref(person, people, path)
         from .subjects import explicit_subjects
@@ -773,8 +947,7 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             ref(row.get('waiting_on'), requests, path)
         provenance(row.get('basis'), path)
     from .asks import validate as validate_ask
-    from .correspondence import aim_versions, validate as validate_correspondence
-    correspondence_versions = aim_versions(versions.values())
+    correspondence_versions = _Later(lambda: aim_versions(versions.values()))
     for path, row in asks_rows:
         if not chosen(path):
             continue
@@ -784,37 +957,8 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             fail(path, str(exc), 'instance.required-identity-privacy-fields-or-executable-collection-container')
         ref(row.get('answer'), answers, path)
         ref(row.get('case'), cases, path)
-    for path, row in rows('correspondence'):
-        if not chosen(path):
-            continue
-        try:
-            validate_correspondence(row)
-        except (ValueError, TypeError, KeyError) as exc:
-            fail(path, str(exc), 'instance.required-identity-privacy-fields-or-executable-collection-container')
-            continue
-        if path.stem != row['id']:
-            fail(path, 'correspondence id differs from filename', 'instance.required-identity-privacy-fields-or-executable-collection')
-        for person in row['people']:
-            ref(person, people, path)
-        if aim := row.get('aim'):
-            for person in aim.get('people', []):
-                ref(person, people, path)
-            ref(aim.get('version'), correspondence_versions, path)
-        if row.get('question'):
-            question_ref(row, path)
-        if row.get('request'):
-            ref(row['request'], requests, path)
-        for reply in row.get('replies', []):
-            original = instance._inside(reply['original'])
-            if not original.is_relative_to(instance.path('originals')) or not original.is_file():
-                fail(path, 'reply original must exist inside originals', 'instance.required-identity-privacy-fields-or-executable-collection')
-            else:
-                raw = original.read_bytes()
-                if reply.get('original_sha256') and hashlib.sha256(raw).hexdigest() != reply['original_sha256']:
-                    fail(path, 'reply original bytes changed', 'instance.required-identity-privacy-fields-or-executable-collection')
-                if not reply.get('transcript') and unicodedata.normalize('NFC', raw.decode('utf-8-sig')) != reply['text']:
-                    fail(path, 'reply differs from literal original', 'instance.required-identity-privacy-fields-or-executable-collection')
-    for path, row in rows('answers'):
+    check_letters(rows('correspondence', only=own is not None), correspondence_versions)
+    for path, row in answers_rows:
         if not chosen(path):
             continue
         required(row, 'id request by at text', path)
@@ -844,17 +988,18 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             elif row.get('meaning') != row.get('result_state'):
                 fail(path, 'access gap or uncontrolled zero cannot claim negative evidence; meaning must name result_state', 'instance.zero-read-access-gap-cannot-claim-negative')
     ledger_rows = {}
-    for path, row in searches:
+    for path, row in searches if own is None else ():
         if chosen(path):
             ledger_rows.setdefault(path, []).append(row)
     if ledger_rows:
         from familiar.research.search_ledger import findings as ledger_findings
         for where, message in ledger_findings(instance, ledger_rows):
             fail(where, message, 'instance.search-ledger')  # advice: the matrix reads these fields, nothing refuses without them
-    series_check(instance, searches, chosen, fail)
-    from familiar.research.access_ledger import check as access_check
-    access_check(instance, versions_rows, searches, chosen, fail)
-    if graph.get('people'):
+    if own is None:
+        series_check(instance, searches, chosen, fail)
+        from familiar.research.access_ledger import check as access_check
+        access_check(instance, versions_rows, searches, chosen, fail)
+    if own is None and graph.get('people'):
         from familiar.tree.amendments import check as amendment_check
         from .blanks import check as blank_check
         amendment_check(instance, graph, chosen, fail)
@@ -868,16 +1013,16 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
     from .model import DEFAULTS
     # Acceptance is a storage policy, not a list of favoured collections.
     seen = set()
-    for key in DEFAULTS:
+    for key in DEFAULTS if own is None else ():  # validate_changes has read a transaction's own files.
         if key in {'build', 'state', 'export', 'originals', 'captures', 'imports', 'media', 'media_archive'}:
             continue
         base = instance.path(key)
-        for path in [base] if base.is_file() else sorted(base.rglob('*')):
-            if not chosen(path) or not path.is_file() or path.suffix not in {'.json', '.jsonl'} or path in seen:
+        for path in [base] if base.is_file() else files_under(base):
+            if not chosen(path) or path.suffix not in {'.json', '.jsonl'} or path in seen:
                 continue
             seen.add(path)
             try:
-                text = '' if path in parsed else path.read_text(encoding='utf-8-sig')
+                text = '' if path in parsed else file_text(path, 'utf-8-sig')
                 for n, line in enumerate(text.splitlines() if path.suffix == '.jsonl' else [text], 1):
                     if path not in parsed and not line.strip():
                         continue
@@ -899,7 +1044,7 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
     for value in (people_rows, family_rows, [r for _, r in versions_rows]) if selected is None else []:
         for error in assertions(value):
             fail(snapshot, error, 'instance.error')
-    privacy = load(instance.path('privacy'), {})
+    privacy = load(instance.path('privacy'), {}) if whole else {}
     for index, decision in enumerate(privacy.get('life_decisions', []) if chosen('privacy') else []):
         if not required(decision, 'person status by at', 'privacy'):
             continue
@@ -917,7 +1062,7 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
         if 'scope' in decision and (decision['scope'] not in ('home', 'everywhere') or
                                     decision['scope'] == 'home' and decision['status'] != 'dead'):
             fail('privacy', 'life decision scope must be everywhere, or home for a death decision', 'instance.life-decision-scope')
-    evidence = load(instance.path('evidence'), {})
+    evidence = load(instance.path('evidence'), {}) if whole else {}
     for source in evidence.get('sources', []) if chosen(instance.path('evidence')) else []:
         required(source, 'id kind record', 'evidence source')
         if source.get('kind') == 'memory':
@@ -926,21 +1071,23 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             ref(source.get('record'), imports, 'evidence source')
         else:
             ref(source.get('record'), records, 'evidence source')
+        if source.get('sheet') is not None:
+            ref(source.get('sheet'), records, 'evidence source')
     for edge in evidence.get('edges', []) if chosen(instance.path('evidence')) else []:
         required(edge, 'type from to sources confidence', 'evidence')
         ref(edge.get('from'), snapshot_refs, 'evidence')
         ref(edge.get('to'), snapshot_refs, 'evidence')
         provenance(edge.get('sources'), 'evidence')
-    story_hints(instance, versions_rows, evidence, graph, chosen, fail)
+    if own is None:
+        story_hints(instance, versions_rows, evidence, graph, chosen, fail)
     chapter_count = 0
     feeds = instance.path('feeds')
     feed_ids = set()
-    for directory in sorted(feeds.iterdir()) if feeds.exists() else []:
-        if selected is not None and not any(str(p) in selected for p in directory.glob('*.json')):
+    for directory in (sorted({p.parent for p in own if p.parent.parent == feeds}) if own is not None else
+                      sorted(feeds.iterdir()) if feeds.exists() else []):
+        if own is None and selected is not None and not any(str(p) in selected for p in directory.glob('*.json')):
             continue
-        if not directory.is_dir() or directory.name.startswith('.'):
-            continue
-        if not (directory / 'feed.json').is_file():
+        if directory.name.startswith('.') or not is_file(directory / 'feed.json'):
             continue
         head = load(directory / 'feed.json', {})
         chapters = load(directory / 'chapters.json', [])
@@ -990,6 +1137,8 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             target = doc.get('record')
             if (target is not None or doc.get('kind') not in {'studio-cut', 'derived-paper'}) and target not in records:
                 fail(directory / 'documents.json', f'unknown record {target}', 'instance.f-unknown-record-target')
+    if own is not None:
+        return {'errors': errors, 'advice': advice, 'duplicate_candidates': duplicates}
     first = ([] if people else ['nonempty people']) + ([] if chapter_count else ['authored chapter'])
     cycle = [key for key, present in [('cases', cases), ('versions', versions), ('evidence', evidence.get('edges')), ('searches', searches)] if not present] if selected is None else []
     if errors:
@@ -1000,7 +1149,6 @@ def _check(instance, selected=None, *, pending_letter=None, incoming=()):
             'research_next': 'researcher: memory-first; name one bridge paper before searching indexes' if people and not errors else 'lead: resolve missing people or validation errors',
             'valid': not errors, 'errors': errors, 'advice': advice,
             'quarantine': waiting, 'applied_contributions': applied_files if selected is None else [],
-            **({'duplicate_candidates': duplicates} if incoming else {}),
             'research_in_progress': {'count': len(research_work),
                                      'paths': sorted(work_paths),
                                      'findings': research_work},

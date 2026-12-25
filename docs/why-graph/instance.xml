@@ -12,6 +12,9 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-ROOT"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-CLI"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-MODEL"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-TIMELINE"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-TIMELINE-FEED"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-TIMELINE-LINE"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-CLI"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-VALIDATION"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-FAMILY-WRITER"/>
@@ -22,7 +25,8 @@
   </FEATURE_INSTANCE>
 
   <MODULE_INSTANCE_VALIDATION ID="MOD-INSTANCE-VALIDATION" FILE="src/familiar/instance/validation.py" STATE="IMPLEMENTED">
-    <INVARIANT REVIEW="engine lead">Whole-instance checks compare live disposable storage with family papers and images, counting each hard-linked file once.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_adopted_locator_chain_is_checked_on_write_and_on_cached_verdict">An adopted citation chain must resolve all saved results at write time. Captures and archive members changing invalidate a saved verdict.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Document mutations also validate adopted working forms and retain each finding's location.</INVARIANT>
     <INVARIANT TEST="scripts/check_demo_visibility.py::check_siblings_and_card">A single-parent branch with one known union advises checking the second link or recording its absence. Advice never inserts a parent.</INVARIANT>
       <INVARIANT REVIEW="engine lead">Life conflicts name merged participants and their evidence. Own dates and explicit protection take priority over a death decision for the combined card.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Image kinds distinguish a real-photo treatment from a generated drawing.</INVARIANT>
@@ -41,6 +45,8 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_TEMP_CITATIONS>
   <MODULE_DISPLAY_INPUTS ID="MOD-DISPLAY-INPUTS" FILE="src/familiar/instance/display.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Research without the media manifest follows nested citations alone. Media-aware calls retain the complete asset traversal.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Source image records enter the display snapshot through declared original and treatment provenance.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_clan_sign.py::test_clan_sign_obeys_picture_and_card_disclosure">A referenced image adopts the registered corpus origin across alternate exports of its bytes.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_waiting_contribution_is_quarantined_then_applied_and_never_quietly_lost">The display snapshot includes the declared association file and its source references.</INVARIANT>
     <!-- Shared adoption closure selects records and referenced search files recursively for validation, life assessment and every output dependency watch. Unknown journal numeric metadata is allowed; stored finite probabilities, source references and adoption closure remain core data guarantees. -->
@@ -75,16 +81,41 @@
   </MODULE_INSTANCE_ROOT>
 
   <MODULE_CLI ID="MOD-CLI" FILE="src/familiar/cli.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only plain household lookups reuse terminal text. Full packet diagnostics always evaluate the family.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-CLI-DIAGNOSTICS"/>
     <!-- Method commands read only installed resources; cloud desk commands select publication before any startup mutation. -->
     <REL TYPE="DEPENDS_ON" TARGET="MOD-INSTANCE-ROOT"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-ENGINE-VERSION"/>
   </MODULE_CLI>
+  <MODULE_INPUT_DIRECTORY ID="MOD-INPUT-DIRECTORY" FILE="src/familiar/instance/directory.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Private deliveries use one relative inventory of regular files. A linked directory cannot stand in for a sealed payload.</INVARIANT>
+  </MODULE_INPUT_DIRECTORY>
+  <MODULE_CLI_DIAGNOSTICS ID="MOD-CLI-DIAGNOSTICS" FILE="src/familiar/instance/diagnostics.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only working journals and records outside adopted evidence can change under a saved question index.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INPUT-DIRECTORY"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-GATE"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
+  </MODULE_CLI_DIAGNOSTICS>
   <MODULE_ENGINE_VERSION ID="MOD-ENGINE-VERSION" FILE="src/familiar/__init__.py" STATE="IMPLEMENTED">
     <!-- One engine number (pyproject or installed package metadata) shown by the CLI, desk and private reader and recorded per desk build. -->
   </MODULE_ENGINE_VERSION>
   <MODULE_INSTANCE_MODEL ID="MOD-INSTANCE-MODEL" FILE="src/familiar/instance/model.py" STATE="IMPLEMENTED">
   </MODULE_INSTANCE_MODEL>
+  <MODULE_INSTANCE_TIMELINE ID="MOD-INSTANCE-TIMELINE" FILE="src/familiar/instance/timeline.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/research/test_timeline.py::test_a_register_transfer_can_apply_after_its_letter">Keep the date of an administrative change distinct from the period when it took effect.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Localize the questions and labels in the family source language while keeping card text and stable identifiers intact.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INSTANCE-PACKS"/>
+  </MODULE_INSTANCE_TIMELINE>
+  <MODULE_INSTANCE_TIMELINE_FEED ID="MOD-INSTANCE-TIMELINE-FEED" FILE="src/familiar/instance/timeline_feed.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/research/test_timeline.py::test_timeline_for_the_page_and_line">Keep the page window and distinguish the cards used on the page from those still in the bank.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INSTANCE-TIMELINE"/>
+  </MODULE_INSTANCE_TIMELINE_FEED>
+  <MODULE_INSTANCE_TIMELINE_LINE ID="MOD-INSTANCE-TIMELINE-LINE" FILE="src/familiar/instance/timeline_line.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/research/test_timeline.py::test_timeline_for_the_page_and_line">A line retains places outside the bank and includes evidence within the chosen period.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INSTANCE-TIMELINE"/>
+  </MODULE_INSTANCE_TIMELINE_LINE>
   <MODULE_INSTANCE_CLI ID="MOD-INSTANCE-CLI" FILE="src/familiar/instance/cli.py" STATE="IMPLEMENTED">
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INSTANCE-TIMELINE"/>
   </MODULE_INSTANCE_CLI>
   <MODULE_INSTANCE_PACKS ID="MOD-INSTANCE-PACKS" FILE="src/familiar/instance/packs.py" STATE="IMPLEMENTED">
     <REL TYPE="DEPENDS_ON" TARGET="MOD-REGION-CONTRACT"/>
@@ -123,6 +154,7 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_INTAKE_PHOTO>
   <MODULE_FAMILY_GATE ID="MOD-FAMILY-GATE" FILE="src/familiar/instance/gate.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Mutation preparation and validation can reuse unchanged snapshot bytes in separate read scopes.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_draft_frames_stay_home">The gate names every draft chapter with a frame before a feed or reader leaves home.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Withheld chapter media advise separately for the host and readers without weakening exclusions.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes">A public feed packet contains public status and passes a byte scan for withheld paper wording.</INVARIANT>
@@ -134,6 +166,11 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-SUBJECT-CLOSURE"/>
   </MODULE_FAMILY_GATE>
   <MODULE_FAMILY_WRITER ID="MOD-FAMILY-WRITER" FILE="src/familiar/instance/writer.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A desk binds the selected private generation, verifies packed page digests and detects edits with restored modification times. Moving a changed directory requires a fresh check against the requested bytes.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INPUT-DIRECTORY"/>
+    <INVARIANT REVIEW="engine lead">Cloud staging checks the current home-only media selection again before releasing the upload.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">Host-text snapshots bind inbox feedback bytes instead of presence placeholders.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Document batches resolve against one snapshot and recheck its inputs and adopted index results before commit.</INVARIANT>
     <INVARIANT TEST="tests/journeys/test_installed_engine.py::test_installed_engine">A successful desk build keeps the cache used for its delivery. A failed delivery leaves previous entries in place.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_chapters_keeps_pictures_named_elsewhere">Studio keeps the catalogue rows named by independently authored records and reports unused rows when it removes them.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Single-file correspondence edits validate under a lock and replace only the letter.</INVARIANT>
@@ -152,7 +189,7 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-OUTPUT-REVIEW"/>
   </MODULE_FAMILY_WRITER>
   <MODULE_PUBLICATION ID="MOD-PUBLICATION" FILE="src/familiar/instance/publication.py" STATE="IMPLEMENTED">
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes">Public packets refuse withheld-paper wording, including dates in words and distinctive label words.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes">Public packets refuse identifiable withheld-paper wording, including names within labels and short sentences with optional terminal punctuation, while allowing ordinary words.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-PAPER-DATES"/>
     <INVARIANT REVIEW="engine lead">The owner correspondence seal declares ranked fields; stored aims and migrated letter originals have no reader field.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Spouse union weights reach the reader unchanged.</INVARIANT>
@@ -179,10 +216,11 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-NARRATIVE-DISCLOSURE"/>
   </MODULE_PUBLICATION>
   <MODULE_PAPER_DATES ID="MOD-PAPER-DATES" FILE="src/familiar/instance/paper_dates.py" STATE="IMPLEMENTED">
-    <INVARIANT REVIEW="engine lead">Full calendar dates have numeric and reader-language forms.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes">Full calendar dates have numeric and reader-language forms, including abbreviated years.</INVARIANT>
   </MODULE_PAPER_DATES>
   <MODULE_NARRATIVE_DISCLOSURE ID="MOD-NARRATIVE-DISCLOSURE" FILE="src/familiar/instance/narrative.py" STATE="IMPLEMENTED">
-    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_edited_paragraph_keeps_page_scope">Exact passages carry their scope across pages. Changed passages inherit their destination and possible source pages. An empty paragraph scope cannot override the page in public output.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_edited_paragraph_keeps_page_scope">Exact passages carry their scope across pages. A changed passage on a page with declared people carries its own page's scope and earlier passages linked by a literal sentence or a shared named person. An empty paragraph scope cannot override the page in public output.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_new_studio_pages_use_their_own_scope">A new studio page uses its own attribution when all installed pages retain their passages.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The public cast of a protected merge carries only names and kinship.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Public prose blocks and games inherit restrictions from their declared papers.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Public exclusions follow the active person’s life classification; remaining papers stay visible when paragraphs are removed.</INVARIANT>

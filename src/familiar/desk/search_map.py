@@ -19,6 +19,13 @@ PAGE = 'desk/search-map.html'
 STATES = ('full', 'surname', 'named', 'index', 'unknown', 'online', 'login', 'archive', 'missing', 'blocked')
 
 
+def reach_words(way, w, holder=None):
+    """How a year that is not online is reached, in the words of the books section."""
+    from familiar.research.access_ledger import say
+    plan, holder = w['books']['plan'], say(holder or way.get('holder')) or w['books']['plan']['some']
+    return plan['home' if way['way'] == 'part' else way['way']].format(holder=holder)
+
+
 def strip(series, w):
     esc = html.escape
     years = {int(y): state for y, state in series['years'].items()}
@@ -31,7 +38,8 @@ def strip(series, w):
                 cells.append('<i class="y none" aria-hidden="true"></i>')
                 continue
             state = years[year]
-            label = f"{year} · {w['states'][state]}" + (f" · {w['window']}" if year in window else '')
+            way = (series.get('ways') or {}).get(str(year)) if state in {'archive', 'missing'} else None
+            label = f"{year} · {reach_words(way, w) if way else w['states'][state]}" + (f" · {w['window']}" if year in window else '')
             cells.append(f'<i class="y s-{state}{" w" if year in window else ""}" title="{esc(label)}" '
                          f'aria-label="{esc(label)}"></i>')
         rows.append(f'<div class="decade"><span>{decade}</span>{"".join(cells)}</div>')
@@ -123,8 +131,11 @@ def next_item(run, titles, w):
     first, last = run['years']
     years = str(first) if first == last else f'{first}–{last}'
     where = f' · {esc(run["where"])}' if run.get('where') else ''
+    cost = reach_words(run, w, run.get('where')) if run.get('way') else w['cost'][str(run['cost'])]
+    if run.get('way') in {'copy', 'letter', 'room'}:
+        where = ''  # the words name the holder already
     return (f'<li class="cost-{run["cost"]}"><i class="y s-{run["state"]}"></i><div><strong>{esc(titles[run["series"]])} '
-            f'{years}</strong><span>{esc(w["states"][run["state"]])} · {esc(w["cost"][str(run["cost"])])}{where}</span></div></li>')
+            f'{years}</strong><span>{esc(w["states"][run["state"]])} · {esc(cost)}{where}</span></div></li>')
 
 
 def field(line, w):

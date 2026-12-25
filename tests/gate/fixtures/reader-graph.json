@@ -1,0 +1,87 @@
+{
+  "root": "p-amaro",
+  "people": {
+    "p-amaro": {
+      "id": "p-amaro",
+      "name": "Amaro",
+      "story": {
+        "en": "He kept the ferry."
+      },
+      "coverage": {
+        "searched": 3
+      },
+      "namePresentation": {
+        "display": "Amaro",
+        "note": "as told"
+      },
+      "media": [
+        {
+          "asset": "/a.png",
+          "credit": "Album"
+        }
+      ],
+      "facts": [
+        {
+          "label": "Birth",
+          "text": "Born 1850",
+          "status": "export",
+          "sources": [
+            "s"
+          ]
+        },
+        {
+          "label": "Trade",
+          "text": "A ferryman",
+          "status": "export",
+          "basis": "A remark"
+        }
+      ]
+    },
+    "p-rosa": {
+      "id": "p-rosa",
+      "name": "Rosa"
+    }
+  },
+  "edges": [
+    {
+      "child": "p-rosa",
+      "parent": "p-amaro",
+      "status": "hypothesis",
+      "basis": "One household"
+    }
+  ],
+  "sources": {
+    "s": {
+      "id": "s",
+      "kind": "record",
+      "title": "A baptism",
+      "description": "Closed words"
+    },
+    "other": {
+      "id": "other",
+      "kind": "record",
+      "title": "An unused paper"
+    }
+  },
+  "feeds": [
+    {
+      "id": "ferry",
+      "title": "Ferry",
+      "cover": "/c.png",
+      "chapters": [
+        {
+          "id": "one",
+          "title": "The ferry",
+          "text": "A long night",
+          "keepsakes": [
+            {
+              "owners": [
+                "p-amaro"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

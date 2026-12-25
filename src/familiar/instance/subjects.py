@@ -17,12 +17,14 @@
 # - a protected person's citation closes the whole document unless its corpus record declares complete subjects and the citation is only an inference [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
 # - family chapter papers with identified participants keep their own subject attribution [review: engine lead]
 # - a public census or family annex needs a complete participant list, including children [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
+# - a source's named people are those its record and declaration name; chapter and citation contexts only widen its disclosure subjects [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
 # CHANGES_WITH:
 # - MOD-PUBLICATION
 # - MOD-CHECKS-PRIVACY
 # :END_MODULE_CONTRACT
 import copy
 import json
+import pickle
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -41,6 +43,12 @@ def normalized(value):
             raise ValueError('duplicate canonical NFC id or field')
         return result
     return value
+
+
+def normalized_json(text, **options):
+    """json.loads with canonical NFC text. Parts of NFC text are NFC too, so most files need no second walk."""
+    value = json.loads(text, **options)
+    return value if '\\u' not in text and unicodedata.is_normalized('NFC', text) else normalized(value)
 
 
 def recorded_match(record):
@@ -437,6 +445,7 @@ def check(instance, graph, records, fail):
 def written(source, record):
     """The paper's own words: its title, reading and literal fields, never a researcher's note beside them."""
     from familiar.checks.engine import strings
+    from familiar.research.act_names import participants
     record = record or {}
 
     def literal(value):
@@ -451,8 +460,9 @@ def written(source, record):
             yield value
 
     subject_names = [s.get('written') for s in record.get('subjects', []) if isinstance(s, dict)]
+    act_names = [row.get('written') for row in participants(record)]
     return ' '.join([*strings([source.get('title'), *subject_names,
-                               *(record.get(k) for k in ('title', 'reading', 'events', 'relatives'))]),
+                               *act_names, *(record.get(k) for k in ('title', 'reading', 'events', 'relatives'))]),
                      *literal(record.get('fields'))]).casefold()
 
 
@@ -463,8 +473,56 @@ def names(text, person):
                for row in [*rows, str(person.get('name') or '').split()] if len(row) > 1)
 
 
+def _same_letters(word):
+    """Words that re.IGNORECASE takes for one word come out equal."""
+    return word.replace('İ', 'i').casefold().replace('ı', 'i')
+
+
+class NamesInText:
+    """protected_names for one question, "is anyone named here": only names whose first word occurs are tried."""
+
+    def __init__(self, patterns, *, named=()):
+        # A guessed case ending can also spell an entirely different given name.
+        # An exact, independently shown name wins only against an inflection guess.
+        self.named = {_same_letters(name) for name in named}
+        self.words, self.stems, self.compiled = {}, {}, {}
+        for pattern, first, inflected in patterns:
+            (self.stems if inflected else self.words).setdefault(_same_letters(first), []).append(pattern)
+
+    def __call__(self, text):
+        tried = set()
+        for word in {_same_letters(word) for word in re.findall(r'[^\W\d_]+', text)}:
+            if word in self.words:
+                tried.add(('words', word))
+            tried.update(('stems', word[:-n]) for n in range(1, 5) if word[:-n] in self.stems)
+        for key in tried:
+            for hit in self.pattern(*key).finditer(text):
+                if key[0] == 'words' or not self.named or _same_letters(hit[0]) not in self.named:
+                    return True
+        return False
+
+    def pattern(self, table, first):
+        if (table, first) not in self.compiled:
+            self.compiled[table, first] = _any_name(getattr(self, table)[first])
+        return self.compiled[table, first]
+
+
+def _any_name(patterns):
+    return re.compile(r'(?<!\w)(?:' + '|'.join(sorted(patterns)) + r')(?!\w)' if patterns else r'(?!)', re.I)
+
+
+def names_in_text(instance):
+    from .gate import shared
+    return shared(instance, 'public-protected-names', lambda: NamesInText(_protected_patterns(instance, include_short=True)))
+
+
 def protected_names(instance, *, include_short=False, people=None):
     """Match names of people still protected, including alternate written forms and name order."""
+    return _any_name({pattern for pattern, _, _ in _protected_patterns(instance, include_short=include_short, people=people)})
+
+
+def _protected_patterns(instance, *, include_short=False, people=None):
+    """Each pattern with its first word and whether that word may carry an ending."""
     from familiar.checks.engine import _known_people, life_status
     living, historical = set(), set()
     for person in (_known_people(instance) if people is None else people).values():
@@ -491,14 +549,28 @@ def protected_names(instance, *, include_short=False, people=None):
                         forms.add(bits[:2])
     patterns, historical_stems = set(), {tuple(w[:-2] for w in bits) for bits in historical}
     for bits in living - historical:
-        patterns.add(r'[\W_]+'.join(map(re.escape, bits)))
+        patterns.add((r'[\W_]+'.join(map(re.escape, bits)), bits[0], False))
         stems = tuple(w[:-2] for w in bits)
         if stems not in historical_stems and all(re.fullmatch(r'[а-яё]{4,}', w) for w in bits):
-            patterns.add(r'[\W_]+'.join(re.escape(w) + r'[а-яё]{1,4}' for w in stems))
-    return re.compile(r'(?<!\w)(?:' + '|'.join(sorted(patterns)) + r')(?!\w)' if patterns else r'(?!)', re.I)
+            patterns.add((r'[\W_]+'.join(re.escape(w) + r'[а-яё]{1,4}' for w in stems), stems[0], True))
+    return patterns
 
 
-def attribute_documents(instance, graph, *, family_display=False):
+def attributed_tree(instance, graph, withdrawals):
+    """The outside attribution of the tree alone, kept once per fixed set of inputs; each caller gets its own copy.
+
+    `graph` produces the tree without feeds. attribute_documents continues from here with the feeds of one reading.
+    """
+    from .gate import shared
+
+    def produce():
+        tree, state = graph(), ({}, {}, [], set(), {}, {})
+        attribute_documents(instance, tree, withdrawals=withdrawals, state=state, tree_only=True)
+        return pickle.dumps((tree, state), pickle.HIGHEST_PROTOCOL)
+    return pickle.loads(shared(instance, ('attributed-tree', bool(withdrawals)), produce))
+
+
+def attribute_documents(instance, graph, *, family_display=False, withdrawals=None, state=None, tree_only=False):
     """Add contextual subjects to every shared document route, without changing inputs.
 
     Resource identities join only structured references, never titles or prose.
@@ -509,12 +581,9 @@ def attribute_documents(instance, graph, *, family_display=False):
     from functools import cache
     from .gate import shared
     known, privacy = _known_people(instance, family_display=family_display), load(instance.path('privacy'), {})
-    stated = {}
     paths = record_paths(instance)
-    parents, subjects, uses, protected = {}, {}, [], set()
-    portraits = {}
-    mentioned = None if family_display else shared(
-        instance, 'public-protected-names', lambda: protected_names(instance, include_short=True))
+    parents, subjects, uses, protected, portraits, stated = state or ({}, {}, [], set(), {}, {})
+    mentioned = None if family_display else names_in_text(instance)
 
     @cache
     def dead(pid):
@@ -525,8 +594,10 @@ def attribute_documents(instance, graph, *, family_display=False):
             return True
         if record.get('excerpt'):
             return False
-        return shared(instance, ('public-paper-safety', rid),
-                      lambda: unreviewed_group(record) or bool(mentioned.search(written({}, record))))
+        from familiar.research.act_names import participants
+        return shared(instance, ('public-paper-safety', rid), lambda: unreviewed_group(record) or any(
+            isinstance(pid := row.get('person'), str) and pid in known and not dead(pid)
+            for row in participants(record)) or mentioned(written({}, record)))
 
     def root(key):
         parents.setdefault(key, key)
@@ -551,6 +622,8 @@ def attribute_documents(instance, graph, *, family_display=False):
         from .restorations import period_pair, restorations
 
         keys = [('source', sid)] if sid else []
+        if sid and node.get('paper'):
+            keys.append(('source', node['paper']))  # repeats of one sheet share its disclosure
         if node.get('record') and 'excerpt' not in node:
             keys.append(('record', node['record']))
         keys += [('source', node[k]) for k in ('sid', 'sourceSid') if node.get(k)]
@@ -572,6 +645,15 @@ def attribute_documents(instance, graph, *, family_display=False):
                                 lambda: selected_capture(instance, record))
             if capture:
                 keys.append(('capture', capture))
+        if withdrawals and node.get('local') and (
+                withdrawals.erased_sizes or withdrawals.linked(sid) or withdrawals.linked(node.get('record'))):
+            from familiar.reader.scans import CaptureReference, capture_path
+
+            def held():
+                path = capture_path(instance, CaptureReference(node['local']))
+                return path if path and path.is_file() else None
+            if capture := shared(instance, ('attribution-local', node['local']), held):
+                keys.append(('capture', capture))
         if shape in {'document', 'image'} and node.get('subjects') and not node.get('_document_attributed') and node.get('record') in resolved.records:
             actual = closure(instance, {'record': node['record'], **({'excerpt': node['excerpt']} if 'excerpt' in node else {})}, shape=shape, people=known).people
             declared = {known[p].get('id', p) for p in node['subjects']}
@@ -579,6 +661,10 @@ def attribute_documents(instance, graph, *, family_display=False):
                 raise ValueError('TRUST-06: declared subjects disagree with corpus record: ' + node['record'])
         if shape == 'source' and sid and 'excerpt' not in node and complete_subjects(resolved.records.get(node.get('record'), {})):
             stated[sid] = written(node, resolved.records[node['record']])
+        if shape == 'source' and sid:
+            # Whom the paper itself names. Subjects below also gather every chapter and citation context
+            # for disclosure; a reader that shows "whose paper" must not read that wider circle as names.
+            node['named'] = sorted(resolved.people)
         # The checked period frame already identifies who is pictured independently of the story.
         use_context = not chapter or not (node.get('subjects') or shape == 'image' and period_pair(node)
                                           or family_display and resolved.records and resolved.people)
@@ -714,59 +800,65 @@ def attribute_documents(instance, graph, *, family_display=False):
         for child in node.get('chapters', []):
             story(child, people)
 
-    for sid, source in sources.items():
-        if not source.get('record') and sid in paths:
-            source['record'] = sid
-        if sid not in tellings:
-            document(source, 'source', sid=sid)
-    for row in manifest.get('assets', []):
-        if row.get('source_id') and row.get('export'):
-            sid = row['source_id']
-            bind([('source', sid), ('asset', '/' + row['export'].lstrip('/'))]
-                 + ([('record', sid)] if sid in paths else []), ())
-    for pid, person in graph.get('people', {}).items():
-        if portrait := person.get('portrait'):
-            if (portrait.get('kind') not in {'family-photograph', 'period-picture'}
-                    or (portrait.get('ours') or {}).get('kind') != 'photo-restoration'):
-                raise ValueError('TRUST-08: a card portrait needs a photograph paired with a restoration')
-            if portrait['kind'] == 'period-picture' and not str(portrait.get('credit') or '').strip():
-                raise ValueError('TRUST-08: a published portrait needs its credit')
-            photo_pair(instance, portrait)
-            if pid not in portrait['ours']['subjects']:
-                raise ValueError('TRUST-08: a card portrait must picture the person on the card')
-            portraits.setdefault(portrait['asset'], []).append((pid, portrait))
-            document(portrait, 'image', [pid])
-    for pid, person in graph.get('people', {}).items():
-        for collection in ('media', 'illustrations'):
-            if collection in person:
-                person[collection] = [pictured(image, [pid]) for image in person[collection]]
-                for image in person[collection]:
-                    attributed_image(image, [pid])
-        own = own_papers(person)
-        if not dead(pid):
-            for sid in own:
-                cite(sid, {pid})
-            for row in person.get('notes', []):
-                for sid in [*(row.get('sources') or []), *(row.get('provenance') or [])]:
+    def tree():
+        for sid, source in sources.items():
+            if not source.get('record') and sid in paths:
+                source['record'] = sid
+            if sid not in tellings:
+                document(source, 'source', sid=sid)
+        for row in manifest.get('assets', []):
+            if row.get('source_id') and row.get('export'):
+                sid = row['source_id']
+                bind([('source', sid), ('asset', '/' + row['export'].lstrip('/'))]
+                     + ([('record', sid)] if sid in paths else []), ())
+        for pid, person in graph.get('people', {}).items():
+            if portrait := person.get('portrait'):
+                if (portrait.get('kind') not in {'family-photograph', 'period-picture'}
+                        or (portrait.get('ours') or {}).get('kind') != 'photo-restoration'):
+                    raise ValueError('TRUST-08: a card portrait needs a photograph paired with a restoration')
+                if portrait['kind'] == 'period-picture' and not str(portrait.get('credit') or '').strip():
+                    raise ValueError('TRUST-08: a published portrait needs its credit')
+                photo_pair(instance, portrait)
+                if pid not in portrait['ours']['subjects']:
+                    raise ValueError('TRUST-08: a card portrait must picture the person on the card')
+                portraits.setdefault(portrait['asset'], []).append((pid, portrait))
+                document(portrait, 'image', [pid])
+        for pid, person in graph.get('people', {}).items():
+            for collection in ('media', 'illustrations'):
+                if collection in person:
+                    person[collection] = [pictured(image, [pid]) for image in person[collection]]
+                    for image in person[collection]:
+                        attributed_image(image, [pid])
+            own = own_papers(person)
+            if not dead(pid):
+                for sid in own:
                     cite(sid, {pid})
-        for row in person.get('facts', []):
-            fact(row, [pid], own)
-        # A retired fact stays on record, but its papers are no longer papers about this person:
-        # a namesake's sheet must not sit among the documents of the card it was once tried on.
-        for row in person.get('retiredFacts', []):
-            fact(row, [])
-    from familiar.tree.life import attributed_link, relation_people
-    for relation in [*graph.get('edges', []), *graph.get('associations', []), *graph.get('families', [])]:
-        if not attributed_link(relation):
-            continue
-        members = {p for p in relation_people(relation) if not dead(p)}
-        if not members:
-            continue  # A citation can protect a sheet, but cannot establish all its subjects.
-        for sid in [*relation.get('sources', []), *relation.get('provenance', [])]:
-            cite(sid, members, inference=relation.get('derived') is True or relation.get('status') in {'hypothesis', 'possible', 'probable'})
-        for event in relation.get('events', []):
-            for sid in [*event.get('sources', []), *event.get('provenance', [])]:
-                cite(sid, members)
+                for row in person.get('notes', []):
+                    for sid in [*(row.get('sources') or []), *(row.get('provenance') or [])]:
+                        cite(sid, {pid})
+            for row in person.get('facts', []):
+                fact(row, [pid], own)
+            # A retired fact stays on record, but its papers are no longer papers about this person:
+            # a namesake's sheet must not sit among the documents of the card it was once tried on.
+            for row in person.get('retiredFacts', []):
+                fact(row, [])
+        from familiar.tree.life import attributed_link, relation_people
+        for relation in [*graph.get('edges', []), *graph.get('associations', []), *graph.get('families', [])]:
+            if not attributed_link(relation):
+                continue
+            members = {p for p in relation_people(relation) if not dead(p)}
+            if not members:
+                continue  # A citation can protect a sheet, but cannot establish all its subjects.
+            for sid in [*relation.get('sources', []), *relation.get('provenance', [])]:
+                cite(sid, members, inference=relation.get('derived') is True or relation.get('status') in {'hypothesis', 'possible', 'probable'})
+            for event in relation.get('events', []):
+                for sid in [*event.get('sources', []), *event.get('provenance', [])]:
+                    cite(sid, members)
+
+    if state is None or tree_only:
+        tree()
+    if tree_only:
+        return None
     for feed in graph.get('feeds', []):
         story(feed)
     if not family_display and (atlas := graph.get('worldMap')):
@@ -790,4 +882,12 @@ def attribute_documents(instance, graph, *, family_display=False):
         closure(instance, graph, shape='graph', people=known)
     if not family_display:
         private.update(group for group, people in subjects.items() if any(not dead(p) for p in people))
+    if withdrawals:
+        from .writer import input_digest
+
+        withdrawals.recognize_erased(parents)
+        withdrawals.add_links(parents, root)
+        withdrawals.digests.update(input_digest(path) for kind, path in withdrawals.refs if kind == 'capture')
+        withdrawals.add_media(manifest)
+        withdrawals.add_links(parents, root)
     return {key for key in parents if root(key) in private}

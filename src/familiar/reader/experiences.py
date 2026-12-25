@@ -84,21 +84,32 @@ def _protect_route(chapter, game):
         game.pop('route')
 
 
-def protect_game_media(graph):
+def protect_game_media(graph, *, host_private=False):
     """A game uses only the pictures and paper cut-outs its chapter can show."""
     for feed in graph.get('feeds', []):
         for chapter in feed.get('chapters', []):
             assets = {r.get('asset') for r in chapter.get('records', [])}
             assets.update(p.get('asset') for r in chapter.get('records', []) for p in r.get('parts', []))
-            for placed in [chapter, *(beat.get('do', {}) for beat in chapter.get('flow', []))]:
+            for beat in [chapter, *chapter.get('flow', [])]:
+                placed = chapter if beat is chapter else beat.get('do', {})
                 game = placed.get('game', {})
+                # An illustrated scene can stand alone. Any paper it names must
+                # still be visible in the same chapter as its protagonist.
+                if episode := game.get('episode'):
+                    paper = episode.get('paper')
+                    stands = host_private if episode.get('kind') == 'meadow' else episode.get('hero') in chapter.get('people', [])
+                    if not stands or 'paper' in episode and (not isinstance(paper, str) or not paper or paper not in assets):
+                        game.pop('episode')
                 truth = game.get('truth', {})
+                if game.get('inspect') and (not truth.get('record') or truth['record'] not in assets):
+                    beat.pop('game' if beat is chapter else 'do', None)
+                    continue
                 if truth.get('record') not in assets:
                     truth.pop('record', None)
                 _protect_route(chapter, game)
 
 
-def world(instance, graph):
+def world(instance, graph, *, branch=False):
     path = instance.path('world_map')
     if not path.is_file():
         return
@@ -133,7 +144,10 @@ def world(instance, graph):
         if set(row.get('people', [])) - people.keys():
             errors.append(f"world_map.{row['id']}.people: unknown participant")
         if (chapter := row.get('chapter')) and not any(f['id'] == chapter['feed'] and any(c['id'] == chapter['id'] for c in f['chapters']) for f in graph['feeds']):
-            errors.append(f"world_map.places.{row['id']}.chapter: unknown chapter")
+            if branch:
+                row.pop('chapter')  # the referenced feed is outside this cut
+            else:
+                errors.append(f"world_map.places.{row['id']}.chapter: unknown chapter")
     for row in source['paths']:
         if row['person'] not in people or set(row['stops']) - all_stops:
             errors.append(f"world_map.paths.{row['id']}: unknown person or stop")

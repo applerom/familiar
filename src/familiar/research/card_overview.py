@@ -4,6 +4,7 @@
 # INVARIANTS:
 # - every open observation has a row locator that recovers its whole body and original source locators [review: engine lead]
 # - summaries report retrieval and supplied qualifications without adjudicating namesakes [review: engine lead]
+# - the short card reads the tree, the recorded versions and cited records only, and gives a protected person name and kinship [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PERSON-CARD (uncompressed private diagnostic)
 # :END_MODULE_CONTRACT
@@ -113,7 +114,7 @@ def overview(card, entries, graph, selected, max_chars):
     for row in card['closed']:
         row['reason'] = str(reasons.index(row['reason']))
     card['folded']['source_locators'] = sum(len(e['locators']) for e in entries)
-    for i, row in enumerate(card['observations']):
+    for row in card['observations']:
         row.pop('locators')
     for i, row in enumerate(card['closed']):
         row['locators'] = [i]
@@ -122,3 +123,143 @@ def overview(card, entries, graph, selected, max_chars):
     if len(json.dumps(result, ensure_ascii=False, separators=(',', ':'))) > max_chars:
         raise ValueError('overview locator manifest exceeds budget; increase --max-chars or narrow collections')
     return result
+
+
+def _plain(value, language, limit=0):
+    if isinstance(value, dict):
+        value = value.get(language) or next((v for v in value.values() if v), '')
+    text = ' '.join(str(value or '').split())
+    return text if not limit or len(text) <= limit else text[:limit - 1] + '…'
+
+
+def _address(instance, graph, sid):
+    """Where one cited paper lies: its title, the nearest copy and its record; never a certified reading."""
+    source = dict(graph['sources'].get(sid) or {})
+    record = instance.path('records') / f'{sid}.json'
+    if re.fullmatch(r'[\w.-]+', sid) and record.is_file():
+        data = json.loads(record.read_text(encoding='utf-8-sig'))
+        held = data.get('source') if isinstance(data.get('source'), dict) else {}
+        source = {**held, 'title': data.get('title'), **{k: v for k, v in source.items() if v}, 'record': 'records/' + record.name}
+    copy = next((str(source[k]) for k in ('local', 'image', 'url') if isinstance(source.get(k), str) and source[k]), '')
+    place = '' if copy else _plain(', '.join(str(source[k]) for k in ('locator', 'holder') if isinstance(source.get(k), str)), '', 200)
+    record = source['record'] if str(source.get('record', '')).startswith('records/') else ''
+    return ' · '.join(filter(None, [sid, _plain(source.get('title') or source.get('description'), '', 90), copy or place, record]))
+
+
+def brief(instance, query, *, papers=False):
+    """One screen about one person: who, the leading version, the papers with their addresses, what is open."""
+    from familiar.tree.builder import read_graph
+
+    from .card_sources import fold
+    from .person_card import _names, _neighbours, _protected
+    graph = read_graph(instance)
+    people, language = graph['people'], instance.source_language
+    query = graph.get('identityAliases', {}).get(query, query)
+    protected = _protected(instance, graph)[0]
+
+    def year(value):
+        found = re.search(r'\d{4}', str(value or ''))
+        return found[0] if found else ''
+
+    def dates(pid):
+        if pid in protected:
+            return {}
+        person = people.get(pid, {})
+        card = person.get('cardPresentation') or {}
+        result = {}
+        for field, tag in (('birth', 'BIRT'), ('death', 'DEAT')):
+            if card.get(field + 'Kind') == 'withheld':
+                continue
+            if card.get(field):
+                result[field] = _plain(card[field], language, 64)
+                continue
+            # The source tree can have an event but no display override.
+            # Do not silently settle a conflict or promote a working guess.
+            values = {_plain(e['date'], language, 64) for e in person.get('events', [])
+                      if (e.get('type') == field or e.get('tag') == tag) and e.get('date')
+                      and e.get('status') in (None, '', 'verified', 'export', 'confirmed')
+                      and not any(e.get(k) for k in ('derived', 'estimated', 'inferred', 'viaIdentity'))}
+            if len(values) == 1:
+                result[field] = values.pop()
+        return result
+
+    def who(pid):
+        person = people.get(pid, {})
+        name = _names(person)[0] if _names(person) else pid
+        shown = {} if pid in protected else person.get('cardPresentation') or {}
+        values = dates(pid)
+        born, died = year(values.get('birth')), year(values.get('death'))
+        span = f'{born or "?"}–{died}' if died else born
+        return f'{name} ({", ".join(filter(None, [pid, span, _plain(shown.get("place"), language)]))})'
+
+    if query in people:
+        chosen = [query]
+    else:
+        words = set(fold(query).split())
+        chosen = [pid for pid, p in people.items() if words and any(words <= set(fold(n).split()) for n in _names(p))]
+        exact = [pid for pid in chosen if fold(query) in {fold(n) for n in _names(people[pid])}]
+        chosen = exact if len(exact) == 1 else chosen
+    if not chosen:
+        return f'No tree person {query!r}. A person absent from the tree and the surname neighbourhood: add --wide.'
+    if len(chosen) > 1:
+        rows = []
+        for pid in chosen[:40]:
+            parents = [who(k).split(' (')[0] for k, roles in _neighbours(graph, {pid}).items() if any(r['role'] == 'parent' for r in roles)]
+            rows.append(f'- {who(pid)}' + (f', of {" and ".join(parents[:2])}' if parents else ''))
+        more = f'\n… and {len(chosen) - 40} more' if len(chosen) > 40 else ''
+        return f'{len(chosen)} people bear the name {query!r}; ask again with one ID:\n' + '\n'.join(rows) + more
+    pid, = chosen
+    person = people[pid]
+    out = [who(pid)]
+    kin = {}
+    for other, roles in _neighbours(graph, {pid}).items():
+        role = roles[0]['role'].split(';')[0].split(' or ')[0]
+        basis = roles[0]['basis'] if isinstance(roles[0]['basis'], dict) else {}
+        mark = '/'.join(str(basis[k]) for k in ('status', 'confidence') if basis.get(k)) if role == 'parent' else ''
+        kin.setdefault(role, []).append(who(other) + (f' [{mark}]' if mark else ''))
+    for role, most in (('parent', 6), ('spouse', 4), ('child', 6), ('sibling', 3)):
+        if rows := kin.get(role):
+            out.append(f'{role}: ' + '; '.join(rows[:most]) + (f'; … {len(rows) - most} more' if len(rows) > most else ''))
+    if pid in protected:
+        return '\n'.join([*out, 'living or unknown: name and kinship only'])
+    shown, confirmation = person.get('cardPresentation') or {}, person.get('confirmation', {})
+    prints = [f'{k} {date}' + ('' if shown.get(k) else ' (event)') for k, date in dates(pid).items()]
+    out.append('Card and events: ' + ('; '.join(filter(None, [*prints, _plain(shown.get('dateBasis'), language, 220), _plain(person.get('summary'), language, 220)])) or 'no single date to display'))
+    if confirmation:
+        out.append(f"Standing: {confirmation.get('level', '?')}, research {confirmation.get('research', '?')}. {_plain(confirmation.get('basis'), language, 260)}")
+    cited, questions = [], []
+    for path in sorted(instance.path('versions').glob('*.json')):
+        text = path.read_text(encoding='utf-8-sig')
+        if pid not in text:
+            continue
+        data = json.loads(text)
+        rivals = sorted((v for v in data.get('versions', []) if isinstance(v, dict)), key=lambda v: -(v.get('weight') or 0)) if isinstance(data, dict) else []
+        if not rivals or pid not in [*data.get('people', []), *(k for v in rivals for k in v.get('people', []))]:
+            continue
+        weights = '; '.join(f"{_plain(v.get('label'), language, 70)} {v.get('weight')}" for v in rivals[:3])
+        # The person's own question stands before the questions that only name them.
+        own = pid in data.get('people', [])[:1] or pid in rivals[0].get('people', [])
+        row = [f"- {_plain(data.get('title'), language, 90)} [{data.get('status')}, {data.get('updated', '')}]: {weights} · versions/{path.name}"]
+        if data.get('status') == 'open':
+            row += [f"    to ask: {_plain(t.get('text') or t.get('would'), language, 110)} — {_plain(t.get('where'), language, 80)}" for t in data.get('tests', [])[:2] if isinstance(t, dict)]
+        questions.append((not own, data.get('status') != 'open', row, [s for a in rivals[0].get('for', []) if isinstance(a, dict) for s in a.get('sources', [])]))
+    questions.sort(key=lambda q: q[:2])
+    most = len(questions) if papers else 4
+    for _, _, _, sources in questions[:most]:
+        cited += sources
+    if questions:
+        out += ['Versions, the leading one first:', *(line for q in questions[:most] for line in (q[2] if papers else q[2][:3]))]
+        if len(questions) > most:
+            out.append(f'  … {len(questions) - most} more questions name this person: --papers')
+    facts = [f for f in person.get('facts', []) if isinstance(f, dict) and f.get('scope') != 'search']
+    cited += confirmation.get('sources', [])
+    cited += [s for e in graph.get('edges', []) if pid in (e.get('child'), e.get('to')) for s in e.get('sources', [])]
+    cited += [s for f in sorted(facts, key=lambda f: f.get('status') != 'verified') for s in f.get('sources', [])]
+    cited = [s for s in dict.fromkeys(cited) if isinstance(s, str) and s != 'snapshot']
+    limit = len(cited) if papers else 10
+    if cited:
+        out += [f'Papers ({len(cited)}):', *(f'- {_address(instance, graph, sid)}' for sid in cited[:limit])]
+        if len(cited) > limit:
+            out.append(f'  … {len(cited) - limit} more: --papers')
+    out.append(f'More: --papers every question and paper, --said what the family said, --wide the surname neighbourhood (slow), tree person {pid}.')
+    return '\n'.join(out)

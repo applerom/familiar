@@ -1,0 +1,25 @@
+[
+  {
+    "args": ["--feed", "ferrolho", "--page", "01"],
+    "includes": [
+      "Amaro had somewhere to go on his first day.  [on the page]\nquarry-bend/arrival",
+      "No link to a life yet.  [in the collection]\nquarry-bend/shift",
+      "1921-03 = 2  [on the page]",
+      "1921-04 = 3  [in the collection]"
+    ],
+    "excludes": ["quarry-bend/later-shift", "1920 =", "02 · A Parish"]
+  },
+  {
+    "args": ["--line", "ferrolho", "--from", "1921"],
+    "includes": [
+      "## lajedo\n\n1921  |  Lajedo do Vento, Ilha Vaqueira",
+      "## quarry-bend",
+      "1921-03-14  |  Quarry Bend  |  tree-event",
+      "['rec-santa-ludovina-1921-14']",
+      "1921-10-01  |  Quarry Bend",
+      "Demo enumeration",
+      "Demo archive · leaf 4"
+    ],
+    "excludes": ["Helena Ferrolho"]
+  }
+]

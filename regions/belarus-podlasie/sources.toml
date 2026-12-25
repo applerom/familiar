@@ -138,6 +138,7 @@ basis = "Search used through a pilot recipe; robots file read 2026-10-31. Доп
 
 [[source]]
 id = "metryki"
+search_scripts = ["Latn"]
 title = "Metryki"
 kind = "index"
 classes = ["parish-register"]
@@ -555,6 +556,8 @@ basis = "Две живые пробы Familiar 12.11.2026: список 254 / 20
 
 [[source]]
 id = "gwar"
+search_languages = ["ru"]
+search_scripts = ["Cyrl"]
 title = "Памяти героев Великой войны"
 kind = "index"
 classes = ["military", "award"]
@@ -641,6 +644,8 @@ basis = "Start page of the index read on 2026-11-12 (record counts, scope); the 
 
 [[source]]
 id = "openlist"
+search_languages = ["ru"]
+search_scripts = ["Cyrl"]
 search_match = "prefix"
 search_match_basis = "A single surname prefix includes longer surname forms in the read index results; separate alternative surnames require separate queries."
 title = "Открытый список"
@@ -663,6 +668,7 @@ basis = "Forms read in the pilot; no recipe. On 2026-11-12 the start page gave o
 
 [[source]]
 id = "arolsen"
+search_scripts = ["Latn"]
 title = "Arolsen Archives"
 kind = "index"
 classes = ["forced-labour", "emigration"]
@@ -709,6 +715,8 @@ basis = "Start page read on 2026-11-12 (description, record counts, links); a se
 
 [[source]]
 id = "spachyn"
+search_languages = ["ru", "be"]
+search_scripts = ["Cyrl"]
 title = "Spachyn"
 kind = "index"
 classes = ["cemetery"]
@@ -729,6 +737,10 @@ basis = "Result pages fetched and read; counts on the main page seen."
 
 [[source]]
 id = "pomnim"
+search_languages = ["ru", "be"]
+search_scripts = ["Cyrl"]
+search_match = "prefix"
+search_match_basis = "The site matches part of a surname; one beginning finds the men's and the women's forms."
 title = "Помним"
 kind = "index"
 classes = ["cemetery"]
@@ -859,23 +871,25 @@ basis = "ex-ussr-kinship-research v1.44.0, references/seed-sources.md:269, refer
 
 [[source]]
 id = "hryc"
+search_languages = ["ru"]
+search_scripts = ["Cyrl"]
 title = "hryc.by"
 kind = "index"
-classes = ["archive-guide", "newspaper", "inventory"]
+classes = ["archive-guide", "newspaper", "inventory", "parish-register"]
 countries = ["BY", "PL", "LT"]
 years = []
-holds = "Поиск по распознанным страницам документов и печатных изданий. Оператор в прочитанном справочнике не установлен."
+holds = "Full text read by a machine, page by page: archive inventories (state historical archives of Belarus in Minsk and Grodno, the Lithuanian state historical archive, the national archive of Belarus and some forty others), scanned parish registers of the same three archives, governorate and diocesan gazettes, governorate memorial books (lists of officials down to volost heads and village elders), and the lists of convictions of the empire."
 domains = ["hryc.by"]
 access = "open"
-how = "Открыть https://hryc.by/ и выбрать подходящие коллекции. По справке кавычки учитывают порядок и расстояние слов; без них ищутся все слова страницы. Маски одного слова: ? и *. Открыть контекст совпадения и архивную ссылку."
-zero = ""
-coverage = ""
-site_limits = ""
-paid = "Внешний справочник сообщает о различиях доступа по тарифу; состав платных возможностей и цена неизвестны. Платный просмотр — только опция."
+how = "Ask the words of one page: a surname and a place, or a phrase in quotes. A place is found only as it is written there, so ask its adjective and its old spellings too (a volost stands as an adjective). One word may hold ? or *. Choose the collections, an unchosen form searches nothing. The words around each hit are open: find the same page in an open scan of the book, or the file in the archive's own inventory."
+zero = "Total: 0 with the collections chosen. It speaks of the machine's reading, not of the paper: handwriting is read badly, most of all in Latin letters. A total of 1000 is the ceiling of the counter."
+coverage = "The site gives no list of what was read, by fond or by year."
+site_limits = "The site names a limit for automation: 500 searches in 24 hours."
+paid = "Without a tier the digits and the call numbers of hits are masked and no document opens, signed in or not. Tiers seen on 2026-12-25: basic 200 RUB a day or 400 a week (documents and links), pro 1200 a month (memorial books and gazettes, a document by its call number, filters by fond and inventory), expert 1500 a month."
 recipe = ""
-status = "reported"
-checked = 2026-10-27
-basis = "ex-ussr-kinship-research v1.44.0, references/seed-sources.md, строка 42. Сообщено о чтении справки 27.10.2026; доступ к оригиналу, шифру и фильтрам зависит от условий; references/source-strategy.md, строки 106–108. Внешнее сообщение; нами сайт, выдача и охват не проверялись."
+status = "verified"
+checked = 2026-12-25
+basis = "Search form, help, tier page and result pages read on 2026-12-25; searches in every kind of collection, with known names found and an invented word giving zero."
 
 [[source]]
 id = "belarus-tomsk"
@@ -899,6 +913,8 @@ basis = "ex-ussr-kinship-research v1.44.0, references/seed-sources.md, стро�
 
 [[source]]
 id = "represii-by"
+search_languages = ["be"]
+search_scripts = ["Cyrl"]
 title = "Віртуальны музей савецкіх рэпрэсій у Беларусі"
 kind = "index"
 classes = ["repression"]
@@ -1103,6 +1119,7 @@ basis = "ex-ussr-kinship-research v1.44.0, references/seed-sources.md, стро�
 
 [[source]]
 id = "stsg-pows"
+search_scripts = ["Latn"]
 title = "Dokumentationsstelle Dresden: советские военнопленные"
 kind = "index"
 classes = ["military"]
@@ -1460,6 +1477,7 @@ basis = "Главная содержит поиск кладбищ и похор
 
 [[source]]
 id = "kresy-siberia"
+search_scripts = ["Latn"]
 title = "Kresy-Siberia"
 kind = "index"
 classes = ["repression", "forced-labour", "emigration"]
@@ -1481,6 +1499,7 @@ basis = "Главная: разделы межвоенных Кресов 1918�
 
 [[source]]
 id = "findagrave"
+search_scripts = ["Latn"]
 title = "Find a Grave"
 kind = "index"
 classes = ["cemetery"]
@@ -1507,40 +1526,111 @@ kind = "finding-aid"
 classes = ["archive-guide", "parish-register", "forum"]
 countries = ["BY", "PL", "LT"]
 years = []
-holds = "Форум родов Гродненщины: поиск семей, мест и документов."
+search_languages = ["pl"]
+search_scripts = ["Latn"]
+holds = "Parish boundaries, villages, grave photographs, transcriptions, nobility cases and archive references."
 domains = ["forum.rodygrodzienskie.pl"]
 aliases = ["Rodów Grodzieńskich", "Rodow Grodzienskich", "forum.rodygrodzienskie.pl"]
 access = "open"
-how = "https://forum.rodygrodzienskie.pl/"
-zero = "Отсутствие результата относится только к прочитанной коллекции, годам и формам; неизвестный охват не даёт отрицательного доказательства."
-coverage = ""
-site_limits = "Не установлены; действуют общие остановки host source_gate."
+how = "https://forum.rodygrodzienskie.pl/ — try a stem and a form with Polish accents. Follow the post number to its thread, later corrections and attachments. Inspect photographs separately."
+zero = "Only Nic nie znaleziono covers the submitted spelling in searchable posts. A warning about the previous attempt is a wait, and an image can hold an unindexed inscription."
+coverage = "Guest search and topics. Excerpts can repeat one discussion."
+site_limits = "The search warns against repeating within five seconds."
 paid = ""
 recipe = ""
 status = "verified"
-checked = 2026-11-16
-basis = "Главная прочитана: разделы поиска фамилий и мест, справочные ссылки, вход и регистрация; единый диапазон не установлен."
+checked = 2026-12-25
+basis = "A guest search returned two excerpts. The results page showed Szukaj w wynikach."
 
 [[source]]
 id = "forum-genealodzy"
 title = "Forum Genealodzy.pl"
 kind = "finding-aid"
 classes = ["archive-guide", "forum"]
-countries = ["PL"]
+countries = ["PL", "BY", "LT"]
 years = []
-holds = "Кандидат: обсуждения польских генеалогов; сообщения не устанавливают полноту актов."
+search_languages = ["pl"]
+search_scripts = ["Latn"]
+holds = "Parish queries, earlier readings, links to images, amendments and location clues."
 domains = ["forum.genealodzy.pl"]
-aliases = ["forum.genealodzy.pl", "Forum Genealodzy"]
-access = "open"
-how = "https://forum.genealodzy.pl/"
-zero = "Отсутствие результата относится только к прочитанной коллекции, годам и формам; неизвестный охват не даёт отрицательного доказательства."
-coverage = ""
-site_limits = "Не установлены; действуют общие остановки host source_gate."
+aliases = ["forum.genealodzy.pl", "ptg-forum", "Forum PTG"]
+access = "host-login"
+how = "https://forum.genealodzy.pl/search.php — search posts with terms=all and sr=posts. Compare parish forms with and without accents. Open the full post, actual link targets and attachments. Follow later corrections."
+zero = "A missing total, sign-in form or inaccessible image leaves the question open. A confirmed zero covers only visible boards and the queried spelling."
+coverage = "Count the displayed total separately from the excerpts read. A forum reading and a pointer to the same act share one basis."
+site_limits = ""
 paid = ""
 recipe = ""
-status = "unverified"
-checked = 2026-11-16
-basis = "Одна попытка получила HTTP 503; содержание и доступ не проверены, повторов не было."
+status = "verified"
+checked = 2026-12-25
+basis = "A signed-in search for Grodno showed 668 results and 15 excerpts on the first page. The singular count has its own form."
+
+[[source]]
+id = "janka"
+title = "Янка / Janka"
+kind = "index"
+classes = ["parish-register", "inventory", "census-revision", "address-book", "newspaper"]
+countries = ["BY"]
+years = []
+search_languages = ["be", "ru", "pl"]
+search_scripts = ["Cyrl", "Latn"]
+holds = "Registers, parish lists, inventories, voter rolls, directories and gazette indexes. Some machine readings await review."
+domains = ["jankaby.com", "api.jankaby.com"]
+aliases = ["Янка", "jankaby.com"]
+access = "open"
+how = "https://jankaby.com/ — check data/added.json for changes. Compare exact, witness and approximate hits. Select the parish and event and inspect the rendered table and tooltips. Compare a public CSV linked by the parish with the visible rows. Follow the cited leaf to the original."
+zero = "A place filter can miss even a known entry. A missing parent, unlisted sex or locked field may be absent from the extracts themselves. State the table, years, columns and pages actually read."
+coverage = "The span in a tab name can include gaps or extracts for just one sex. Check the actual date column and year distribution."
+site_limits = "Guest and signed-in page lengths can differ."
+paid = "Some entries stay locked after sign-in. Record the visible price and leave purchases to the owner."
+recipe = ""
+status = "verified"
+checked = 2026-12-25
+basis = "On the Kojdanów baptism tab the first 50 of 742 rows agreed with the public table on birth dates and page references. Of 675 extracts dated 1868–1871 only 37 name a mother. This control does not measure other parishes."
+
+[[source]]
+id = "novogrudokdna-vesi"
+title = "Города и веси"
+kind = "finding-aid"
+classes = ["place-reference", "map", "archive-guide", "cemetery"]
+countries = ["BY"]
+years = []
+search_languages = ["be", "ru", "pl"]
+search_scripts = ["Cyrl", "Latn"]
+holds = "A map of settlements with parish and cemetery cards, attached villages and descriptions of records."
+domains = ["novogrudokdna.space"]
+aliases = ["https://novogrudokdna.space/vesi", "novogrudokdna.space/vesi"]
+access = "open"
+how = "https://novogrudokdna.space/vesi — follow a marker and also read the separate list Без населённого пункта. Compare Cyrillic and Latin forms across the villages attached to a parish. Check rite, district, event, year and keeping archive against the linked description."
+zero = "The map filter sees marker titles. Unplaced cards and villages inside descriptions can be missed. No hit on the map says nothing about a particular person."
+coverage = "Village assignments can be undated. A date span can contain gaps. Compare linked copies before counting independent evidence."
+site_limits = ""
+paid = ""
+recipe = ""
+status = "verified"
+checked = 2026-12-25
+basis = "The public map loaded 6424 points. The opening page held a further 328 unplaced cards outside the map data, six without a link."
+
+[[source]]
+id = "novogrudokdna-mogilki"
+title = "Могілкі"
+kind = "index"
+classes = ["cemetery"]
+countries = ["BY"]
+years = []
+holds = "Cemetery index with a separate surname summary by cemetery."
+domains = ["novogrudokdna.space"]
+aliases = ["https://novogrudokdna.space/mogilki", "novogrudokdna.space/mogilki"]
+access = "closed"
+how = "https://novogrudokdna.space/mogilki — stop at the password form. The separate public surname totals can guide a choice of cemetery. After authorized access compare a known inscription with the photograph, result counter and visible text."
+zero = "The password prompt gives no search result. Surname totals establish neither identity nor absence from a cemetery."
+coverage = "The public summary groups variant surnames. Its two sheets order the same entries differently."
+site_limits = ""
+paid = "Terms unknown."
+recipe = ""
+status = "reported"
+checked = 2026-12-25
+basis = "The page displayed a password form. The accompanying summary gave 1968 surname rows across 20 cemeteries. The sum of 9938 differs from the announced 10272. Individual entries and the reason for the difference remain unchecked."
 
 [[source]]
 id = "jewishgen-belarus"
@@ -1566,6 +1656,8 @@ basis = "Прочитана сохранённая страница: свыше 
 
 [[source]]
 id = "memsearch"
+search_languages = ["ru"]
+search_scripts = ["Cyrl"]
 title = "Memsearch"
 kind = "index"
 classes = ["repression", "forced-labour"]
@@ -1608,6 +1700,8 @@ basis = "Адрес каталога и ссылки на фонд/опись в
 
 [[source]]
 id = "raskulachennye-ural"
+search_languages = ["ru"]
+search_scripts = ["Cyrl"]
 title = "Раскулаченные. Свердловская область"
 kind = "index"
 classes = ["repression"]

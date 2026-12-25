@@ -1,0 +1,104 @@
+[
+  [
+    "confirmed child and guessed probable elder",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m"},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "export"},
+        {"parent": "parent", "child": "elder", "status": "hypothesis", "weight": 0.55},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["younger", 1884]
+  ],
+  [
+    "two dated children with different confidence",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m", "cardPresentation": {"birth": "1888"}},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "export"},
+        {"parent": "parent", "child": "elder", "status": "hypothesis", "weight": 0.55},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["younger", 1884]
+  ],
+  [
+    "confirmed elder inferred from a grandson",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m"},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "export"},
+        {"parent": "parent", "child": "elder", "status": "export"},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["elder", 1861]
+  ],
+  [
+    "two probable links",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m"},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "hypothesis", "weight": 0.55},
+        {"parent": "parent", "child": "elder", "status": "hypothesis", "weight": 0.55},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["younger", 1884]
+  ],
+  [
+    "probable dated child and weak guessed elder",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m"},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "hypothesis", "weight": 0.55},
+        {"parent": "parent", "child": "elder", "status": "hypothesis", "weight": 0.4},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["younger", 1884]
+  ],
+  [
+    "weak dated child and probable guessed elder",
+    {
+      "people": {
+        "parent": {"sex": "m"},
+        "elder": {"sex": "m"},
+        "younger": {"cardPresentation": {"birth": "1911"}},
+        "grandchild": {"cardPresentation": {"birth": "1915"}}
+      },
+      "edges": [
+        {"parent": "parent", "child": "younger", "status": "hypothesis", "weight": 0.4},
+        {"parent": "parent", "child": "elder", "status": "hypothesis", "weight": 0.55},
+        {"parent": "elder", "child": "grandchild", "status": "verified"}
+      ]
+    },
+    ["younger", 1884]
+  ]
+]

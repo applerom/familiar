@@ -122,12 +122,12 @@ next = {en = "Check the local cemetery index or ask for a photograph of the grav
 [[play]]
 id = "neighbors-godparents"
 title = {en = "Neighbors and godparents", ru = "Соседи и крёстные"}
-purpose = {en = "Follow witnesses and godparents named in a read act.", ru = "Искать свидетелей и крёстных из прочитанного акта."}
+purpose = {en = "Distinguish households by godparents' surnames.", ru = "Различать дворы по фамилиям крёстных."}
 requires = ["act_names"]
 classes = ["parish-register", "civil-register"]
-exhaustion = {en = "The named people were checked in the same books.", ru = "Названные люди проверены по тем же книгам."}
+exhaustion = {en = "The relevant acts and nearby households have been checked.", ru = "Проверены нужные акты и соседние дворы."}
 cost = {en = "medium", ru = "средняя"}
-next = {en = "Look up the named witnesses and godparents in the same books.", ru = "Проверь названных свидетелей и крёстных по тем же книгам."}
+next = {en = "Record everyone in `acts`, then use `research circle`.", ru = "Внеси всех названных в `acts` и проверь `research circle`."}
 
 [[play]]
 id = "forums"
@@ -149,6 +149,26 @@ exhaustion = {en = "The relevant inventories were read and the case numbers reco
 cost = {en = "medium", ru = "средняя"}
 next = {en = "Use the finding aid to identify the older files for the village at the linked frontier.", ru = "По путеводителю выпиши ранние дела для деревни на ближайшем связанном звене."}
 
+[[play]]
+id = "people-in-public-pictures"
+title = {en = "People in public photographs and film", ru = "Люди на публичных снимках и в кинохронике"}
+purpose = {en = "Find a group that could include someone from a documented place and generation.", ru = "Найти группу, в которой мог оказаться человек из документированных места и поколения."}
+requires = ["historical_place", "year_or_household"]
+classes = ["photograph", "newsreel", "newspaper", "parish-register", "personnel-file", "award"]
+exhaustion = {en = "Give the groups and collections checked, a frame or precise order, and any independent naming evidence.", ru = "Укажи проверенные группы и коллекции, кадр или точный заказ и независимые основания для опознания."}
+cost = {en = "medium", ru = "средняя"}
+next = {en = "Start with a dated gathering. Search by institution, event, photographer and venue. Read the original caption, reverse or shot list and match a named roll to the group.", ru = "Выбери одно датированное собрание. Ищи по учреждению, событию, фотографу и месту. Сверь исходную подпись, оборот или монтажный лист и именной список участников."}
+
+[[play]]
+id = "local-service-history"
+title = {en = "Local trade, gatherings and services", ru = "Торговля, встречи и услуги в местах семьи"}
+purpose = {en = "Establish who ran a shop, market, venue or service during the family's years there, when it operated and what residents could do there.", ru = "Установить, кто держал лавку, устраивал торг, показывал кино или подавал свет в годы жизни семьи, где и когда это было доступно жителям."}
+requires = ["historical_place", "year_or_household"]
+classes = ["address-book", "newspaper", "timetable", "tariff", "law", "village-council", "inventory"]
+exhaustion = {en = "Record the locality, the stage evidenced and its date or bounds. Name the record that could show actual household use.", ru = "Запиши место, дату или границы периода и доказанную стадию. Укажи источник, способный подтвердить пользование в конкретном доме."}
+cost = {en = "medium", ru = "средняя"}
+next = {en = "Choose one street or route and a period. Check a register, fair calendar, programme or plan against an operating notice, timetable, bill or recollection. Keep opening, documented operation and family use distinct in the everyday bank.", ru = "Выбери улицу или маршрут и период. Сверь реестр, календарь ярмарок, афишу или план со сведениями о работе, расписанием, счётом или воспоминанием. В банке быта укажи отдельно открытие, работу и пользование в семье."}
+
 # A line whose relatives can say no more (`family horizon close`): the plan does not ask them first.
 # Indirect plays come first; offline letters and deep inventories stay options the host may choose.
 [closed_horizon]
@@ -157,8 +177,7 @@ options = ["archive-letters", "deep-inventories"]
 signs = [
   {en = "Faith and parish (`rite`, `parish` in research compare): which books hold the family; namesakes of another rite fall away.", ru = "Вера и приход (`rite`, `parish` в research compare): в каких книгах искать семью; однофамильцы другого обряда отпадают."},
   {en = "Staying put (`place`, `pool`): rural families married and stayed in their parish; a candidate at home outweighs a namesake far away.", ru = "Оседлость (`place`, `pool`): сельские семьи женились и жили в своём приходе; кандидат дома весомее однофамильца издалека."},
-  {en = "A name from grandfather to grandson (`father`, `given`): a given name repeated two generations apart ties households of one line.", ru = "Имя от деда к внуку (`father`, `given`): имя, повторённое через поколение, связывает дворы одного рода."},
+  {en = "Godparents' surnames (`sponsors`, `mother_maiden`): look first for the mother's maiden surname and recurring surnames. Keep an unseen household in play.", ru = "Фамилии крёстных (`sponsors`, `mother_maiden`): сначала девичья фамилия матери и повторы. Оставь место ещё не встреченному двору."},
   {en = "Parents' age (`born`): a candidate too young or too old to be the parent drops out.", ru = "Возраст родителей (`born`): кандидат слишком молодой или старый для родителя отпадает."},
   {en = "A rare set of names (name shares, `siblings`): parents and children together are a fingerprint of one household.", ru = "Редкость сочетания имён (доли имён, `siblings`): родители и дети вместе — отпечаток одного двора."},
-  {en = "Godparents and marriages (`sponsors`, `spouse`, `maiden`): the same circle in two acts joins them into one family.", ru = "Крёстные и браки (`sponsors`, `spouse`, `maiden`): один круг в двух актах соединяет их в одну семью."},
 ]

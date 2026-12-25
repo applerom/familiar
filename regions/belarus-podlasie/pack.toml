@@ -16,8 +16,8 @@ schema_version = 1
 id = "belarus-podlasie"
 kind = "region"
 title = "Belarus and the Podlaskie borderland"
-version = "0.7.0"
-updated = 2026-12-01
+version = "0.8.0"
+updated = 2026-12-25
 countries = ["BY", "PL", "LT"]
 territory = "Today's Belarus and the Podlaskie borderland of Poland: the old north-west governorates of the Russian Empire, the eastern provinces of interwar Poland, and Minsk as a Soviet city; with the Lithuanian archives that hold their older records."
 years = [1600, 2026]
@@ -66,11 +66,15 @@ next = "Проверять фонды предприятия, приказы, л
 what = "familysearch-tree and familysearch-fulltext: years and collection coverage unknown; bare historical FamilySearch labels may not identify a channel. Parish/episode planning terms and search-language eras are orientation, not complete indexed coverage."
 next = "Establish the actual channel, collection, parish, language and years for the next bounded research question."
 
+[[gap]]
+what = "forum-genealodzy, rody-grodzienskie, janka, novogrudokdna-vesi and novogrudokdna-mogilki have no continuous verified span."
+next = "Check access, the event years in the underlying collection, the locality and rite. Distinguish an inscription from surname totals and a parish register from its finding aid."
+
 [proper_names]
 # Every capitalised word the pack uses, by kind. A word here is a deliberate
 # act a reviewer can see: no person, no family, no village chosen for a family.
 place = ["Канада", "Томская область", "Латгалия", "Саксония", "Лунненский деканат", "Витебская губерния", "Świsłocz", "Klimówka", "Łopienica", "Koniuchy", "Zelwa", "Łysków", "Łukonica", "Dereczyn", "Międzyrzecz", "Różana", "Wołkowysk", "Słonim", "Kosów Poleski", "Porozów", "Sławatycze", "Jeremicze", "Siedzielniki", "Mała Brzostowica", "Krynki", "Wielka Brzostowica", "Szejpiaki", "Połońsk", "Belarus", "Poland", "Podlaskie", "Polesie", "Grodno", "Minsk", "Mogilev", "Vitebsk", "Vilna", "Wilno", "Gomel", "Brest", "Białystok", "Nowogródek", "Warsaw", "Riga", "Kingdom of Poland", "Commonwealth", "Russian Empire", "Soviet", "BSSR", "USSR", "Ukraine", "Lithuania", "Daugava", "Western Belarus", "Chełm", "Podlasie", "Niemirów", "Hajnówka", "Białowieża", "Jałówka", "Гродно", "Горадня", "Hrodna", "Grodna", "Grodnie", "Sokółka", "Sokolka", "Сокулка", "Radoszkowicze", "Радошковичи", "Радашковічы", "Radoshkovichi", "Zasław", "Заславль", "Заслав", "Заслаўе", "Zaslawl", "Zaslaw", "Zasłaŭje", "Минск", "Mińsk", "Менск", "Мінск", "Минскъ", "г. Минск", "Mińsk Litewski", "Minsk Litewski", "Minsk, Belarus", "Койданово", "Койданов", "Кайданово", "Кайданава", "Koidanow", "Kojdanów", "Kojdanowo", "Дзержинск", "Дзяржынск", "Dzierżyńsk", "Dzerzhinsk", "Светлогорск", "Светлагорск", "Svietłahorsk", "Svetlogorsk", "Świetłogorsk", "Копаткевичи", "Капаткевічы", "Kopatkiewicze", "Kopatkevichi", "Петриков", "Петрыкаў", "Petrykaw", "Petryków"]
-institution = ["Жніво / Zhnivo", "Мои предки — из Беларуси!: справочник переселенцев", "Віртуальны музей савецкіх рэпрэсій у Беларусі", "Ніва: архив беларуского еженедельника в Польше", "Podlaska Biblioteka Cyfrowa: инвентари Виленской комиссии", "Карты Власенко", "Yad Vashem: база имён и страницы свидетельств", "JewishGen: общины, тематические базы и книги памяти", "JDC Archives: Names Index", "Dokumentationsstelle Dresden: советские военнопленные", "МККК: картотека военнопленных Первой мировой", "Rigsarkivet: Датский Красный Крест, отдел военнопленных", "LAC: Immigrants from the Russian Empire", "СОДД НАФ Беларуси", "Жніво", "Zhnivo", "hryc.by", "Ніва", "Podlaska Biblioteka Cyfrowa", "Routes to Roots Foundation", "JRI-Poland", "LitvakSIG", "Yad Vashem", "JewishGen", "JDC Archives", "Names Index", "Dokumentationsstelle Dresden", "МККК", "Rigsarkivet", "LAC", "ГАТО", "Radzima.net", "Geneszukacz", "Forum Rodów Grodzieńskich", "AAB", "FamilySearch", "Geneteka", "Metryki", "EAIS", "LVIA", "Epaveldas",
+institution = ["Forum PTG", "Forum Genealodzy.pl", "Янка / Janka", "Города и веси", "Могілкі", "Жніво / Zhnivo", "Мои предки — из Беларуси!: справочник переселенцев", "Віртуальны музей савецкіх рэпрэсій у Беларусі", "Ніва: архив беларуского еженедельника в Польше", "Podlaska Biblioteka Cyfrowa: инвентари Виленской комиссии", "Карты Власенко", "Yad Vashem: база имён и страницы свидетельств", "JewishGen: общины, тематические базы и книги памяти", "JDC Archives: Names Index", "Dokumentationsstelle Dresden: советские военнопленные", "МККК: картотека военнопленных Первой мировой", "Rigsarkivet: Датский Красный Крест, отдел военнопленных", "LAC: Immigrants from the Russian Empire", "СОДД НАФ Беларуси", "Жніво", "Zhnivo", "hryc.by", "Ніва", "Podlaska Biblioteka Cyfrowa", "Routes to Roots Foundation", "JRI-Poland", "LitvakSIG", "Yad Vashem", "JewishGen", "JDC Archives", "Names Index", "Dokumentationsstelle Dresden", "МККК", "Rigsarkivet", "LAC", "ГАТО", "Radzima.net", "Geneszukacz", "Forum Rodów Grodzieńskich", "AAB", "FamilySearch", "Geneteka", "Metryki", "EAIS", "LVIA", "Epaveldas",
                "Archiwum Archidiecezjalne w Białymstoku", "NIAB", "НашиПредки", "Polona",
                "Szukaj w Archiwach", "AGAD", "ЗАГС", "Минский городской архив", "НАРБ",
                "Государственный архив Могилёвской области", "Архивы Беларуси", "Эталон",

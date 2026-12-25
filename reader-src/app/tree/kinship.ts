@@ -12,13 +12,33 @@ CHANGES_WITH:
 - regions/demo-english/kinship.json
 :END_MODULE_CONTRACT
 */
+import {localWords} from '../languages';
 import ru from '../../../regions/ru/kinship.json';
 import pl from '../../../regions/pl/kinship.json';
 import en from '../../../regions/demo-english/kinship.json';
 import type {Relation} from './model';
 export type Term={id:string;word:string;explanation:string;group:string;archaic?:boolean;match?:Record<string,string|number>[]};
 export type Lexicon={title:string;intro:string;all:string;archaic:string;maybe:string;path:string;labels:Record<string,any>;fallback:Record<string,string>;genitive:Record<string,string>;groups:Record<string,string>;terms:Term[]};
-const packs:Record<string,Lexicon>={ru,pl,en};
+function eastSlavic(lang:'be'|'uk'):Lexicon{
+ // The two sides of the family have separate uncles and nephews where we know the side.
+ const side=pl.terms.filter(t=>/^(uncle|nephew)-[mf]-[mf]$/.test(t.id));
+ const pack=localWords<Lexicon>('kinship',{...ru,genitive:{...pl.genitive,...ru.genitive},terms:[...side,...ru.terms]},lang);
+ const words:Record<string,string>={};
+ for(const [key,value] of Object.entries(pack.genitive)){
+  const term=ru.terms.find(t=>t.word===key)||pl.terms.find(t=>t.word===key);
+  const local=term&&pack.terms.find(t=>t.id===term.id);
+  if(local)words[local.word]=value;
+ }
+ pack.genitive=words;
+ return pack;
+}
+const packs:Record<string,Lexicon>={ru,pl,en,be:eastSlavic('be'),uk:eastSlavic('uk')};
+// The production shell loads term lists with the cards, after the opening labels.
+export function installTerms(rows:Record<string,Term[]>){
+ for(const [lang,terms] of Object.entries(rows))packs[lang].terms=terms;
+ packs.be=eastSlavic('be');
+ packs.uk=eastSlavic('uk');
+}
 export const kinshipLexicon=(language:string):Lexicon|undefined=>packs[language];
 /** A semantic descriptor, independent of language. The table owns every displayed word. */
 export function kinshipTerm(r:Relation,language:string):Term|undefined{

@@ -69,12 +69,13 @@ def _sex(pid, person, families):
 
 def _link(edge):
     """The reader's three confidence levels of a link: 1 firm, 2 probable, 3 a weak version."""
-    weight = edge.get('weight')
-    if isinstance(weight, (int, float)):
-        return 3 if weight < .3 else 2 if weight < .5 else 1
-    if edge.get('status') in {'verified', 'export'}:
+    status, weight = edge.get('status'), edge.get('weight')
+    if status in {'verified', 'export'}:
         return 1
-    return 2 if edge.get('status') == 'hypothesis' and edge.get('likelihood') == 'probable' else 3
+    weighted = isinstance(weight, (int, float))
+    if status == 'hypothesis':
+        return 2 if (weighted and weight >= .5) or edge.get('likelihood') == 'probable' else 3
+    return 3 if not weighted or weight < .3 else 2 if weight < .5 else 1
 
 
 def _said(value):
@@ -218,17 +219,16 @@ def guesses(graph, ages, eligible=None, *, limits=None):
         if not found:
             break
         dated.update(found)
-    # One family, one timeline: a guessed parent is never younger than the first child at the firmest level,
-    # guessed or not (a grandson's year can reveal an elder son); a guessed child is never older than a real
-    # parent. Guesses resting on a moved guess follow it.
+    # A firm child can cap a parent's guess with a year inferred from a grandchild.
+    # A tentative child needs a recorded year to cap a guess. Real parents set the lower bound.
+    # Guesses resting on a moved guess follow it.
     for _ in range(50):
         moved = False
         for pid, (relation, anchors) in list(result.items()):
             year = estimate(pid, relation, anchors)
-            kids = [(c, lv) for c, lv in children.get(pid, []) if c in dated]
+            kids = [(c, lv) for c, lv in children.get(pid, []) if c in dated and (lv == 1 or dated[c][1] == 0)]
             if kids:
-                top = min(lv for _, lv in kids)
-                first = min((c for c, lv in kids if lv == top), key=lambda c: dated[c][0])
+                first, _ = min(kids, key=lambda kid: (kid[1], dated[kid[0]][0]))
                 if (cap := estimate(pid, 'child', [first])) < year:
                     year, result[pid] = cap, ('child', [first])
             real = [p for p, lv in parents.get(pid, []) if p in dated and p not in result and lv < 3]

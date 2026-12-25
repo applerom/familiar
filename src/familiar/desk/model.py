@@ -11,7 +11,9 @@
 # :END_MODULE_CONTRACT
 import json
 import subprocess
+from copy import deepcopy
 from datetime import date
+from functools import cache
 from pathlib import Path
 
 from familiar.instance.model import DEFAULTS, Instance
@@ -40,7 +42,11 @@ def publication(instance):
 
 def source(instance):
     config = settings(instance)
-    return Instance((instance.root / config.get('source', '.')).resolve())
+    active = Instance((instance.root / config.get('source', '.')).resolve())
+    if active.root != instance.root:
+        from familiar.instance.paper_withdrawals import path
+        active._paper_withdrawals = path(instance)
+    return active
 
 
 def excluded_work(instance):
@@ -115,11 +121,12 @@ def secrets(instance, *, deploying=False):
 
 
 # Swedish has no desk pack yet; the attach control and its refusals still speak to a Swedish reader.
-SWEDISH_ATTACH = {'attach': 'Bifoga ett foto eller en skanning', 'attach_remove': 'Ta bort',
+SWEDISH_ATTACH = {'attach': 'Bifoga', 'attach_remove': 'Ta bort',
                   'file_kind': 'Välj ett foto eller en skanning.',
                   'file_large': 'Filen är större än {mb} MB. Ett nytt foto av sidan räcker.',
                   'file_many': 'Högst {count} filer åt gången; resten i nästa kommentar.',
                   'file_day': 'Det räcker med filer för i dag, resten i morgon. Texten finns kvar här.',
+                  'file_storage_full': 'Det finns inte plats för fler filer. Du kan fortfarande skicka text.',
                   'file_failed': 'Anslutningen bröts. Du kan försöka skicka filerna igen.',
                   'file_batch_large': 'Filerna till en kommentar får tillsammans vara högst 100 MB.',
                   'files_pending': 'Kvar att skicka: {names}.', 'files_retry': 'Välj filer igen',
@@ -140,15 +147,45 @@ def bundled_words(language):
     return _desk_words(local, language)
 
 
+@cache
+def reader_words(language):
+    if language in ('ru', 'en'):
+        return {}
+    catalog = json.loads(Path(__file__).with_name('reader-words.json').read_bytes())
+    return {key: values[language] for key, values in catalog.items() if values.get(language)}
+
+
 def _desk_words(local, language):
     base = read(bundled_root() / 'demo-english' / 'pack.toml')['desk']
-    result = base | local | {'nav_settings': 'Настройки', 'show': base['show'] | local.get('show', {}),
+    extras = reader_words(language)
+    if language in ('be', 'uk'):
+        fallback = read(bundled_root() / 'ru' / 'pack.toml')['desk']
+        base = {key: value | fallback.get(key, {}) if isinstance(value, dict) else fallback.get(key, value)
+                for key, value in (fallback | base).items()}
+    settings = {'en': 'Settings', 'sv': 'Inställningar'}.get(language, 'Настройки')
+    result = base | {'nav_settings': settings} | local | {'show': base['show'] | local.get('show', {}),
                             'correspondence': base['correspondence'] | local.get('correspondence', {}),
                             'asks': base['asks'] | local.get('asks', {}),
                             'blanks': base['blanks'] | local.get('blanks', {}),
                             'search_map': base['search_map'] | local.get('search_map', {})}
+    if extras:
+        result = deepcopy(result)
+    for key, text in extras.items():
+        if key.startswith('guest_shell.'):
+            continue
+        *groups, field = key.split('.')
+        target, overrides = result, local
+        for group in groups:
+            target = target.setdefault(group, {})
+            overrides = overrides.get(group, {})
+        if field.startswith('months['):
+            if 'months' not in overrides:
+                target.setdefault('months', [''] * 12)[int(field[7:-1])-1] = text
+        elif field not in overrides:
+            target[field] = text
     if language.split('-')[0] == 'sv' and 'attach' not in local:
         result |= SWEDISH_ATTACH
+        result.update(tree_short='Träd', nav_stories='Berättelser', nav_papers='Dokument', nav_world='Karta')
     return result
 
 

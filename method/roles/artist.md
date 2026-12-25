@@ -44,7 +44,8 @@ findings.
 - The chapter text beyond the card's caption: the card already chose the
   minute.
 - Research notes, cases, records.
-- Photographs from outside the family archive stay out of the generator.
+- Keep outside photographs out of the generator. Study a public-domain
+  work reference yourself and describe the posture and physics in words.
   For a portrait or restoration, follow the drawing skill's family-photo
   rules and keep its original one tap away.
 

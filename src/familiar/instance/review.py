@@ -262,14 +262,16 @@ def _saved_mark(saved, key, byte_digest, safety_digest):
     return saved.get(mark_key(key, {'digest': byte_digest, 'safety_digest': safety_digest}), {})
 
 
-def _review_manifest(instance, units, uses):
+def _review_manifest(instance, units, uses, *, languages=None):
     from familiar.checks.engine import load
     safety = _safety_inputs(instance, {u['person'] for u in uses if u['person']}, uses)
+    if scans := [use['scan_dependency'] for use in uses if 'scan_dependency' in use]:
+        safety['scans'] = scans
     safety_digest = digest(safety)
     saved = load(instance.path('state') / 'attestations.json', {})
     attestations, missing, releases = [], [], []
     for page, byte_digest in units.items():
-        for language in instance.languages:
+        for language in languages or instance.languages:
             key = page + '@' + language
             row = _saved_mark(saved, key, byte_digest, safety_digest)
             valid = (row.get('digest') == byte_digest and row.get('safety_digest') == safety_digest and
@@ -300,7 +302,8 @@ def review_ticket(material):
 
 
 @boundary('writer')
-def attest(instance, kind, *, reviewer, author, ticket=None, feed=None, pages=None, languages=None, stage='reading', at=None):
+def attest(instance, kind, *, reviewer, author, ticket=None, feed=None, pages=None, languages=None, stage='reading',
+           at=None, selection=None):
     """An explicit independent verdict; the engine verifies binding, not judgement."""
     if not reviewer or not author or reviewer == author:
         raise ValueError('reviewer must be named and independent of the author')
@@ -308,8 +311,10 @@ def attest(instance, kind, *, reviewer, author, ticket=None, feed=None, pages=No
         raise ValueError('Confirm the review ticket saved with the material you inspected; prepare new material first')  # noqa: TRY004
     from .gate import publication
     from .writer import record_review
-    result = publication(instance, kind, feed, for_review=True)
+    result = publication(instance, kind, feed, for_review=True, selection=selection)
     current = review_ticket(result)
+    if kind == 'guest' and current != ticket:
+        raise ValueError('Guest reading changed. Inspect a fresh preview and its ticket.')
     units = result.manifest['review_units']
     languages = current['languages'] if languages is None else languages
     if not languages or set(languages) - set(ticket['languages']):
@@ -349,7 +354,7 @@ def host_release(instance, kind, *, by, feed=None, pages=None, at=None):
     for page, byte_digest in result.manifest['review_units'].items():
         if pages is not None and page not in pages:
             continue
-        for language in instance.languages:
+        for language in result.manifest['languages']:
             key = page + '@' + language
             rows['host-release:' + key] = {'page': page, 'language': language, 'by': by,
                 'at': at or datetime.now(UTC).isoformat(), 'digest': byte_digest,

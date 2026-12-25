@@ -43,7 +43,13 @@ chain and searching for the file's name, not by its date or tone.
    next, in the order needed. A rule is a line or two with its reason. What
    happened, when and who said it belongs to git and the reports. What the
    engine already gives the role is one line saying where. One home per thing.
-4. Mend links and paths that pointed at the deleted.
+4. Walk a recent start as the agent saw it, including automatic instructions
+   and tool output. On a model change repeat that reading for the new model.
+   Where two answers disagree, check the live path and who has authority.
+   Give each working term one meaning. For an old precaution ask what would
+   fail without it today and where that failure would surface. Move it to
+   the decision it changes, or cut it if the model or tool now covers it.
+   Mend links and paths that pointed at the deleted.
 5. Commit with a subject starting `Cleaning pass:` so the next lead can see
    when it was last done.
 

@@ -3,7 +3,7 @@
 # PRD_REF: docs/PRD.md#TRUST
 # INVARIANTS:
 # - document pages render only corpus references approved by the reader projection [test: tests/gate/test_data_guarantees.py::test_f2_record_subject_cannot_be_omitted]
-# - document pages render nested literal fields without losing keys, escape text and contain no research hyperlinks [review: engine lead]
+# - document pages escape literal fields and link only citations approved by the reader projection [review: engine lead]
 # - a preserved document derivative cannot outlive its source checksum [review: engine lead]
 # - a held image cannot become an approved capture just by entering the renderer under another source id [test: scripts/check_demo_visibility.py::check_sign_renditions]
 # - arbitrary local JSON cannot substitute for a canonical record [review: engine lead]
@@ -23,12 +23,63 @@ import hashlib
 import html
 import json
 import re
+import stat
 from collections import defaultdict
 from pathlib import Path
 
 from .assets import publication_bytes, sha256
 from .crop_match import bound_reference
 from .scans import WEB_SIDE, CaptureReference, capture_path, derivative, first_page, paper_place, registered_papers, selected_capture
+
+def _is_link(info):
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+    )
+
+
+def archive_member(root, relative, *, resolve=None):
+    """Resolve an `archive:` relative path under `originals`, allowing mounted subfolder junctions.
+
+    Refuses absolute paths, `..` traversal, symlinked files, and anything escaping either the
+    resolved `root` or the target of an intermediate directory junction inside `root`.
+    """
+    raw = str(relative).replace('\\', '/')
+    if not raw or raw.startswith('/') or Path(relative).is_absolute():
+        return None
+    parts = [p for p in raw.split('/') if p not in ('', '.')]
+    if not parts or any(p == '..' for p in parts):
+        return None
+    root_real = root.resolve()
+    candidate = root_real.joinpath(*parts)
+    file = (resolve or Path.resolve)(candidate)
+    if file.is_relative_to(root_real):
+        return file
+    # Allow a regular (non-link) path inside a directory junction mounted under root_real.
+    cur = root_real
+    mount = None
+    for part in parts[:-1]:
+        cur = cur / part
+        try:
+            info = cur.lstat()
+        except OSError:
+            return None
+        if _is_link(info):
+            target = cur.resolve()
+            if not target.is_dir():
+                return None
+            mount = target
+            cur = target
+    if mount is None:
+        return None
+    try:
+        if _is_link((cur / parts[-1]).lstat()):
+            return None
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return None
+    return file if file.is_relative_to(mount) else None
+
 
 BACK_SCRIPT = 'sources/document-back.js'
 _BACK = b"""document.getElementById('document-back').addEventListener('click', (event) => {
@@ -46,21 +97,55 @@ _BACK = b"""document.getElementById('document-back').addEventListener('click', (
 """
 
 
-def record_page(record, title='', language='en', fictional_family=False, *, scan=None, others=()):
+PROSE_URL = re.compile(r'https://[^\s<>()\[\]«»“”…"\']+')
+_VGD_VENUE = re.compile(r'((?:форум )?ВГД),\s*$', re.I)
+
+
+def paper_preview(text, limit=200):
+    """Keep complete words, including a citation whose address crosses the limit."""
+    for token in re.finditer(r'\S+', text):
+        if token.end() > limit:
+            end = token.end() if token.start() == 0 or (
+                token.start() < limit and PROSE_URL.search(token[0])) else token.start()
+            return text[:end].rstrip() + ('…' if end < len(text) else '')
+    return text
+
+
+def record_page(record, title='', language='en', fictional_family=False, *, scan=None, others=(), paper=None,
+                citations=()):
     from .export import omit_external_references
 
     esc = lambda value: html.escape(str(value))
     clean = lambda value: omit_external_references(str(value))
+
+    def prose(value):
+        text = str(value)
+        parts, end = [], 0
+        if citations:
+            for match in PROSE_URL.finditer(text):
+                href = match[0].rstrip('.,;!?')
+                if href not in citations:
+                    continue
+                before = text[end:match.start()]
+                vgd = href.startswith('https://forum.vgd.ru/')
+                venue = _VGD_VENUE.search(before) if vgd else None
+                label = venue[1] if venue else 'forum.vgd.ru' if vgd else 'Telegram'
+                parts.append(esc(clean(before[:venue.start()] if venue else before)))
+                parts.append(f'<a href="{esc(href)}" target="_blank" rel="noopener noreferrer">{esc(label)}</a>')
+                end = match.start() + len(href)
+        parts.append(esc(clean(text[end:])))
+        return ''.join(parts)
+
     def literal(value):
         if isinstance(value, dict):
             return '<table>' + ''.join(f'<tr><th>{esc(k)}</th><td>{literal(v)}</td></tr>'
                                       for k, v in value.items()) + '</table>'
         if isinstance(value, list):
             return '<ol>' + ''.join(f'<li>{literal(v)}</li>' for v in value) + '</ol>'
-        return '' if value is None else esc(clean(value))
+        return '' if value is None else prose(value)
     rows = ''.join(f'<tr><th>{esc(k)}</th><td>{literal(v)}</td></tr>'
                    for k, v in record.get('fields', {}).items() if v not in (None, '', {}, []))
-    events = ''.join(f'<li>{esc(clean(e.get("date", "")))} {esc(clean(e.get("place_text", "")))} {esc(clean(e.get("text", "")))}</li>'
+    events = ''.join(f'<li>{prose(e.get("date", ""))} {prose(e.get("place_text", ""))} {prose(e.get("text", ""))}</li>'
                      for e in record.get('events', []))
     labels = {
         'ru': ('Назад', 'Вымышленная семья · демонстрация', 'Открыть снимок в полном размере', 'Открыть PDF'),
@@ -85,6 +170,7 @@ def record_page(record, title='', language='en', fictional_family=False, *, scan
     content += f'<table>{rows}</table>' if rows else ''
     content += f'<ul>{events}</ul>' if events else ''
     content = f'<div class="document-reading">{content}</div>' if content else ''
+    action = f'<div class="paper-remark" data-paper-removal="{esc(paper)}"></div>' if paper else ''
     return (f'<!doctype html><html lang="{esc(language)}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{esc(title)}</title>'
@@ -106,7 +192,7 @@ def record_page(record, title='', language='en', fictional_family=False, *, scan
             '.document-page th{width:32%}.document-page td table{font-size:inherit}</style>'
             f'<script defer src="/{BACK_SCRIPT}"></script></head><body><main class="document-page">'
             f'<a id="document-back" href="/">← {back}</a>{switch}{fictional}<h1>{esc(title)}</h1>{visual}'
-            f'{content}</main></body></html>').encode()
+            f'{content}{action}</main></body></html>').encode()
 
 
 def _translated_record(record, texts):
@@ -259,7 +345,7 @@ def _marked_sheets(instance, graph, records, media, generated, bindings, rendere
         }
 
 
-def _local_sources(instance, graph, media, *, host_private=False, withheld=()):
+def _local_sources(instance, graph, media, *, host_private=False, withheld=(), withdrawn_records=()):
     """Return document pages, their web derivatives, and original-byte digests."""
     generated, bindings, rendered = {}, {}, {}
     records = {}
@@ -289,9 +375,10 @@ def _local_sources(instance, graph, media, *, host_private=False, withheld=()):
                 for key in ('sid', 'sourceSid'):
                     if image.get(key):
                         attached[image[key]] = asset
+    from familiar.instance.gate import file_text
     for file in sorted(instance.path('records').rglob('*.json')):
-        value = json.loads(file.read_text(encoding='utf-8-sig'))
-        if value.get('id'):
+        value = json.loads(file_text(file, 'utf-8-sig'))
+        if value.get('id') and value['id'] not in withdrawn_records:
             records[value['id']] = value
     sources = graph.get('sources', {})
     graph.pop('markedSheets', None)
@@ -329,9 +416,9 @@ def _local_sources(instance, graph, media, *, host_private=False, withheld=()):
         source_file = None
         if local:
             if local.startswith('archive:'):
-                root = instance.path('originals')
-                file = (root / local[8:]).resolve()
-                if not file.is_relative_to(root):
+                root = instance.path('originals').resolve()
+                file = archive_member(root, local[8:])
+                if file is None:
                     raise ValueError('source local path escapes its declared root')
             else:
                 try:
@@ -388,9 +475,10 @@ def _local_sources(instance, graph, media, *, host_private=False, withheld=()):
                     sealed = scan(instance, record or {}, 'record')
                     if lang != instance.source_language:
                         sealed = _translated_record(sealed, memory[lang])
-                    return record_page(sealed, title, lang, fictional, scan=image, others=others).decode('utf-8')
+                    return record_page(sealed, title, lang, fictional, scan=image, others=others,
+                                       paper=sid if host_private else None).decode('utf-8')
                 generated[page] = cached('documents', sid if lang == instance.source_language else f'{sid}:{lang}',
-                    [record, title, instance.source_language, instance.languages, fictional, privacy_digest,
+                    [record, title, instance.source_language, instance.languages, fictional, privacy_digest, host_private,
                      instance.config.get('settings'), image, lang, others,
                      memory_digests.get(lang) if lang != instance.source_language else None], render).encode('utf-8')
             if len(pages) > 1:

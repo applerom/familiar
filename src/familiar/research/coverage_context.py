@@ -2,15 +2,20 @@
 # PURPOSE: Recover planning context and source visits, retaining accepted tree links and contextual roles.
 # PRD_REF: docs/PRD.md#SOURCE-SEARCH
 # INVARIANTS:
+# - only supported principal dates from an attributable record enter the planning window [review: engine lead]
 # - analytical comparisons never become personal record visits [review: engine lead]
 # - accepted tree references and explicit review assessments retain their provenance [review: engine lead]
 # - contextual participants never become principal identity candidates [review: engine lead]
 # :END_MODULE_CONTRACT
 import json
+import os
 import re
 from fnmatch import fnmatchcase
 from functools import lru_cache
 
+from familiar.instance.gate import file_text, reading_path, within
+
+from .act_names import VISITORS, participants
 from .search_ledger import parse_by, row_tokens, tokens
 from .search_variants import _entries, form_data, norm
 from .coverage_evidence import accepted_links, analytical, place_scope, references
@@ -28,7 +33,7 @@ def text(value):
 
 @lru_cache(maxsize=4096)
 def folded(value):
-    return norm(value)
+    return norm.__wrapped__(value)  # Whole cards and rows stay out of the cache of words.
 
 
 @lru_cache(maxsize=4096)
@@ -111,6 +116,10 @@ def place_groups(raw, catalog):
 
 def row_people(row, tree, catalog):
     """Separate the searched surname population from the people of a question. No journal mutation."""
+    # Explicit addressees already outrank retrieval. Question-only imports still need refinement.
+    declared = [p['id'] for ident in row.get('people', []) if (p := tree.person(ident))]
+    if declared and row.get('people_from') != 'question':
+        return declared, row.get('people_from') or row.get('people_basis') or 'declared', 'person'
     query = row.get('query')
     relatives = {k: v for k, v in query.items() if re.search(r'parent|father|mother', k, re.I)} if isinstance(query, dict) else {}
     target = {k: v for k, v in query.items() if k not in relatives} if isinstance(query, dict) else query
@@ -130,11 +139,6 @@ def row_people(row, tree, catalog):
             candidates.update(tree._coverage_surnames.get(w, ()))
     candidates = sorted(candidates)
     named = [p for p in candidates if tree.people[p]['givens'] & words]
-    declared = [p['id'] for ident in row.get('people', []) if (p := tree.person(ident))]
-    # A researcher's explicit addressee outranks dictionary retrieval. Question-only
-    # migration remains refinable; it was never an explicit attribution.
-    if declared and row.get('people_from') != 'question':
-        return declared, row.get('people_from') or row.get('people_basis') or 'declared', 'person'
     if named:
         if row.get('people_from') == 'question':
             return named, 'name', 'person'
@@ -145,12 +149,13 @@ def row_people(row, tree, catalog):
                         and re.search(r'place|parish|town', k, re.I)] if isinstance(query, dict) else []
         if place_values:
             if not hasattr(tree, '_coverage_raw'):
-                tree._coverage_raw = {pid: person_text(p) for pid, p in tree.graph['people'].items()}
+                tree._coverage_raw = {pid: folded(person_text(p)) for pid, p in tree.graph['people'].items()}
                 tree._coverage_by_place = {}
             matched = set()
             for value in map(folded, place_values):
                 if value not in tree._coverage_by_place:
-                    tree._coverage_by_place[value] = {pid for pid, raw in tree._coverage_raw.items() if contains(raw, value)}
+                    tree._coverage_by_place[value] = {pid for pid, raw in tree._coverage_raw.items()
+                                                       if value and value in raw and pattern(value).search(raw)}
                 matched.update(tree._coverage_by_place[value])
             if matched:
                 return [pid for pid in tree._coverage_raw if pid in matched], 'place', 'place'
@@ -159,22 +164,25 @@ def row_people(row, tree, catalog):
     years = row.get('coverage', {}).get('years') if isinstance(row.get('coverage'), dict) else None
     from familiar.tree.life import _birth_bounds
     interval = _birth_bounds(years)
-    result = []
+    result, written = [], {}  # Many namesakes share a place: it is looked for in this row once.
     if not hasattr(tree, '_coverage_places'):
         tree._coverage_places = {}
     for pid in candidates:
         p = tree.graph['people'][pid]
         if pid not in tree._coverage_places:
             places = person_text(p)
-            tree._coverage_places[pid] = (places, place_groups(places, catalog), life_window(p))
-        places, person_groups, window = tree._coverage_places[pid]
+            named_places = dict.fromkeys(v for v in [
+                (p.get('cardPresentation') or {}).get('place', ''),
+                *(e.get('place', '') for e in p.get('events', [])), *p.get('places', [])] if isinstance(v, str) and len(v) > 3)
+            tree._coverage_places[pid] = (places, place_groups(places, catalog), life_window(p), tuple(named_places))
+        places, person_groups, window, named_places = tree._coverage_places[pid]
         # The same alias group, or a literal specific place, ties a surname visit to this family place.
         same = bool(groups & person_groups)
-        same |= any(contains(raw, v) for v in [
-            (p.get('cardPresentation') or {}).get('place', ''),
-            *(e.get('place', '') for e in p.get('events', [])), *p.get('places', [])] if isinstance(v, str) and len(v) > 3)
-        # An explicit scope may already name the population; question-only attribution is not such a scope.
-        same |= pid in declared and row.get('people_from') != 'question'
+        for value in () if same else named_places:
+            if value not in written:
+                written[value] = contains(raw, value)
+            if same := written[value]:
+                break
         if relatives:
             parent_words = set(tokens(text(relatives)))
             parents = [par for f in tree.graph.get('families', []) if pid in f.get('children', [])
@@ -237,6 +245,14 @@ def form_metadata(instance):
 
 
 def missing_forms(data, pid, sid, cell):
+    """Kept for the collected journal: the queue and the cards ask about the same cells, which no longer change."""
+    known = data.setdefault('missing_forms', {})
+    if (pid, sid) not in known:
+        known[pid, sid] = _missing_forms(data, pid, sid, cell)
+    return list(known[pid, sid])
+
+
+def _missing_forms(data, pid, sid, cell):
     required = list(data['tree'].people[pid]['required_forms'].values()) + list(cell['planned'])
     if cell['scopes'] == {'surname'}:
         givens = data['tree'].people[pid]['givens']
@@ -244,133 +260,184 @@ def missing_forms(data, pid, sid, cell):
     source = data['resolver'].catalog.sources.get(sid, {})
     window = life_window(data['tree'].graph['people'][pid])
     words = cell['words'] | cell['phrases']
+    masks = [w for w in words if '*' in w or '?' in w]
+    starts = tuple(words.difference(masks)) if source.get('search_match') == 'prefix' else ()
     person = data['tree'].graph['people'][pid] | {'id': pid}
     def covered(form):
         target = norm(form_data(form)['text'])
-        return any(fnmatchcase(target, w) if '*' in w or '?' in w else target == w
-                   or source.get('search_match') == 'prefix' and target.startswith(w) for w in words)
+        return (target in words and target not in masks or target.startswith(starts)
+                or any(fnmatchcase(target, w) for w in masks))
     missing = set(form_data(f)['text'] for f in required if form_allowed(f, source, window, data['form_metadata'], person, cell.get('query_scripts', ()))
                   and not covered(f))
-    order = {form: i for i, form in enumerate(data['form_metadata'])}
-    return sorted(missing, key=lambda f: (norm(f) not in {norm(p) for p in cell['planned']}, order.get(norm(f), -1), norm(f)))
+    if not missing:
+        return []
+    if 'form_order' not in data:
+        data['form_order'] = {form: i for i, form in enumerate(data['form_metadata'])}
+    order, planned = data['form_order'], {norm(p) for p in cell['planned']}
+    return sorted(missing, key=lambda f: (norm(f) not in planned, order.get(norm(f), -1), norm(f)))
 
 
-def record_visits(instance, tree, resolver, reviews=None):
-    """Read records and corpus records as visits; name retrieval never establishes identity."""
+def record_visits(instance, tree, resolver, reviews=None, memory=None):
+    """Read records and corpus records as visits; name retrieval never establishes identity.
+
+    memory: file name and content digest → [record digest, visit or None], kept while the tree and the reviews stand."""
+    from familiar.instance.gate import corpus_records, file_bytes, packed
+    from familiar.instance.writer import content_digest
     base = instance.path('records')
     paths = set(base.rglob('*.json')) if base.exists() else set()
-    paths.update((instance.root / 'research' / 'team').glob('**/corpus/records/*.json'))
-    seen = set()
-    accepted = accepted_links(tree)
+    paths.update(corpus_records(instance))
+    seen, kept = set(), {}
+    accepted = None
     reviews = reviews or {}
-    for path in sorted(paths):
-        if not path.resolve().is_relative_to(instance.root):
-            continue
+    root = str(instance.root) + os.sep
+    for written, path in sorted((str(p), p) for p in paths):
+        name = written[len(root):].replace(os.sep, '/') if written.startswith(root) else path.relative_to(instance.root).as_posix()
         try:
-            record = json.loads(path.read_text(encoding='utf-8-sig'))
-        except (ValueError, OSError):
+            key = name + ' ' + content_digest(file_bytes(path))
+        except OSError:
             continue
-        if not isinstance(record, dict) or analytical(record):
+        if memory is not None and key in memory and packed(path):
+            kept[key] = digest, visit = memory[key]
+        elif not within(reading_path(path), instance.root):
             continue
-        digest = json.dumps(record, sort_keys=True, ensure_ascii=False)
-        if digest in seen:
+        else:
+            try:
+                record = json.loads(file_text(path, 'utf-8-sig'))
+            except (ValueError, OSError):
+                continue
+            digest = visit = None
+            if isinstance(record, dict) and not analytical(record):
+                digest = content_digest(json.dumps(record, sort_keys=True, ensure_ascii=False).encode('utf-8', 'surrogatepass'))
+                if digest not in seen:
+                    accepted = accepted_links(tree) if accepted is None else accepted
+                    visit = record_visit(record, name, tree, resolver, reviews, accepted)
+            if digest is None or digest not in seen:
+                kept[key] = [digest, visit]
+        if digest is None or digest in seen:
             continue
         seen.add(digest)
-        scope = place_scope(record)
-        reading = record.get('read') or {}
-        source = record.get('source', {})
-        sid = resolver.row_source({'source': source})
-        if isinstance(source, dict):
-            sid = sid or resolver.row_source({'source': source.get('kind'), 'url': source.get('url')})
-            if not sid and (source.get('dgs') or source.get('fs_ark')):
-                sid = 'familysearch-records'
-        if not sid and not scope:
-            continue
-        # Only fields actually read, not links in a version, query or a collector's speculation.
-        actual = {k: record[k] for k in ('person', 'people', 'subjects', 'fields', 'acts', 'reading', 'literal', 'text') if k in record}
-        if not actual:
-            continue
-        primary = record.get('person')
-        primary_words = tokens(text(primary))
+        if visit:
+            yield visit
+    if memory is not None:
+        memory.clear()
+        memory.update(kept)
+
+
+def record_basis(record, resolver):
+    """The source, place scope and literal subjects that make a paper a visit."""
+    scope = place_scope(record)
+    source = record.get('source', {})
+    sid = resolver.row_source({'source': source})
+    if isinstance(source, dict):
+        sid = sid or resolver.row_source({'source': source.get('kind'), 'url': source.get('url')})
+        if not sid and (source.get('dgs') or source.get('fs_ark')):
+            sid = 'familysearch-records'
+    if not sid and not scope:
+        return None
+    # Only fields actually read, not links in a version, query or a collector's speculation.
+    actual = {k: record[k] for k in ('person', 'people', 'subjects', 'fields', 'acts', 'reading', 'literal', 'text') if k in record}
+    if not actual:
+        return None
+    return sid, scope, actual
+
+
+def principal_dates(record, tree):
+    primary = record.get('person')
+    match = record.get('match') or {}
+    planning = {}
+    primary_id = primary.get('id') if isinstance(primary, dict) else primary if isinstance(primary, str) else None
+    primary_id = primary_id or (match.get('tree_id') if isinstance(match, dict) and match.get('confidence') == 'same' else None)
+    if (p := tree.person(primary_id)) and record.get('status') not in {'rejected', 'disproved', 'hypothesis'} and (
+            not isinstance(match, dict) or match.get('confidence') not in {'hypothesis', 'possible', 'probable', 'unknown', 'different', 'other'}):
+        events = [e for e in record.get('events', []) if e.get('type') in {'birth', 'death'} and e.get('status') not in {'hypothesis', 'rejected', 'disproved'}]
         if isinstance(primary, dict):
-            given = primary.get('name') or primary.get('given') or ''
-            # A secondary name or a parent's name in a note is not the principal's given name.
-            primary_words = tokens(text([primary.get('surname'), given.split()[0] if given else '']))
-        primary_names = set(tree.match(primary_words)) if primary and not scope else set()
-        names = tree.match(tokens(text(actual))) if not scope else []
-        attributed, established = set(), set()
-        keys = references(path.relative_to(instance.root).as_posix()) | references(record.get('id')) | references(source)
-        for key in keys:
-            established.update(accepted.get(key, ()))
-        def walk(node):
-            if isinstance(node, dict):
-                for key in ('person', 'tree_id', 'id'):
-                    value = node.get(key)
-                    if isinstance(value, str) and (p := tree.person(value)):
-                        attributed.add(p['id'])
-                for v in node.values():
-                    walk(v)
-            elif isinstance(node, list):
-                for v in node:
-                    walk(v)
-            elif isinstance(node, str) and (p := tree.person(node)):
-                attributed.add(p['id'])
-        if scope:
-            from familiar.instance.subjects import explicit_subjects
-            attributed.update(p['id'] for pid in explicit_subjects(record) if (p := tree.person(pid)))
-        else:
-            walk(actual)
-        match = record.get('match') or {}
-        if isinstance(match, dict) and (p := tree.person(match.get('tree_id'))):
+            for kind in ('birth', 'death'):
+                value = primary.get(kind)
+                value = value.get('date') if isinstance(value, dict) else value
+                if value:
+                    events.append({'type': kind, 'date': value})
+        planning[p['id']] = events
+    return primary_id, planning
+
+
+def record_visit(record, name, tree, resolver, reviews, accepted):
+    """What one saved reading says of the tree's people, or None when it names no source, place or reading."""
+    if not (basis := record_basis(record, resolver)):
+        return None
+    sid, scope, actual = basis
+    reading = record.get('read') or {}
+    source = record.get('source', {})
+    primary = record.get('person')
+    primary_words = tokens(text(primary))
+    if isinstance(primary, dict):
+        given = primary.get('name') or primary.get('given') or ''
+        # A secondary name or a parent's name in a note is not the principal's given name.
+        primary_words = tokens(text([primary.get('surname'), given.split()[0] if given else '']))
+    primary_names = set(tree.match(primary_words)) if primary and not scope else set()
+    names = tree.match(tokens(text(actual))) if not scope else []
+    attributed, established = set(), set()
+    keys = references(name) | references(record.get('id')) | references(source)
+    for key in keys:
+        established.update(accepted.get(key, ()))
+    def walk(node):
+        if isinstance(node, dict):
+            for key in ('person', 'tree_id', 'id'):
+                value = node.get(key)
+                if isinstance(value, str) and (p := tree.person(value)):
+                    attributed.add(p['id'])
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+        elif isinstance(node, str) and (p := tree.person(node)):
             attributed.add(p['id'])
-            if match.get('confidence') == 'same':
-                established.add(p['id'])
-        assessments = {pid: assessment for (pid, source_id, key), assessment in reviews.items() if source_id == sid and key in keys}
-        attributed.update(established | assessments.keys())
-        planning = {}
-        primary_id = primary.get('id') if isinstance(primary, dict) else primary if isinstance(primary, str) else None
-        primary_id = primary_id or (match.get('tree_id') if isinstance(match, dict) and match.get('confidence') == 'same' else None)
-        if (p := tree.person(primary_id)) and record.get('status') not in {'rejected', 'disproved', 'hypothesis'} and (
-                not isinstance(match, dict) or match.get('confidence') not in {'hypothesis', 'possible', 'probable', 'unknown', 'different', 'other'}):
-            events = [e for e in record.get('events', []) if e.get('type') in {'birth', 'death'} and e.get('status') not in {'hypothesis', 'rejected', 'disproved'}]
-            if isinstance(primary, dict):
-                for kind in ('birth', 'death'):
-                    value = primary.get(kind)
-                    value = value.get('date') if isinstance(value, dict) else value
-                    if value:
-                        events.append({'type': kind, 'date': value})
-            planning[p['id']] = events
-        by = parse_by(reading.get('by') if isinstance(reading, dict) else reading)
-        if isinstance(reading, dict) and reading.get('model'):
-            by = parse_by(str(reading.get('by', '')) + ' / ' + reading['model'])
-        # An already retrieved candidate may have a different surname but the
-        # same given name; show its direct date/parent differences as well.
-        given_words = set(tokens((primary.get('name') or primary.get('given') or '').split()[0])) if isinstance(primary, dict) and (primary.get('name') or primary.get('given')) else set()
-        links = {pid: record_link(record, tree, pid, pid in primary_names or bool(given_words & tree.people[pid]['givens'])
-                                  or primary_id == pid, pid in established, pid in attributed,
-                                  pid in primary_names or primary_id == pid)
-                 for pid in set(names) | attributed}
-        for pid, link in links.items():
-            if established and pid not in established and link['status'] == 'unestablished':
-                link['status'] = 'other'
-                link['linked_people'] = sorted(established)
-            if assessment := assessments.get(pid):
-                status = assessment['status']
-                # A review cannot silently replace an accepted tree assertion.
-                link['status'] = 'conflict' if (pid in established and status == 'other' or status == 'same' and link['differences']) else status
-                link['review'] = assessment['search']
-        fields = record.get('fields')
-        classes = resolver.catalog.sources.get(sid, {}).get('classes', [])
-        act = (record.get('kind') != 'index-entry' and bool({'parish-register', 'civil-register'}.intersection(classes))
-               or record.get('kind') in {'act', 'baptism', 'birth', 'marriage', 'death', 'burial'})
-        witnesses = (isinstance(fields, dict) and bool(fields.get('witnesses') or fields.get('godparents'))
-                     or any(s.get('role') in {'witness', 'godparent', 'godfather', 'godmother'} and s.get('written')
-                            for s in record.get('subjects', []) if isinstance(s, dict)))
-        yield {'source': sid, 'people': sorted(links), 'established': established, 'links': links, 'place_scope': scope,
-               'by': by, 'at': reading.get('at', '') if isinstance(reading, dict) else '',
-               'planning_events': planning, 'references': keys,
-               'act_names': act and witnesses,
-               'record': path.relative_to(instance.root).as_posix()}
+    if scope:
+        from familiar.instance.subjects import explicit_subjects
+        attributed.update(p['id'] for pid in explicit_subjects(record) if (p := tree.person(pid)))
+    else:
+        walk(actual)
+    match = record.get('match') or {}
+    if isinstance(match, dict) and (p := tree.person(match.get('tree_id'))):
+        attributed.add(p['id'])
+        if match.get('confidence') == 'same':
+            established.add(p['id'])
+    assessments = {pid: assessment for (pid, source_id, key), assessment in reviews.items() if source_id == sid and key in keys}
+    attributed.update(established | assessments.keys())
+    primary_id, planning = principal_dates(record, tree)
+    by = parse_by(reading.get('by') if isinstance(reading, dict) else reading)
+    if isinstance(reading, dict) and reading.get('model'):
+        by = parse_by(str(reading.get('by', '')) + ' / ' + reading['model'])
+    # An already retrieved candidate may have a different surname but the
+    # same given name; show its direct date/parent differences as well.
+    given_words = set(tokens((primary.get('name') or primary.get('given') or '').split()[0])) if isinstance(primary, dict) and (primary.get('name') or primary.get('given')) else set()
+    links = {pid: record_link(record, tree, pid, pid in primary_names or bool(given_words & tree.people[pid]['givens'])
+                              or primary_id == pid, pid in established, pid in attributed,
+                              pid in primary_names or primary_id == pid)
+             for pid in set(names) | attributed}
+    for pid, link in links.items():
+        if established and pid not in established and link['status'] == 'unestablished':
+            link['status'] = 'other'
+            link['linked_people'] = sorted(established)
+        if assessment := assessments.get(pid):
+            status = assessment['status']
+            # A review cannot silently replace an accepted tree assertion.
+            link['status'] = 'conflict' if (pid in established and status == 'other' or status == 'same' and link['differences']) else status
+            link['review'] = assessment['search']
+    fields = record.get('fields')
+    classes = resolver.catalog.sources.get(sid, {}).get('classes', [])
+    act = (record.get('kind') != 'index-entry' and bool({'parish-register', 'civil-register'}.intersection(classes))
+           or record.get('kind') in {'act', 'baptism', 'birth', 'marriage', 'death', 'burial'})
+    witnesses = (isinstance(fields, dict) and bool(fields.get('witnesses') or fields.get('godparents'))
+                 or any(s.get('role') in {'witness', 'godparent', 'godfather', 'godmother'} and s.get('written')
+                        for s in record.get('subjects', []) if isinstance(s, dict)))
+    structured = any(isinstance(row.get('role'), str) and row['role'] in VISITORS and row.get('written')
+                     for row in participants(record))
+    return {'source': sid, 'people': sorted(links), 'established': sorted(established), 'links': links, 'place_scope': scope,
+           'by': by, 'at': reading.get('at', '') if isinstance(reading, dict) else '',
+           'planning_events': planning, 'references': sorted(keys),
+           'act_names': act and witnesses or record.get('kind') != 'index-entry' and structured,
+           'record': name}
 
 
 def record_link(record, tree, pid, principal, established, attributed=False, named=True):

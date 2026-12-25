@@ -10,12 +10,14 @@
 # - an archival gallery photo resolves without replacing the existing media catalogue [review: engine lead]
 # - family-only keepsake artwork has no public asset path, including a second reference or dependency [test: tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory]
 # - a held image and its derived bytes stay out of public packets, under every registered or generated name [test: scripts/check_demo_visibility.py::check_sign_renditions]
+# - source image rights follow aliases and treatments into every outside edition [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION (all reachable asset text is scanned by the projection)
 # - docs/reader-export.md
 # :END_MODULE_CONTRACT
 import json
 import posixpath
+import re
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
@@ -93,14 +95,16 @@ def relative(value):
 
 
 def contained(root, value):
-    path = (root / relative(value)).resolve()
+    from familiar.instance.gate import observed
+    path = observed(root / relative(value)).resolve()
     if not path.is_relative_to(root.resolve()):
         raise ValueError('media path escapes its root')
     return path
 
 
-def catalog(instance):
+def catalog(instance, *, omitted=(), only=None):
     from familiar.instance.gallery import KIND, asset_file, permits_display, photographs
+    from familiar.reader.card_reading import OWNER_NOTES
 
     root = instance.path('media')
     file = root / 'manifest.json'
@@ -113,7 +117,9 @@ def catalog(instance):
             raise ValueError('media ids must be unique nonempty strings')
         ids.add(row['id'])
         public = relative(row['export'])
-        if public in result or public in {'graph.json', 'reader-profile.json', 'bundle.json'}:
+        if public in omitted or only is not None and public != only:
+            continue
+        if public in result or public in {'graph.json', 'reader-profile.json', 'bundle.json', OWNER_NOTES}:
             raise ValueError('duplicate or reserved media output')
         if not row.get('kind') or not row.get('origin'):
             raise ValueError('media kind and family origin are required')
@@ -125,12 +131,51 @@ def catalog(instance):
     if photos and not permits_display(instance):
         return result
     for public, photo in photos.items():
-        if photo.get('show') == 'private':
+        if only is not None and public != only or public in omitted or photo.get('show') == 'private':
             continue
         if public in result or public in ids:
             raise ValueError('duplicate family photograph output or media id: ' + public)
         result[public] = ({'id': public, 'kind': KIND, 'sha256': photo['sha256']}, asset_file(instance, public, photo))
     return result
+
+
+def tree_icons(graph, files, origins):
+    """Derive small faces only from the selected, already delivered drawings.
+
+    Never open a family original here. A withdrawn or unselected picture cannot
+    produce an icon. Keep the source digest for the same final exclusion check.
+    """
+    from io import BytesIO
+    from familiar.instance.writer import cached_rendition, content_digest, payload_bytes
+
+    def render():
+        from PIL import Image
+        with Image.open(BytesIO(payload_bytes(source))) as image:
+            image.thumbnail((160, 160), Image.Resampling.LANCZOS)
+            buf = BytesIO()
+            image.convert('RGB').save(buf, 'JPEG', quality=88, optimize=True)
+            return buf.getvalue()
+
+    icons = {}
+    for person in graph.get('people', {}).values():
+        picture = person.get('portrait') or next((p for p in person.get('illustrations', [])
+                                                  if p.get('role') == 'identity-question'), {})
+        drawing = picture.get('ours') or {}
+        if drawing.get('kind') not in {'photo-restoration', 'ours-drawing'}:
+            continue
+        source = files.get(drawing.get('asset', '').lstrip('/'))
+        if source is None or picture.get('asset', '').lstrip('/') not in files:
+            continue
+        digest = content_digest(source)
+        if digest not in icons:
+            name = 'tree-icons/' + digest + '.jpg'
+            if name in files:
+                raise ValueError('A tree icon takes an existing asset name')
+            files[name] = cached_rendition('jpg', ['tree-icon', 160, 88, digest], render,
+                                            validate=lambda data: publication_bytes(data, name))
+            origins[name] = digest
+            icons[digest] = '/' + name
+        drawing['treeIcon'] = icons[digest]
 
 
 def used_assets(value, assets):
@@ -186,17 +231,137 @@ def manifest_rows(instance):
                   lambda: {row['export']: row for row in read(instance.path('media') / 'manifest.json', {}).get('assets', [])})
 
 
-def image_restrictions(instance, names):
+def image_restrictions(instance, names, digests=()):
     """Follow identical bytes and declared derivatives across delivery catalogues."""
     from familiar.instance.gallery import photographs
 
     rows = manifest_rows(instance) | {name: dict(photo, source_sha256=photo['original_sha256'])
                                       for name, photo in photographs(instance).items()}
-    digests = {rows[name]['sha256'] for name in names if name in rows}
-    while derived := {row['sha256'] for row in rows.values()
-                      if row.get('source_sha256') in digests and row['sha256'] not in digests}:
+    digests = set(digests) | {rows[name]['sha256'] for name in names if name in rows}
+    parents = {name: image_parents(row, rows) for name, row in rows.items()}
+    while derived := {row['sha256'] for name, row in rows.items()
+                      if parents[name] & digests and row['sha256'] not in digests}:
         digests.update(derived)
     return set(names) | {name for name, row in rows.items() if row['sha256'] in digests}, digests
+
+
+def image_parents(row, rows):
+    origin = row.get('origin')
+    origin = origin if isinstance(origin, dict) else {}
+    original = origin.get('original') or row.get('original_asset')
+    by_name = rows.get(original.lstrip('/'), {}) if isinstance(original, str) else {}
+    return {value for value in (row.get('source_sha256'), row.get('original_sha256'),
+                                origin.get('sha256'), by_name.get('sha256')) if isinstance(value, str) and value}
+
+
+_HOME_LICENSE = re.compile(r'\bдля\s+(?:работы\s+дома|домашнего\s+чтения)\b', re.IGNORECASE)
+
+
+def home_only(row):
+    """Structured redistribution refusal, including the legacy licence wording."""
+    if not isinstance(row, dict):
+        return False
+    return (row.get('redistribution') is False or row.get('redistribution') in ('denied', 'forbidden')
+            or row.get('scope') in ('home-only', 'local-only')
+            or row.get('permission_status') in ('home-only', 'local-only')
+            or bool(_HOME_LICENSE.search(str(row.get('license', ''))))
+            or any(home_only(row.get(key)) for key in ('rights', 'source', 'origin')))
+
+
+def home_media(instance, graph=None, *, films=False):
+    """Resolve home-only image provenance before delivering original or derived bytes."""
+    from familiar.checks.engine import load, record_paths
+    from familiar.instance.gate import shared
+    from familiar.instance.subjects import normalized
+    from .scans import candidates, capture_path
+
+    def find():
+        from collections import defaultdict
+
+        records, names, digests = set(), set(), set()
+        rows = manifest_rows(instance)
+        for rid, path in record_paths(instance).items():
+            record = load(path, {})
+            if not home_only(record):
+                continue
+            records.add(rid)
+            for ref in candidates(record, all_references=True):
+                candidate = ref.locator.lstrip('/')
+                if candidate in rows:
+                    names.add(candidate)
+                elif (file := capture_path(instance, ref)) is not None and file.is_file():
+                    digests.add(sha256(file))
+        ancestors = defaultdict(set)
+        for name, row in rows.items():
+            origin = row.get('origin')
+            origin = origin if isinstance(origin, dict) else {}
+            refs = [row.get('source_id'), origin.get('record'), *(origin.get('records') or [])]
+            parents = image_parents(row, rows)
+            ancestors[row['sha256']].update(parents)
+            if any(normalized(ref) in records for ref in refs if isinstance(ref, str)):
+                names.add(name)
+                digests.update(parents)
+            elif home_only(row):
+                names.add(name)
+        pending = set(digests)
+        while pending:
+            fresh = ancestors[pending.pop()] - digests
+            digests.update(fresh)
+            pending.update(fresh)
+        return records, names, digests
+
+    records, authored, digests = shared(instance, 'home-only-media-rights', find)
+    names = set(authored)
+
+    def restrict(value, inherited=False):
+        if isinstance(value, list):
+            for item in value:
+                restrict(item, inherited)
+        elif isinstance(value, dict):
+            refs = [value.get('record'), *value.get('_image_records', [])]
+            restricted = inherited or home_only(value) or any(
+                normalized(ref) in records for ref in refs if isinstance(ref, str))
+            for key, child in value.items():
+                image = key in ('asset', 'image', 'photoAsset', 'originalAsset', 'orig', 'ours', 'versions')
+                if restricted and image and isinstance(child, str) and child.startswith('/') and not child.startswith('//'):
+                    name = child[1:]
+                    if name in rows or name.startswith(('family-photos/', 'tree-icons/', 'sources/scans/')):
+                        names.add(name)
+                elif isinstance(child, (dict, list)):
+                    restrict(child, restricted and image)
+
+    rows = manifest_rows(instance)
+    restrict(graph)
+    catalogues = {}
+    for path in instance.path('feeds').glob('*/pictures.json'):
+        pictures = load(path, {})
+        catalogues[path.parent] = pictures
+        restrict(pictures)
+    if films:
+        # Older imported feeds kept their rights statements with the export map.
+        for path in instance.path('feeds').glob('*/studio/import.json'):
+            imported = load(path, {})
+            exports = imported.get('exports', {})
+            for locator, credit in imported.get('supplemental_credits', {}).items():
+                name = exports.get(locator, locator.removeprefix('media/'))
+                if name in rows and isinstance(credit, dict) and any(
+                        isinstance(value, str) and _HOME_LICENSE.search(value) for value in credit.values()):
+                    names.add(name)
+    names, digests = image_restrictions(instance, names, digests)
+    if films:
+        for folder, pictures in catalogues.items():
+            film = load(folder / 'film.json', {})
+            for frame in film.get('frames', []):
+                image = pictures.get(frame.get('picture'), {})
+                assets = [image.get('asset'), *(child.get('asset') if isinstance(child, dict) else child
+                                                for child in (image.get('orig'), image.get('ours')))]
+                if any(isinstance(asset, str) and asset.lstrip('/') in names for asset in assets):
+                    if isinstance(asset := film.get('asset'), str):
+                        names.add(asset.lstrip('/'))
+                        if isinstance(digest := film.get('sha256'), str):
+                            digests.add(digest)
+                    break
+    return names, digests
 
 
 def bind_image_origin(instance, image):

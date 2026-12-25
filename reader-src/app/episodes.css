@@ -1,0 +1,22 @@
+.episode-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.episode-links a{display:flex;align-items:center;gap:10px;padding:10px 15px;border-radius:12px;background:#1f4947;color:#fff4d8;text-decoration:none;font:600 12px/1.5 var(--font-ui);text-align:left}
+.episode-links a:hover{background:#2e6055}
+.episode-links a>span:first-child{color:#fac373;font-size:16px}
+.episode-links strong{display:block;font:600 16px/1.35 var(--font-story);color:#fffaf0}
+.stories .episode-links a{flex:auto}
+.feed-text .chapter-time{display:inline-flex;align-items:center;font:700 14px/1.2 var(--font-ui);min-height:42px;text-decoration:none;color:#255848;margin:0 12px 0 0}
+.feed-text .episode-links{display:inline-flex;vertical-align:middle}
+
+.stories .play-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px;margin:18px 0 24px}
+.stories .play-shelf a{display:flex;flex-direction:column;align-items:stretch;overflow:hidden;padding:0;gap:0;max-width:520px;background:#1f4947}
+.stories .play-shelf .episode-art{aspect-ratio:400/170;overflow:hidden}
+.stories .play-shelf svg{display:block;width:100%;height:100%}
+.stories .play-shelf a>span:last-child{padding:10px 14px 14px;color:#ffdd9c}
+.stories .play-shelf strong{font-size:clamp(17px,2vw,20px)}
+.stories .play-shelf .episode-reeds{display:block;width:100%;height:100%;background:radial-gradient(circle at 63% 41%,#fff6b8 0 5%,transparent 6%),linear-gradient(#504563,#f99771 42%,#ffd486 50%,#c29b4d 52%,#203330)}
+.stories .play-shelf .episode-valley{background:#242824}
+.episode-rider{display:block;width:100%;height:100%;background:url('./travellers.webp') top left/150% auto}
+.stories .play-shelf .episode-tailor{background:#693d30}
+.stories .play-shelf .episode-crossing{background:#193e4e}
+@media(min-width:740px) and (hover:hover) and (prefers-reduced-motion:no-preference){.play-shelf svg{transition:transform .28s}.play-shelf a:hover svg{transform:scale(1.06)}}
+@media(max-width:720px){.stories .play-shelf{grid-template-columns:1fr;gap:8px}.stories .play-shelf a{flex-direction:row;align-items:center;max-width:none}.stories .play-shelf .episode-art{width:34%;flex-shrink:0;align-self:stretch;position:relative}.stories .play-shelf svg{position:absolute;height:100%;width:100%;inset:0}.stories .play-shelf a>span:last-child{padding:8px 11px 11px}.stories .play-shelf strong{font-size:16px}}

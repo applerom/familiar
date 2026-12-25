@@ -73,7 +73,7 @@ cli('intake', 'memory', str(draft / 'memory.toml'), '--original', str(draft / 'o
 unions = family / 'tree/snapshot/families.json'; rows = json.loads(unions.read_text(encoding='utf-8'))
 rows['families'].append({'id': 'invented-union', 'husband': 'table-p4', 'wife': 'table-p3', 'children': ['table-p2'], 'events': [], 'provenance': ['table-c7'], 'status': 'hypothesis', 'derived': True, 'basis': 'Shared child in the family account.'})
 unions.write_text(json.dumps(rows), encoding='utf-8')
-doc = json.loads(form('card-document.json')); doc.update(subjects=['table-p3', 'table-p4'], snippets=[])
+doc = json.loads(form('document.json')); doc.update(subjects=['table-p3', 'table-p4'], snippets=[])
 doc['record'].update(id='bea-marriage', fields={'Name': 'Bea Example', 'Birth': '1880'}, reading='Name: Bea Example')
 for key in ('sheet_readings', 'observations'):
     doc['record'][key][0]['person'] = 'table-p3'

@@ -6,7 +6,7 @@ INVARIANTS:
 - the shot director reads the region's daily-life reference by the question, never whole [review: cold reviewer]
 CHANGES_WITH:
 - MOD-RULES-CLI (delivers the rules this sheet points at)
-- method/rules/catalog.toml (role id `shot_director`)
+- method/rules/catalog.toml (role id `shot-director`)
 - CAP-REGION (daily-life reference lives in the region pack)
 :END_MODULE_CONTRACT
 -->

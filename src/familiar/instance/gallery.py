@@ -43,10 +43,19 @@ def photographs(instance):
     immutable = getattr(instance, '_immutable_snapshot', False)
     if immutable and hasattr(instance, '_family_photographs'):
         return instance._family_photographs
+    from .gate import shared
+    rows = shared(instance, 'family-photographs', lambda: _photographs(instance))
+    if immutable:
+        instance._family_photographs = rows
+    return rows
+
+
+def _photographs(instance):
+    from .gate import file_bytes, is_file
     path = instance.path('gallery')
-    if not path.is_file():
+    if not is_file(path):
         return {}
-    data = json.loads(path.read_bytes())
+    data = json.loads(file_bytes(path))
     rows = data.get(KEY, {}) if isinstance(data, dict) else {}
     if not isinstance(rows, dict):
         raise ValueError('gallery family_photographs must be an object')
@@ -78,8 +87,6 @@ def photographs(instance):
             raise ValueError('family photograph provider person must be a canonical ID: ' + asset)
         if not re.fullmatch(r'family-photos/' + match[1] + r'/original\.[a-z0-9]{1,8}', row['original']):
             raise ValueError('invalid original family photograph path: ' + asset)
-    if immutable:
-        instance._family_photographs = rows
     return rows
 
 
@@ -103,14 +110,15 @@ def files(instance, asset, row):
 
 
 def asset_file(instance, asset, row):
+    from .gate import is_file
     from .writer import input_digest
     original, rendition = files(instance, asset, row)
-    if not original.is_file():
+    if not is_file(original):
         raise ValueError(f"family photograph original missing: {row['original']}; "
                          'map the originals archive or restore the registered file')
     if input_digest(original) != row['original_sha256']:
         raise ValueError('family photograph original checksum mismatch: ' + asset)
-    if not rendition.is_file() or input_digest(rendition) != row['sha256']:
+    if not is_file(rendition) or input_digest(rendition) != row['sha256']:
         raise ValueError('family photograph display checksum mismatch: ' + asset)
     return rendition
 

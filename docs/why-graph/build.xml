@@ -2,6 +2,7 @@
   <MODULE_FAMILY_EDITION ID="MOD-FAMILY-EDITION" FILE="src/familiar/instance/edition.py" STATE="IMPLEMENTED">
     <!-- Unknown editorial fields are ignored by the whitelist; document, address and public-display exclusions cannot be overridden. -->
     <INVARIANT REVIEW="engine lead">An editorial portrait follows its canonical card as one image pair.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A card story save refuses competing edits to its input and preserves each translation's source snapshot.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-GALLERY"/>
   </MODULE_FAMILY_EDITION>
   <MODULE_FAMILY_GALLERY ID="MOD-FAMILY-GALLERY" FILE="src/familiar/instance/gallery.py" STATE="IMPLEMENTED">
@@ -11,12 +12,30 @@
     <PRD_REF>docs/PRD.md#FORMS</PRD_REF>
   </MODULE_FAMILY_GALLERY>
   <MODULE_READER_PROFILE ID="MOD-READER-PROFILE" FILE="docs/reader-profile.md" STATE="IMPLEMENTED"/>
+  <MODULE_READER_GUEST ID="MOD-READER-GUEST" FILE="src/familiar/reader/guest.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Guest profiles and individual paper pages retain the fictional family notice. Each reading binds its own attribution and permissions.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The signed-in branch narrows the reader by descent and age. A preview has no release authority.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Feeds designated for the guest keep their dated reading subject to privacy, withdrawals and media permissions.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_reader_parts.py::test_guest_stops_at_the_cut">An attributed birth bound at the age line or an assessed death without a bound opens a name, apart from the chosen representative. A known later birth closes the name.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_reader_parts.py::test_guest_stops_at_the_cut">Guest card readings are checked using their sources and the people they name. A historical claim can remain when its paper has no guest page. Later papers can date an open card while their private numbers and unshown relatives stay outside the reading.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_reader_parts.py::test_guest_stops_at_the_cut">A surname carried only by hidden people stays out of guest readings unless attributed text names a particular participant recorded in an eligible old act. Private numbers from later papers stay outside the readings and the descriptions derived from them.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_reader_parts.py::test_guest_stops_at_the_cut">A parent born at least a century ago can open a child's name and kinship when the child lacks an attributed birth date and has no later estimate. The younger recorded parent sets the boundary when both are known.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Hosted remarks and uploads bind to the exact edition seen by the guest.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-TREE-CUT"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-GUEST-FEEDS"/>
+  </MODULE_READER_GUEST>
+  <MODULE_READER_GUEST_FEEDS ID="MOD-READER-GUEST-FEEDS" FILE="src/familiar/reader/guest_feeds.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only permitted picture bytes reachable from this cut can travel with a chapter.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Registered crops inherit the permissions of their full paper.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A crops-only paper exports its approved entry cuts without a full sheet.</INVARIANT>
+  </MODULE_READER_GUEST_FEEDS>
   <FEATURE_READER_EXPORT ID="FEAT-READER-EXPORT" STATE="STARTED">
     <INVARIANT REVIEW="engine lead">Language-pack kinship words retain uncertain-link qualifications and explain their permitted tree path; offline glossary examples never consult withheld family inputs.</INVARIANT>
     <PRD_REF>docs/PRD.md#KINSHIP-WORDS</PRD_REF>
     <INVARIANT REVIEW="engine lead">A clean engine archive rebuilds the packaged shell without any family checkout, preserving its sealed delivery bytes.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A host-provided placeholder is the full literal name in normal type across the reader; automatic kinship naming applies only when it is absent.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Tree cards answer who this is with given name, clan surname, known life years and birthplace; relationships, confidence and patronymics belong to the full card. The full card retains documentary spellings and explains a surname supplied from children.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A new reader starts with the full story. Known children start in the short reading. The reader can change and keep the choice.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Reader preview exposes permission-filtered review material without a generation or publication authority.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_private_display_is_independent_of_unreferenced_drafts">Display export and consumption ignore unreferenced record/search edits; adopted input errors and changes still block, including references from saved versions.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The local server verifies a generation and shell once, pins their bytes, and refuses requests after input metadata changes; stable URLs revalidate their ETags.</INVARIANT>
@@ -42,6 +61,7 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-ASSETS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-DOCUMENTS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-GRAPH"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-GUEST"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-EXPERIENCES"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-CLI"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-SERVER"/>
@@ -49,11 +69,14 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-READER-SHELL-BUILD"/>
   </FEATURE_READER_EXPORT>
   <MODULE_READER_EXPORT ID="MOD-READER-EXPORT" FILE="src/familiar/reader/export.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Standalone export may reuse checked desk scan renditions within the family. It still seals and writes its own payload bytes.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-ASSETS"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-DOCUMENTS"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-GRAPH"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_READER_EXPORT>
   <MODULE_READER_ASSETS ID="MOD-READER-ASSETS" FILE="src/familiar/reader/assets.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Restricted source image rights follow the declared provenance of aliases and treatments into outside editions.</INVARIANT>
     <INVARIANT TEST="scripts/check_demo_visibility.py::check_sign_renditions">A withheld sign cannot travel as alternate bytes, a document rendition or the dependency of a public image.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">Family-only keepsake artwork stays available at home and cannot enter outside attachments or dependencies.</INVARIANT>
   </MODULE_READER_ASSETS>
@@ -82,13 +105,20 @@
     <INTENT>Join probable tiles only in the family display, after independent life and document decisions.</INTENT>
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_only_recorded_events_open_a_card">Both people must be deceased in the family projection before the found card lends dates or papers.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-TREE-IDENTITIES"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-CARD-READING"/>
   </MODULE_READER_GRAPH>
+  <MODULE_READER_CARD_READING ID="MOD-READER-CARD-READING" FILE="src/familiar/reader/card_reading.py" STATE="IMPLEMENTED">
+    <INTENT>Deliver the reading card, its place forms and an owner-only file for raw notes.</INTENT>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">A note in the owner file is absent from the reader graph and shared cloud files.</INVARIANT>
+  </MODULE_READER_CARD_READING>
   <MODULE_READER_CLI ID="MOD-READER-CLI" FILE="src/familiar/reader/cli.py" STATE="IMPLEMENTED">
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-EXPORT"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-BOOK"/>
   </MODULE_READER_CLI>
   <MODULE_READER_EXPORT_CONTRACT ID="MOD-READER-EXPORT-CONTRACT" FILE="docs/reader-export.md" STATE="IMPLEMENTED"/>
-  <MODULE_READER_SHELL_BUILD ID="MOD-READER-SHELL-BUILD" FILE="reader-src/build.mjs" STATE="IMPLEMENTED"/>
+  <MODULE_READER_SHELL_BUILD ID="MOD-READER-SHELL-BUILD" FILE="reader-src/build.mjs" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The reader:shell command checks undefined names before bundling. The reader resolves its base at runtime, including for nested sites.</INVARIANT>
+  </MODULE_READER_SHELL_BUILD>
   <MODULE_READER_SERVER ID="MOD-READER-SERVER" FILE="src/familiar/reader/server.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="browser walk">The local server supports byte ranges for the films in its verified desk delivery.</INVARIANT>
   </MODULE_READER_SERVER>
@@ -103,7 +133,7 @@
   </MODULE_READER_BOOK>
   <MODULE_BOOK_STYLE ID="MOD-BOOK-STYLE" FILE="src/familiar/reader/book.css" STATE="IMPLEMENTED"/>
   <FEATURE_FAMILY_DESK ID="FEAT-FAMILY-DESK" STATE="IMPLEMENTED">
-    <INVARIANT REVIEW="browser walk">The owner issues personal logins on Access, with a tree person, role and optional email; the temporary password is shown once. Readers cannot retrieve the page or API.</INVARIANT>
+    <INVARIANT REVIEW="browser walk">The owner issues personal logins on Access, with a tree person, role and optional email; a permanent password is shown once on issue or reset. Readers cannot retrieve the page or API.</INVARIANT>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-DESK-ACCESS"/>
     <INVARIANT REVIEW="engine lead">Only the explicit sign-in action starts state/PKCE; anonymous resource redirects leave an in-flight login untouched. Person IDs remain in signed JSON without HTTP-header character restrictions.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Opt-in Cognito personal publication authenticates every cache hit with a signed expiring cookie and a revocable identity version; reader roles cannot retrieve owner research or other people's feedback. Local and default shared desks retain their behavior.</INVARIANT>
@@ -145,17 +175,30 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-DESK-TREE-ADD-STYLE"/>
   </FEATURE_FAMILY_DESK>
   <MODULE_DESK_MODEL ID="MOD-DESK-MODEL" FILE="src/familiar/desk/model.py" STATE="IMPLEMENTED"/>
-  <MODULE_DESK_ACCOUNTS ID="MOD-DESK-ACCOUNTS" FILE="src/familiar/desk/accounts.py" STATE="IMPLEMENTED"/>
+  <MODULE_DESK_ACCOUNTS ID="MOD-DESK-ACCOUNTS" FILE="src/familiar/desk/accounts.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Terminal and web issue the same readable permanent password format with one private handoff. The CLI keeps no handout.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-ISSUE"/>
+  </MODULE_DESK_ACCOUNTS>
+  <MODULE_DESK_ISSUE ID="MOD-DESK-ISSUE" FILE="src/familiar/desk/issue.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Each issue uses independent random choices unrelated to family data.</INVARIANT>
+  </MODULE_DESK_ISSUE>
   <MODULE_PHOTO_CHOICES ID="MOD-PHOTO-CHOICES" FILE="src/familiar/desk/photo_choices.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">A signed person, a keeper acting on their word or a shared entry bound to the subject records an immutable, dated choice for family display.</INVARIANT>
   </MODULE_PHOTO_CHOICES>
-  <MODULE_DESK_ACCESS ID="MOD-DESK-ACCESS" FILE="src/familiar/desk/aws/accounts-access.py" STATE="IMPLEMENTED"/>
+  <MODULE_DESK_ACCESS ID="MOD-DESK-ACCESS" FILE="src/familiar/desk/aws/accounts-access.py" STATE="IMPLEMENTED">
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-ISSUE"/>
+  </MODULE_DESK_ACCESS>
   <MODULE_DESK_BUILD ID="MOD-DESK-BUILD" FILE="src/familiar/desk/build.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">If opening a hard link refreshes its change time, the server rechecks its bytes against the pinned digest and requires a stable inventory.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The local build always renders authored stories. Reusing the surrounding pages requires the same checked reader, research, history, listings, reply timing, languages and selected bytes, including films.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-INPUT-DIRECTORY"/>
+    <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">A home-only original and its treatments are absent from both signed-in cloud modes.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A shareable film can carry its author's sending line and the title cleared by the outside projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Both signed-in desk modes preserve described frames from the local display.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">A film and its credit rows stay on the family desk. Public demos carry neither.</INVARIANT>
     <INVARIANT TEST="tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory">The desk checks the MP4 fingerprint and requires every catalogued frame to clear public disclosure and every frame and music credit to clear distribution rights.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Both hosted modes exclude owner receipts from the common feedback projection.</INVARIANT>
+    <INVARIANT TEST="scripts/check_demo_visibility.py::check_public_desk">The demo profile matches the reviewed fields with just the two staged entry points. Both exist and their parts exclude the withheld assets.</INVARIANT>
     <INVARIANT TEST="scripts/check_demo_visibility.py::check_public_desk">Both demo modes consume the public projection. An invented teaching copy identifies itself and may precede independent reading.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Every desk language renders the same checked correspondence projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A build from a separate Git checkout names pending family inputs before work starts.</INVARIANT>
@@ -163,10 +206,14 @@
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-EXPORT"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-MODEL"/>
   </MODULE_DESK_BUILD>
-  <MODULE_DESK_CLI ID="MOD-DESK-CLI" FILE="src/familiar/desk/cli.py" STATE="IMPLEMENTED"/>
+  <MODULE_DESK_CLI ID="MOD-DESK-CLI" FILE="src/familiar/desk/cli.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only desk build and desk serve --build request supplemental page reuse. Cloud rebuilds take the full projection.</INVARIANT>
+  </MODULE_DESK_CLI>
   <MODULE_DESK_AWS ID="MOD-DESK-AWS" FILE="src/familiar/desk/aws.py" STATE="IMPLEMENTED">
     <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f5_undeclared_reader_fields_stay_private">Cloud mutations serialize per family with a crash-released kernel lock; personal uploads recheck entry after staging, and .state transition intent reconciles an accepted update with a lost response.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f5_undeclared_reader_fields_stay_private">Provisioning checks regional Lambda headroom and the existing feedback reservation before changing the stack.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Shared uploads stage no owner correspondence; sync deletes withdrawn files and waits for completed edge invalidation before opening shared entry.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A withdrawn guest scan closes its dependent generation before cleanup. Changing a door requires the current store version and door record.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-AWS-TEMPLATE"/>
   </MODULE_DESK_AWS>
   <MODULE_DESK_AWS_TEMPLATE ID="MOD-DESK-AWS-TEMPLATE" FILE="src/familiar/desk/aws/stack.yaml" STATE="IMPLEMENTED">
@@ -179,6 +226,7 @@
   <MODULE_DESK_STYLE ID="MOD-DESK-STYLE" FILE="src/familiar/desk/assets/desk.css" STATE="IMPLEMENTED"/>
   <MODULE_DESK_PAGES ID="MOD-DESK-PAGES" FILE="src/familiar/desk/pages.py" STATE="IMPLEMENTED"/>
   <MODULE_DESK_SHOW ID="MOD-DESK-SHOW" FILE="src/familiar/desk/show.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A story-only commit can reuse the investigation. A change to its tracked history invalidates it and a failed history query cannot supply a reusable projection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Historical research labels use the shared life assessment; merged events cannot release a protected participant.</INVARIANT>
     <!-- Line fronts show checked reader names, historical version labels and aggregate coverage counts. -->
   </MODULE_DESK_SHOW>
@@ -188,6 +236,7 @@
     <INVARIANT REVIEW="engine lead">Login actions use the local origin and a server-generated page outside every published artifact.</INVARIANT>
   </MODULE_DESK_SERVER>
   <MODULE_DESK_FEEDBACK ID="MOD-DESK-FEEDBACK" FILE="src/familiar/desk/feedback.py" STATE="IMPLEMENTED"/>
+  <MODULE_PAPER_WITHDRAWALS ID="MOD-PAPER-WITHDRAWALS" FILE="src/familiar/instance/paper_withdrawals.py" STATE="IMPLEMENTED"/>
   <MODULE_RECEIVED_SCAN ID="MOD-RECEIVED-SCAN" FILE="src/familiar/reader/received_scan.py" STATE="IMPLEMENTED">
     <REL TYPE="DEPENDS_ON" TARGET="MOD-READER-SCANS"/>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-DESK-ATTACHMENTS"/>

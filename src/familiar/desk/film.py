@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 from familiar.reader.assets import bind_image_origin, contained
 
 
-MAX_BYTES = 8_000_000
+MAX_BYTES = 24_000_000
+MAX_SECONDS = 90
 OPEN_LICENSES = {'cc0', 'cc0-1.0', 'public domain', 'cc by 4.0', 'cc-by-4.0', 'cc by 3.0', 'cc-by-3.0'}
 
 
@@ -38,7 +39,7 @@ def _mp4(data):
     # Accept a bounded ISO base media file with a movie and media data. A film
     # is intentionally supplied as a finished export, never as an uploaded source.
     if not 16 <= len(data) <= MAX_BYTES or data[4:8] != b'ftyp':
-        raise ValueError('Supply a finished MP4 film no larger than 8 MB')
+        raise ValueError(f'Supply a finished MP4 film no larger than {MAX_BYTES // 1_000_000} MB')
     boxes = set()
     at = 0
     while at + 8 <= len(data):
@@ -99,8 +100,8 @@ def _frames(instance, manifest, rows):
             if not isinstance(row, dict) or set(row) != {'at', 'picture'} or not isinstance(row['picture'], str):
                 raise ValueError('List every frame with at and a picture key from pictures.json')
             at, key = row['at'], row['picture']
-            if type(at) not in (int, float) or not 0 <= at <= 35 or frames and at < frames[-1][0]['at']:
-                raise ValueError('Frame times must be in order and between 0 and 35 seconds')
+            if type(at) not in (int, float) or not 0 <= at <= MAX_SECONDS or frames and at < frames[-1][0]['at']:
+                raise ValueError(f'Frame times must be in order and between 0 and {MAX_SECONDS} seconds')
             image = catalogue.picture(key, manifest.name)
             if image is None:
                 raise ValueError(f'Frame {at:g}s: register picture {key!r} in pictures.json with its image file')
@@ -136,30 +137,59 @@ def _outside_frames(instance, films):
     outside = restrict_graph(instance, graph, paper_words=paper_words)['feeds']
     shown = outside[-1]['chapters']
 
-    def check(image, projected):
-        asset = image.get('asset')
-        if (not asset or projected.get('asset') != asset or asset.lstrip('/') in hidden
-                or image.get('family_only') or image.get('unidentified_people')):
-            return 'the picture or its paper is withheld outside the family'
-        if 'subjects' not in image and not (image.get('record') or image.get('_image_records')) and asset.lstrip('/') not in photos:
-            return 'its subjects are undeclared'
-        if not (image.get('holder') or image.get('credit')) or not _distribution(image):
-            return 'its rights do not allow distributing the cut'
-        for part in ('orig', 'ours'):
-            if part in image:
-                child = image[part] if isinstance(image[part], dict) else {'asset': image[part]}
-                visible = projected.get(part, {})
-                if reason := check(child, visible if isinstance(visible, dict) else {'asset': visible}):
-                    return reason
-        return None
-
-    decisions = [check(image, next(iter(chapter.get('figures', [])), {}))
+    decisions = [frame_denial(image, next(iter(chapter.get('figures', [])), {}), photos, hidden)
                  for (_, _, image), chapter in zip(films, shown, strict=True)]
     titles = {feed['id']: feed.get('title', {}) for feed in outside[:-1]}
     return iter(decisions), titles, paper_words
 
 
-def desk_films(instance, graph, inputs):
+def frame_denial(image, projected, photos, hidden):
+    asset = image.get('asset')
+    if (not asset or projected.get('asset') != asset or asset.lstrip('/') in hidden
+            or image.get('family_only') or image.get('unidentified_people')):
+        return 'the picture or its paper is withheld outside the family'
+    if 'subjects' not in image and not (image.get('record') or image.get('_image_records')) and asset.lstrip('/') not in photos:
+        return 'its subjects are undeclared'
+    if not (image.get('holder') or image.get('credit')) or not _distribution(image):
+        return 'its rights do not allow distributing the cut'
+    for part in ('orig', 'ours'):
+        if part in image:
+            child, visible = image[part], projected.get(part, {})
+            if reason := frame_denial(child if isinstance(child, dict) else {'asset': child},
+                                      visible if isinstance(visible, dict) else {'asset': visible}, photos, hidden):
+                return reason
+    return None
+
+
+def read_film(instance, feed_id, manifest, film, inputs):
+    name = f'films/{feed_id}.mp4'
+    if film['asset'] != '/' + name:
+        raise ValueError('Film asset must be /' + name)
+    caption = film['caption']
+    lines = list(caption.values()) if isinstance(caption, dict) else [caption]
+    if not lines or not all(isinstance(line, str) and line.strip() for line in lines):
+        raise ValueError('A film needs a line under its poster')
+    media = contained(instance.path('media'), name)
+    with media.open('rb') as handle:
+        mp4 = _mp4(handle.read(MAX_BYTES + 1))
+    if film.get('sha256') != sha256(mp4).hexdigest():
+        raise ValueError('sha256 must match the approved MP4; review the finished file and record its SHA-256')
+    inputs[media] = mp4
+    frames = _frames(instance, manifest, film.get('frames'))
+    music = film.get('music', [])
+    output = {'asset': film['asset'], 'caption': caption, 'frames': [credit for credit, _, _ in frames],
+              'music': _credits(music)}
+    findings = [f"music ({row['title']}): its rights do not allow distributing the cut"
+                for row in music if not _distribution(row)]
+    try:
+        if _sound_track(mp4) and not music:
+            findings.append('the MP4 contains a sound track with no music credits')
+    except ValueError as error:
+        findings.append(f'the MP4 sound tracks could not be checked: {error}')
+    return output, frames, findings, mp4
+
+
+def desk_films(instance, graph, inputs, *, warnings=None):
     """Add only named films of the feeds in the checked desk generation."""
     files = {}
     pending = []
@@ -169,32 +199,11 @@ def desk_films(instance, graph, inputs):
         raw = inputs[manifest] = manifest.read_bytes() if manifest.is_file() else None
         if raw is None:
             continue
-        name = f'films/{feed_id}.mp4'
         try:
             film = json.loads(raw)
-            if film['asset'] != '/' + name:
-                raise ValueError('Film asset must be /' + name)
-            caption = film['caption']
-            lines = list(caption.values()) if isinstance(caption, dict) else [caption]
-            if not lines or not all(isinstance(line, str) and line.strip() for line in lines):
-                raise ValueError('A film needs a line under its poster')
-            media = contained(instance.path('media'), name)
-            with media.open('rb') as handle:
-                mp4 = _mp4(handle.read(MAX_BYTES + 1))
-            if film.get('sha256') != sha256(mp4).hexdigest():
-                raise ValueError('sha256 must match the approved MP4; review the finished file and record its SHA-256')
-            files[name] = inputs[media] = mp4
-            frames = _frames(instance, manifest, film.get('frames'))
-            music = film.get('music', [])
-            feed['film'] = {'asset': film['asset'], 'caption': caption, 'frames': [credit for credit, _, _ in frames],
-                            'music': _credits(music)}
-            audio_findings = [f"music ({row['title']}): its rights do not allow distributing the cut"
-                              for row in music if not _distribution(row)]
-            try:
-                if _sound_track(mp4) and not music:
-                    audio_findings.append('the MP4 contains a sound track with no music credits')
-            except ValueError as error:
-                audio_findings.append(f'the MP4 sound tracks could not be checked: {error}')
+            film_view, frames, audio_findings, mp4 = read_film(instance, feed_id, manifest, film, inputs)
+            feed['film'] = film_view
+            files[film_view['asset'][1:]] = mp4
             pending.append((feed, frames, audio_findings))
             if share_text := film.get('shareText'):
                 lines = list(share_text.values()) if isinstance(share_text, dict) else [share_text]
@@ -226,5 +235,9 @@ def desk_films(instance, graph, inputs):
             elif title := {lang: text for lang, text in titles.get(feed['id'], {}).items() if text.strip()}:
                 feed['film']['shareTitle'] = title
             for reason in blocked:
-                print(f"{feed['id']}/film.json: family playback only, {reason}", file=sys.stderr)
+                message = f"{feed['id']}/film.json: family playback only, {reason}"
+                if warnings is None:
+                    print(message, file=sys.stderr)
+                else:
+                    warnings.append(message)
     return files

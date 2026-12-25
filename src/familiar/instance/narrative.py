@@ -34,11 +34,10 @@ LIVES_IN = re.compile(r'\b(?:живут|прожива\w*|live in|mieszkaj\w*|bo
 def prose_review(instance, feed):
     """Find review candidates without deciding whom a sentence is about."""
     from familiar.checks.engine import _known_people, life_status, strings
-    from .gate import shared
-    from .subjects import protected_names
+    from .subjects import names_in_text
 
     known = _known_people(instance)
-    match = shared(instance, 'public-protected-names', lambda: protected_names(instance, include_short=True))
+    named = names_in_text(instance)
     current_year = date.today().year
 
     def protected(ids):
@@ -46,7 +45,7 @@ def prose_review(instance, feed):
 
     def reason(text, recent_chapter=False):
         if DETAIL.search(text):
-            if match.search(text):
+            if named(text):
                 return 'protected name near a date, age or place cue'
             if RELATIVE.search(text) and (AGE.search(text) or any(
                     int(year) >= current_year - 100 for year in YEAR.findall(text))):
@@ -94,7 +93,7 @@ def text_sources(value):
     return sources
 
 
-def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: False):
+def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: False, omissions=None):
     from familiar.checks.engine import _known_people, life_status, load
     from familiar.reader.experiences import game_sources
 
@@ -146,10 +145,20 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
             for child in value:
                 nodes(child)
 
+    def blocked(cited):
+        if host_private:
+            return False
+        if omissions is None:
+            return any(map(withheld, cited))
+        closed = set(filter(withheld, cited))
+        if closed:
+            omissions.setdefault((feed['id'], chapter['id'], field), set()).update(closed)
+        return bool(closed)
+
     def show(block, defaults=(), sources=()):
         people = block['people']
         cited = text_sources(block) or (sources if not people else ())
-        return not restricted(people or defaults) and (host_private or not any(map(withheld, cited)))
+        return not restricted(people or defaults) and not blocked(cited)
 
     def withhold_game(game):
         return not host_private and any(map(withheld, game_sources(game)))
@@ -184,7 +193,7 @@ def restrict_feed(instance, feed, *, host_private=False, withheld=lambda ref: Fa
                     for lang in instance.languages}
                 if field == 'text_kids' and chapter.get('kids'):
                     chapter['kids']['text'] = chapter[field]
-            elif chapter.get(field) and (restricted(defaults) or not host_private and any(map(withheld, sources))):
+            elif chapter.get(field) and (restricted(defaults) or blocked(sources)):
                 chapter.pop(field)
         for field in ('facts', 'variants', 'places', 'extras', 'links', 'kids'):
             if not chapter.get(field):

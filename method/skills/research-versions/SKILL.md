@@ -133,7 +133,7 @@ different row. Verify role, date and name on the image, and distinguish a case's
 date from the event date. A viewer's 401 concerns that request; it alone does not
 prove the browser is signed out. Preserve the normal viewer URL and frame; if
 needed, check login in the ordinary interface without repeating image requests.
-An explicit login challenge goes to the host. Basis: the same guide,
+An explicit login challenge goes to the owner. Basis: the same guide,
 references/source-strategy.md:125 and references/browser-and-captcha.md:120–122;
 these outside observations do not attest another site's index or access.
 
@@ -154,7 +154,7 @@ Closing is a justified decision, including synthesis without a single direct
 bridge; it does not certify neighbouring links. If unresolved, give the best
 supported version and its status, or an explicit tie, without promoting it to
 an accepted card fact. A pause stops searching, not telling: a leading version
-at half or more is what the story tells as "most likely so". A route failure closes that route, not the question.
+at half or more is told plainly, with its weight and grounds in More. A route failure closes that route, not the question.
 These are executable case states. A closed case requires an outcome; waiting
 requires reason, resumes_on and holder. Use the canonical case form.
 
@@ -172,4 +172,17 @@ v1.46.0, SKILL.md:254–255.
 
 | Command | Gives | State |
 |---|---|---|
-| `familiar rules for` | resolved rules for the current role | present |
+| `familiar rules for researcher` | resolved rules for the current role | present |
+
+## Moving workshop notes off a person card
+
+A researcher or editor with write access to the family may file an existing
+workshop note with `research workshop-note PERSON LABEL --author ID --reason "…"`.
+The check accepts marked search traces, index coverage, source locators and
+notes about a register's language or fields. A legacy
+working-version instruction must have its sources cited separately by card facts
+or events. A personal claim still requires a documentary decision. The original
+text, sources, actor and reason stay in the family's contribution. Use
+`research restore-workshop-note CONTRIBUTION --author ID --reason "…"` to restore it.
+For several notes with the same reason, use `research workshop-note --batch FILE`
+with the author and reason. Each row gives `person`, `label` and optional `text`.

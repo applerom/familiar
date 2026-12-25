@@ -1,0 +1,13 @@
+schema_version = 1
+
+[pack]
+id = "world-history"
+kind = "region"
+title = "Historical comparisons across territories"
+version = "1.0.0"
+updated = 2026-12-05
+territory = "Comparative observations with the actual location specified on each card"
+countries = []
+years = [1793, 1949]
+record_languages = ["en", "ru"]
+files = { reference = "index.toml" }

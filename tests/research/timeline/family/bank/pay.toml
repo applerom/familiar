@@ -1,0 +1,13 @@
+[[series]]
+id = "pay"
+title = "Mill wages"
+unit = "dollars"
+where = "Quarry Bend"
+basis = "Town ledger"
+holds = "One mill"
+lenses = ["livelihood"]
+
+[series.values]
+"1920" = 1
+"1921-03" = 2
+"1921-04" = 3

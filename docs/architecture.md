@@ -104,7 +104,7 @@ was adopted from other projects is recorded where it landed (`method/NOTICE.*`,
 | Family settings, languages, packs | `<family>/familiar.toml` | plain text, versioned with the family |
 | Display boundaries (life status, documents, addresses, desk access) | `<family>/family/` | family data, read by the gate |
 | Desk address, shared login and password, stack ids | `<family>/.secrets/desk.txt` | written by `desk provision`; git-ignored; never printed |
-| First-sign-in passwords of personal logins | issued by `desk user add\|reset`: shown once and kept in `<family>/.secrets/desk-user-<login>.json`; issued on the Access page: shown once in the browser, stored nowhere locally | valid for a limited time, replaced at first sign-in |
+| Passwords of personal logins | Shown once in the terminal or owner form. The CLI clears the transient AWS input after the call. Earlier private copies may remain in `.secrets/`. | Permanent on issue. The host can reset the password or revoke access. |
 | Who confirmed which page, and the host's desk decisions | `<family>/.state/attestations.json` and neighbours | not derivable; `.state/` is left out of the family's version control, so it must be in the backup |
 | AWS account access | the AWS CLI's own store (profile, SSO) | the family names only the profile in `[publication]` |
 | Logins to archives and genealogy sites | the host's browser profile or the agent's environment | never in the family, never in the engine |
@@ -127,7 +127,7 @@ Personal logins are issued by the host, never by self-registration:
 - from the command line or through the agent — `familiar desk user add|list|reset|disable|enable|remove`;
 - from the published desk itself — the **Access** page, visible to the
   `owner` role: find a person in the tree, issue a login, hand over the
-  one-time password, reset or disable it later.
+  password in private and later reset the password or disable access.
 
 So a host who set Familiar up with an agent can afterwards hand out and revoke
 logins from a phone, without the agent. There is no separate administration
@@ -135,11 +135,11 @@ site, no e-mail invitations and no roles beyond `owner` and `reader`
 ([details](family-desk.md)).
 
 A relative with a personal `reader` login sees the same living-person information
-as the host in the desk: everything the family knows except living people's
-documents and addresses; the host makes this choice when issuing access to the
-accepted private dataset in `family/desk-access.json`. Service pages and
-correspondence remain owner-only. Public output without a login carries only
-living people's names and kinship.
+as the host in the desk: everything the family knows, including held papers and
+their readings, except structured addresses; the host makes this choice when
+issuing access to the accepted private dataset in `family/desk-access.json`.
+Service pages and correspondence remain owner-only. Public output without a login
+carries only living people's names and kinship.
 
 ## Data flow in one line
 

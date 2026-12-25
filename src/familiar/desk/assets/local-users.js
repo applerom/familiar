@@ -40,8 +40,8 @@ async function refresh() {
     const name = document.createElement('strong');
     const details = document.createElement('small');
     name.textContent = user.name || user.username;
-    const role = {reader: 'читатель', owner: 'хозяин'}[user.role] || user.role;
-    const signIn = {CONFIRMED: 'пароль сменён', FORCE_CHANGE_PASSWORD: 'ждёт смены пароля'}[user.status] || 'вход не определён';
+    const role = {reader: 'читатель', owner: 'хозяин', guest:'гость · /g/'+user.guest_cut+'/'}[user.role] || user.role;
+    const signIn = {CONFIRMED: 'пароль действует', FORCE_CHANGE_PASSWORD: 'ждёт смены пароля'}[user.status] || 'вход не определён';
     details.textContent = [user.username, role, user.enabled ? signIn : 'вход выключен'].filter(Boolean).join(' · ');
     row.append(name, details);
     if (user.role === 'reader' && user.enabled) {
@@ -62,7 +62,7 @@ async function run(body) {
     if (body) {
       const result = await request(body);
       if (result.password) {
-        credentials.textContent = 'Логин: ' + result.username + '\nНачальный пароль: ' + result.password;
+        credentials.textContent = 'Логин: ' + result.username + '\nПароль: ' + result.password;
         handout.hidden = false;
       }
     }

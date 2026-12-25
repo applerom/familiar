@@ -1,12 +1,12 @@
+import {locales} from '../languages';
 import {inLanguage} from '../reader-profile';
 import {portraitOf,type Portrait} from './portrait';
 import type {Picture} from '../feed';
 import {termPhrase,kinshipLexicon,kinshipTerm} from './kinship';
-import {growth} from './growth';
-import {searchKey} from '../search';
+import {growth,growthIndex} from './growth';
 import type {Confirmation} from './confirmation';
 export type Row=Record<string,any>;
-export type Info={portrait?:Portrait;connector?:boolean;knot?:boolean;connectorNote?:string;connectorBasis?:Row;growth:ReturnType<typeof growth>;confirmation?:Confirmation;id:string;name:string;short:string;treeName:string;givenName?:string;clanSurname?:string;clan?:string;alt:string;note:string;fullName:string;providedName?:string;maidenSurname?:string;maidenShown:string;showMaiden:boolean;unknownSurname:boolean;isWoman:boolean;placeholder:boolean;unnamed?:boolean;story:boolean;surnameKey:string;birth?:number;death?:number;referenceYear?:number;referenceBaptism?:boolean;approx:boolean;guess?:BirthGuess;sex:'m'|'f'|'';place:string;life:string;placeRole:string;birthText:string;deathText:string;birthKind:string;deathKind:string;connectionNote:Row;connectionShort:Row;dateBasis:Row;dateReference:Row};
+export type Info={hidden?:boolean;portrait?:Portrait;pictureQuestion?:Row;connector?:boolean;knot?:boolean;connectorNote?:string;connectorBasis?:Row;growth:ReturnType<typeof growth>;confirmation?:Confirmation;id:string;name:string;short:string;treeName:string;givenName?:string;clanSurname?:string;clan?:string;alt:string;note:string;fullName:string;providedName?:string;maidenSurname?:string;maidenShown:string;readerName?:{birth:string;marriages:Record<string,string>};unknownSurname:boolean;isWoman:boolean;placeholder:boolean;unnamed?:boolean;story:boolean;surnameKey:string;birth?:number;death?:number;birthUnclear?:boolean;deathUnclear?:boolean;marriedThrough?:number;referenceYear?:number;referenceBaptism?:boolean;referenceText?:string;living?:boolean;approx:boolean;guess?:BirthGuess;sex:'m'|'f'|'';place:string;life:string;placeRole:string;birthText:string;deathText:string;birthKind:string;deathKind:string;dateReference:Row};
 export type TileDates={birth:string;death:string;possible:boolean};
 /** An orientation year the engine gives a person nobody recorded a birth for (setting tree.first_child_age); never a fact. */
 export type BirthGuess={year:number;exact:number;relation:'child'|'parent'|'spouse'|'sibling';anchors:{id:string;year:number;guessed:boolean;age:number;offset:number}[];told?:{year:number;kind:'military'|'marriage'|'baptism'|'event';latest:number;before:number}};
@@ -17,11 +17,13 @@ export type Relation={kind:'self'|'spouse'|'ancestor'|'descendant'|'collateral';
 /** A second way up: `via` may be the parent instead of the drawn one (`between`: a child of the possible ancestor `above`
  *  in the generation the link may skip; `other`: another candidate with its own weight). */
 export type Second={via:string;role:string;kind:'between'|'other';above?:string;weight?:number};
-export type Slot={id:string;status:string;role:string;likelihood?:string;weight?:number;sources?:string[];gap?:number;link?:Row;weak?:boolean;
+export type Slot={id:string;status:string;role:string;likelihood?:string;weight?:number;sources?:string[];gap?:number;link?:Row;weak?:boolean;alternative?:boolean;
  /** On the family's main line (`main_line` on the link): drawn as the main branch whatever its weight. */
  main?:boolean};
 /** Below 0.3 a link is not drawn, except the leading origin of a person with nobody above: one weak branch from 0.1. */
 export const WEAK_FLOOR=.1;
+const PARENT_FLOOR=.3;
+const belowParentFloor=(edge:{weight?:number})=>typeof edge.weight==='number'&&edge.weight<PARENT_FLOOR;
 /** Associations that place an ancestor above a person: possible_parent (no missing generations) and possible_ancestor. */
 const DESCENT=['possible_parent','possible_ancestor'];
 /** Generations missing between a person and a possible ancestor: the recorded number, or within a recorded range
@@ -33,11 +35,13 @@ export function missingGenerations(link:Row,below?:number,above?:number){
  return Math.floor((lo+hi)/2);
 }
 /** Visitor confidence is independent of the research workflow status. */
-export function connectionLevel(edge:{status?:string;likelihood?:string;weight?:number}){
- if(typeof edge.weight==='number')return edge.weight<.3?3:edge.weight<.5?2:1;
- return edge.status==='verified'||edge.status==='export'?1:edge.status==='hypothesis'&&edge.likelihood==='probable'?2:3;
+type Connection={status?:string;likelihood?:string;weight?:number;alternative?:boolean};
+export function connectionLevel(edge:Connection){
+ const level=typeof edge.weight==='number'?belowParentFloor(edge)?3:edge.weight<.5?2:1
+  :edge.status==='verified'||edge.status==='export'?1:edge.status==='hypothesis'&&edge.likelihood==='probable'?2:3;
+ return edge.alternative&&level===1?2:level;
 }
-export const connectionStatus=(edge:{status?:string;likelihood?:string;weight?:number})=>connectionLevel(edge)===3?'hypothesis':connectionLevel(edge)===2?'probable':typeof edge.weight==='number'?'export':edge.status||'export';
+export const connectionStatus=(edge:Connection)=>connectionLevel(edge)===3?'hypothesis':connectionLevel(edge)===2?'probable':typeof edge.weight==='number'?'export':edge.status||'export';
 const REJECTED=['rejected','disproved'];
 const RANK:Record<string,number>={verified:0,export:1,conflict:2,hypothesis:3};
 const rank=(s:string)=>RANK[s]??2;
@@ -49,27 +53,72 @@ const rank=(s:string)=>RANK[s]??2;
 export const BRANCH_COLORS=['#3d6db5','#b0457e','#4a3f94','#2a8794'];
 /** The same hues mixed 60/40 with the paper: blood kin of one line who are not direct ancestors (brothers, sisters, their descendants). */
 export const BRANCH_TINTS=['#87a3ca','#cc8ba9','#8f87b6','#7cb2b6'];
-export const NEUTRAL='#9fb09c';
+export const NEUTRAL='#9fb09c',PRIVATE_DOT='#70767b';
 export type Tone={line:number;kin:boolean;color:string};
 /** An imported tag, or a research event of that kind that is not a version. */
 const isEvent=(e:Row,tag:string,kind:string)=>e.tag===tag||(e.type===kind&&![...REJECTED,'hypothesis'].includes(e.status));
-const birthCandidate = (e: Row) => [e.status,e.confidence,e.testimony].some(claim =>
+const dateCandidate = (e: Row) => [e.status,e.confidence,e.testimony].some(claim =>
  ['candidate','possible','probable','hypothesis'].includes(claim));
-function birthFromEvent(events: Row[], sources: Record<string, Row>) {
+const visibleSource=(source?:Row)=>Object.entries(source||{}).some(([key,value])=>
+ !['id','kind','_research_trace'].includes(key)&&!!value);
+function recordedDateEvent(events:Row[], sources:Record<string,Row>, tags:string[], kind:string, roles:string[]) {
  const suitable = events.filter(event => {
-  if ((event.tag !== 'BIRT' && event.type !== 'birth') || !year(event.date)
-      || (event.role && !['child','son','daughter','infant'].includes(event.role))
+  if ((!tags.includes(event.tag) && event.type !== kind) || !year(event.date)
+      || (event.role && !roles.includes(event.role))
       || /^(EST|CAL|estimated|calculated)\b/i.test(event.date.trim())
       || [event.status,event.confidence,event.testimony].some(claim =>
        [...REJECTED,'declined','conflict','unknown','estimated','inferred','hearsay','draft','unverified','proposed'].includes(claim))
       || event.derived || event.identity || event.amendment || event.inferred || event.estimated || event.guess) return false;
   const refs = event.provenance?.length ? event.provenance : event.sources || [];
-  return (!birthCandidate(event) || refs.length > 0) && refs.every((id: string) =>
-   Object.entries(sources[id] || {}).some(([key,value]) => !['id','kind','_research_trace'].includes(key) && !!value));
+  return (!dateCandidate(event) || refs.length > 0) && refs.every((id:string)=>visibleSource(sources[id]));
  });
- return suitable.find(event => !birthCandidate(event)) || suitable[0];
+ return suitable.find(event => !dateCandidate(event)) || suitable[0];
+}
+const DATE_START=/^(?:(около|about|circa|około|cirka|≈|~)\s*)?(?:(?:\d{1,2}(?:\/\d{1,2})?[./-]\d{1,2}[./-]|\d{1,2}(?:\/\d{1,2})?\s+\p{L}{3,12}\s+))?([12]\d{3})(?:-\d{2}-\d{2})?(?!\d|\s*[-–—/]\s*\d)/iu;
+const EVENT_HEAD={
+ birth:/^(?:рождение(?: и (?:родители|смерть))?|birth|urodzenie|födelse)(?=\s*[·:–—(\d]|$)/iu,
+ baptism:/^(?:крещение|baptism|chrzest|dop)(?=\s*[·:–—(\d]|$)/iu,
+};
+const EVENT_VERB=/(?:^|[\s:])(?<verb>родил(?:ся|ась)|was born|urodził(?:a)? się|föddes|крещ[её]н(?:а)?|was bapti[sz]ed|ochrzczon[ay]|döptes)\s+(?:(?:в|in|w|år)\s+)?/giu;
+const BIRTH_VERB=/^(?:родил|was born|urodził|föddes)/iu;
+const firstWord=(name:string)=>name.toLocaleLowerCase().trim().match(/^\p{L}+/u)?.[0];
+/** Older cards state some dates in attributed facts. Read a date at the head of
+ *  a birth/baptism fact, or next to its verb in the card subject's own statement. */
+function datesFromFacts(person:Row,sources:Record<string,Row>){
+ const given=new Set([person.name,person.namePresentation?.display,...Object.values(person.namePresentation?.givenByLanguage||{}),
+  ...(person.names||[]).flatMap((n:Row)=>[n.given,n.display])].filter((n):n is string=>typeof n==='string').map(firstWord));
+ const dates={birth:new Set<string>(),baptism:new Set<string>()};
+ const take=(kind:keyof typeof dates,value:string)=>{
+  const found=DATE_START.exec(value.trim());
+  if(found)dates[kind].add((found[1]?'ABT ':'')+found[2]);
+ };
+ for(const fact of person.originalFacts||person.facts||[]){
+  if(!['verified','export'].includes(fact.status)||fact.derived||fact.detailOnly||dateCandidate(fact)
+     ||typeof fact.weight==='number'&&fact.weight<.5||!fact.sources?.some((sid:string)=>visibleSource(sources[sid])))continue;
+  const title=translated(fact.label,''),body=translated(fact.text,'');
+  const startsWithDate=(kind:keyof typeof dates)=>fact.eventType===kind||EVENT_HEAD[kind].test(title);
+  for(const kind of ['birth','baptism'] as const)if(startsWithDate(kind))take(kind,body);
+  if(fact.eventType&&!['birth','baptism'].includes(fact.eventType))continue;
+  // Limit prose to its opening statement, before later people or dates enter it.
+  const opening=body.split(/[.!?]\s/,1)[0];
+  for(const match of opening.matchAll(EVENT_VERB)){
+   const prefix=opening.slice(0,match.index).split(/[:;]/).map(part=>part.trim()).filter(Boolean).at(-1)||'';
+   const first=firstWord(prefix);
+   const kind=BIRTH_VERB.test(match.groups!.verb)?'birth':'baptism';
+   const sameDate=kind==='baptism'&&startsWithDate('baptism')&&/^родил(?:ся|ась)\s+\d{1,2},$/iu.test(prefix);
+   if(prefix&&!sameDate&&!(first&&given.has(first)&&!/[’']s\b|\b(?:son|daughter|child)\s+of\b/i.test(prefix)))continue;
+   take(kind,opening.slice(match.index+match[0].length));
+  }
+ }
+ return {
+  birth:dates.birth.size===1?[...dates.birth][0]:undefined,
+  baptism:dates.baptism.size===1?[...dates.baptism][0]:undefined,
+ };
 }
 function year(date:string){const m=/\b(\d{4})\b/.exec(date||'');return m?+m[1]:undefined}
+// A compact label can lose a decade, a range or a bound. Do not turn its first
+// four digits into a birthday or the last year of a life.
+const singleYear=/^(?:\d{4}(?:-\d\d(?:-\d\d)?)?|(?:\d{1,2} )?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d{4})$/i;
 function splitName(name:string){const i=name.indexOf(' · ');return i<0?{main:name,note:''}:{main:name.slice(0,i),note:name.slice(i+3)}}
 const COUNTRIES=new Set(['беларусь','белоруссия','belarus','białoruś','польша','polska','poland','россия','russia','российская империя','russian empire','литва','lithuania','lietuva','ссср','ussr','usa','сша','united states','united states of america','germany','германия','deutschland']);
 export function shortPlace(place:string){const parts=(place||'').split(/[,;]/).map(p=>p.trim()).filter(p=>p&&!COUNTRIES.has(p.toLocaleLowerCase().replace(/\.$/,''))).map(p=>p.replace(/\s+(Польша|Polska|Poland|Беларусь|Belarus)$/i,''));return (parts.find(p=>!/(область|обл\.|район|р-н|губерния|powiat|województwo)/i.test(p))||parts[0]||'').replace(/\s*\(.*$/,'').trim()}
@@ -88,55 +137,24 @@ export function yearSpan(date:string):[number,number]|undefined{
 const spanText=([a,b]:[number,number])=>`${a}/${Math.floor(a/100)===Math.floor(b/100)?String(b).slice(2):b}`;
 /** Birth and death joined by a dash; spaced when a side is itself a span ("≈1925 – 1941/45"). */
 const lifeSpan=(b:string,d:string)=>/\//.test(b+d)?`${b||'…'} – ${d||'…'}`:`${b||'…'}–${d||'…'}`;
-function compactDate(date:string){const y=year(date);if(y===undefined)return '';const q=(date||'').trim();const span=yearSpan(q);if(span)return spanText(span);return APPROX_DATE.test(q)?'≈'+y:/^(BEF|до)/i.test(q)?'BEF '+y:/^(AFT|после)/i.test(q)?'AFT '+y:String(y)}
+export function compactDate(date:string){const y=year(date);if(y===undefined)return '';const q=(date||'').trim();const span=yearSpan(q);if(span)return spanText(span);return APPROX_DATE.test(q)?'≈'+y:/^(BEF|до)/i.test(q)?'BEF '+y:/^(AFT|после)/i.test(q)?'AFT '+y:String(y)}
 export const translated=(value:any,lang:string)=>inLanguage(value,lang);
-/** "1974–…" for the dead or the long-ago born; "род. 1974" for someone born in living memory with no death recorded. */
 function referenceLabel(person:Info,labels:Row){
- if(person.birth||person.death||!person.referenceYear)return '';
- if(person.referenceBaptism)return [labels.placeRoles?.baptism?.replace(/:$/,''),person.referenceYear].filter(Boolean).join(' ');
+ if(person.birth||!person.referenceYear)return '';
+ if(person.referenceBaptism)return [labels.placeRoles?.baptism?.replace(/:$/,''),person.referenceText||person.referenceYear].filter(Boolean).join(' ');
+ if(person.death)return '';
  return [person.referenceYear,labels.docMention].filter(Boolean).join(' · ');
 }
-export function lifeLabel(p:Info,labels:Row,lang:string){const reference=referenceLabel(p,labels);if(reference)return reference;const b=p.birthText?humanText(p.birthText,lang):'',d=p.deathText?humanText(p.deathText,lang):'';if(b&&!d&&labels.born)return `${labels.born} ${b}`;return b||d?lifeSpan(b,d):translated(p.dateReference,lang)}
-const approximateDate=(date:string)=>{const text=compactDate(date);return text&&!text.startsWith('≈')?'≈'+text:text};
-type GuessWords={rel:Record<BirthGuess['relation'],[string,string,string]>;age:(g:string,n:number)=>string;spouse:(g:string,n:number)=>string;sibling:string;guessed:string;rounded:(calculation:string,year:number)=>string;later:string;told:Record<NonNullable<BirthGuess['told']>['kind'],(y:number,latest:number)=>string>};
-const ruYears=(n:number)=>n%10===1&&n%100!==11?'год':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'года':'лет';
-const plYears=(n:number)=>n===1?'rok':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'lata':'lat';
-const GUESS:Record<string,GuessWords>={
- ru:{rel:{child:['сын','дочь','ребёнок'],parent:['отец','мать','родитель'],spouse:['муж','жена','супруг'],sibling:['брат','сестра','брат или сестра']},
-  age:(g,n)=>`${g==='m'?'отцу':g==='f'?'матери':'родителю'} при первом ребёнке тогда обычно было около ${n} ${n%10===1&&n%100!==11?'года':'лет'}`,
-  spouse:(g,n)=>n===0?'супруги тогда обычно бывали ровесниками':`${g==='f'?'жёны':g==='m'?'мужья':'супруги'} тогда обычно бывали ${n>0?'моложе':'старше'} ${g==='f'?'мужей':g==='m'?'жён':'друг друга'} на ${Math.abs(n)} ${ruYears(Math.abs(n))}`,
-  sibling:'братья и сёстры обычно близки по возрасту',guessed:'тоже оценка',rounded:(c,y)=>`Расчёт даёт ${c}. После округления — около ${y} года.`,later:'Найдётся запись — год заменится.',
-  told:{military:(y,n)=>`В ${y} году он уже солдат, значит, родился не позже ${n}-го.`,marriage:(y,n)=>`В ${y} году была свадьба, значит, год рождения не позже ${n}-го.`,baptism:y=>`Крещение — ${y} год.`,event:y=>`На карточке уже назван ${y} год.`}},
- pl:{rel:{child:['syn','córka','dziecko'],parent:['ojciec','matka','rodzic'],spouse:['mąż','żona','małżonek'],sibling:['brat','siostra','rodzeństwo']},
-  age:(g,n)=>`${g==='m'?'ojciec miał':g==='f'?'matka miała':'rodzic miał'} wtedy przy pierwszym dziecku zwykle około ${n} lat`,
-  spouse:(g,n)=>n===0?'małżonkowie byli wtedy zwykle rówieśnikami':g==='f'?`żony były wtedy zwykle o ${Math.abs(n)} ${plYears(Math.abs(n))} ${n>0?'młodsze':'starsze'} od mężów`:`${g==='m'?'mężowie':'małżonkowie'} byli wtedy zwykle o ${Math.abs(n)} ${plYears(Math.abs(n))} ${n>0?'młodsi':'starsi'}${g==='m'?' od żon':''}`,
-  sibling:'rodzeństwo jest zwykle w zbliżonym wieku',guessed:'też szacunek',rounded:(c,y)=>`Z obliczenia wychodzi ${c}. Po zaokrągleniu jest to około ${y} roku.`,later:'Gdy znajdzie się zapis, zastąpi ten rok.',
-  told:{military:(y,n)=>`W ${y} roku był już żołnierzem, więc urodził się najpóźniej w ${n}.`,marriage:(y,n)=>`W ${y} roku był ślub, więc rok urodzenia to najpóźniej ${n}.`,baptism:y=>`Chrzest — ${y} rok.`,event:y=>`Karta wymienia już ${y} rok.`}},
- en:{rel:{child:['son','daughter','child'],parent:['father','mother','parent'],spouse:['husband','wife','spouse'],sibling:['brother','sister','sibling']},
-  age:(g,n)=>`a ${g==='m'?'father':g==='f'?'mother':'parent'} was then usually about ${n} at the first child`,
-  spouse:(g,n)=>n===0?'spouses were then usually of an age':`${g==='f'?'wives':g==='m'?'husbands':'spouses'} were then usually about ${Math.abs(n)} years ${n>0?'younger':'older'}`,
-  sibling:'brothers and sisters are usually close in age',guessed:'also a guess',rounded:(c,y)=>`The calculation gives ${c}. Rounded, that is about ${y}.`,later:'A record, once found, replaces this year.',
-  told:{military:(y,n)=>`In ${y} he was already a soldier, so he was born by ${n}.`,marriage:(y,n)=>`The wedding was in ${y}, so the birth was by ${n}.`,baptism:y=>`The baptism was in ${y}.`,event:y=>`The card already tells of ${y}.`}},
- sv:{rel:{child:['son','dotter','barn'],parent:['far','mor','förälder'],spouse:['make','maka','make eller maka'],sibling:['bror','syster','syskon']},
-  age:(g,n)=>`en ${g==='m'?'far':g==='f'?'mor':'förälder'} var då oftast omkring ${n} år vid första barnet`,
-  spouse:(g,n)=>n===0?'makar var då oftast jämngamla':`${g==='f'?'hustrur':g==='m'?'män':'makar'} var då oftast omkring ${Math.abs(n)} år ${n>0?'yngre':'äldre'}`,
-  sibling:'syskon är oftast nära i ålder',guessed:'också en uppskattning',rounded:(c,y)=>`Beräkningen ger ${c}. Avrundat blir det omkring ${y}.`,later:'När en uppteckning hittas ersätter den året.',
-  told:{military:(y,n)=>`År ${y} var han redan soldat, alltså född senast ${n}.`,marriage:(y,n)=>`Bröllopet stod ${y}, alltså född senast ${n}.`,baptism:y=>`Dopet var ${y}.`,event:y=>`Kortet berättar redan om ${y}.`}}};
-/** Why a guessed birth year is what it is: the dated relatives it rests on and the rule of the time, in plain words. */
-export function guessBasis(p:Info,m:{info:Record<string,Info>},lang:string){
- const g=p.guess;if(!g)return '';const w=GUESS[lang]||GUESS.en;const at=(s:string)=>s==='m'?0:s==='f'?1:2;
- const who=g.anchors.map(a=>{const i=m.info[a.id];return `${w.rel[g.relation][at(i?.sex||'')]} ${i?.short||'…'} — ${a.guessed?'≈':''}${a.year}${a.guessed?` (${w.guessed})`:''}`}).join(', ');
- const rule=g.relation==='child'?w.age(p.sex,g.anchors[0].age):g.relation==='spouse'?w.spouse(p.sex,g.anchors[0].age):g.relation==='sibling'?w.sibling:g.anchors.map(a=>w.age(m.info[a.id]?.sex||'',a.age)).join('; ');
- const anchor=g.anchors[0];
- const calculation=g.relation==='spouse'&&g.anchors.length===1&&anchor.age!==0&&anchor.year+anchor.age===g.exact
-  ?`${anchor.year} ${anchor.age<0?'−':'+'} ${Math.abs(anchor.age)} = ${g.exact}`:String(g.exact);
- const sentence=(s:string)=>s.slice(0,1).toLocaleUpperCase(lang)+s.slice(1)+'.';
- return [sentence(who),sentence(rule),g.told&&w.told[g.told.kind](g.told.year,g.told.latest),
-  Number.isFinite(g.exact)&&g.exact!==g.year&&w.rounded(calculation,g.year),w.later].filter(Boolean).join(' ');
+export function lifeLabel(p:Info,labels:Row,lang:string){
+ const b=humanText(p.birthText,lang),d=humanText(p.deathText,lang),reference=b?'':referenceLabel(p,labels);
+ if(reference)return d?lifeSpan(reference,d):reference;
+ if(b&&!d)return b; // a lone year is the birth year: no label, for the living and the dead alike
+ return b||d?lifeSpan(b,d):translated(p.dateReference,lang);
 }
+const approximateDate=(date:string)=>{const text=compactDate(date);return text&&!text.startsWith('≈')?'≈'+text:text};
 export function placeLabel(p:Info,labels:Row){return p.place?(p.placeRole&&p.placeRole!=='birth'?(labels.placeRoles?.[p.placeRole]||labels.placeRoles?.record)+' ':'')+p.place:''}
 export function lifeFactText(text:string,lang:string){const parts=(text||'').split(' · ');return humanText(parts.map((p,i)=>i>0?p.split(',').map(x=>x.trim()).filter(x=>!COUNTRIES.has(x.toLocaleLowerCase().replace(/\.$/,''))).join(', '):p).filter(p=>p&&p!=='…').join(' · '),lang)}
-const MAYBE:Record<string,string>={ru:kinshipLexicon('ru')!.maybe,pl:kinshipLexicon('pl')!.maybe,en:kinshipLexicon('en')!.maybe,sv:'möjligen '};
+const MAYBE:Record<string,string>={be:kinshipLexicon('be')!.maybe,uk:kinshipLexicon('uk')!.maybe,ru:kinshipLexicon('ru')!.maybe,pl:kinshipLexicon('pl')!.maybe,en:kinshipLexicon('en')!.maybe,sv:'möjligen '};
 /** The family surname a person is grouped under: a woman's own maiden surname when known, otherwise the surname shown. */
 const cleanSurname=(s:string)=>String(s||'').replace(/\s*[(\[].*$/,'').replace(/\?/g,'').trim();
 // The tile tells the card's name without the remarks an old import kept in brackets. A written surname the card
@@ -161,7 +179,15 @@ export function clanGenitive(s:string){if(!/^[А-ЯЁ][а-яё-]+$/.test(s))retu
  if(/(ский|цкий|ской|цкой|ская|цкая)$/.test(s))return s.replace(/(ий|ой|ая)$/,'их');
  if(/(ов|ев|ёв|ин|ын)$/.test(s))return s+'ых';if(/(ова|ева|ёва|ина|ына)$/.test(s))return s.slice(0,-1)+'ых';
  if(/(ич|ш|ж|щ|ч)$/.test(s))return s+'ей';return s}
-export function lineTitle(l:{id:string},model:Model,labels:Row){const i=model.info[l.id];const s=i?.surnameKey||i?.short?.split(' ').pop()||'';const t=String(labels.lineOf||'{s}');return t.replace('{s}',t.startsWith('Род ')?clanGenitive(s):t.startsWith('Ród ')?clanGenitivePl(s):s)}
+function familyGenitive(s:string,lang:string){
+ if(lang==='ru')return clanGenitive(s);
+ if(lang==='pl')return clanGenitivePl(s);
+ if(lang==='be')return s.replace(/([сц]к)(і|ая)$/,'$1іх').replace(/(оў|аў|еў|ёў|ін|ын)$/,m=>m.replace(/ў$/,'в')+'ых').replace(/(ов|ав|ев|ёв|ін|ын)а$/,'$1ых');
+ if(lang==='uk')return s.replace(/([сц]ьк)(ий|а)$/,'$1их').replace(/(ов|ев|єв|ін|ин)а?$/,'$1их');
+ return s;
+}
+export function lineHeading(surname:string,labels:Row){return String(labels.lineOf||'{s}').replace('{s}',familyGenitive(surname,labels.languageCode))}
+export function lineTitle(l:{id:string},model:Model,labels:Row){const i=model.info[l.id];return lineHeading(i?.surnameKey||i?.short?.split(' ').pop()||'',labels)}
 /** «Ród …» in Polish takes the family in the genitive plural: Korniejew → Korniejewów, Wrona → Wronów. */
 export function clanGenitivePl(s:string){if(!/^\p{Lu}[\p{Ll}-]+$/u.test(s))return s;
  if(/(ski|cki|dzki)$/.test(s))return s.slice(0,-1)+'ich';if(/(ska|cka|dzka)$/.test(s))return s.slice(0,-1)+'ich';
@@ -171,13 +197,26 @@ export function clanGenitivePl(s:string){if(!/^\p{Lu}[\p{Ll}-]+$/u.test(s))retur
 // A Russian given name in the genitive: жена Андрея, дочь Марии, сын Игоря.
 const nameGenitive=(s:string)=>!/^[А-ЯЁ][а-яё]+$/.test(s)?s:/ия$/.test(s)?s.slice(0,-1)+'и':/[гкхжчшщ]а$/.test(s)?s.slice(0,-1)+'и':/а$/.test(s)?s.slice(0,-1)+'ы':
  /я$/.test(s)?s.slice(0,-1)+'и':/вь$/.test(s)?s.slice(0,-1)+'и':/[йь]$/.test(s)?s.slice(0,-1)+'я':/[бвгджзклмнпрстфхцчшщ]$/.test(s)?s+'а':s;
-const possessive=(home:string,lang:string)=>lang==='en'?home+(/s$/i.test(home)?"'":"'s"):lang==='sv'?home+(/[sxz]$/i.test(home)?'':'s'):lang==='ru'?nameGenitive(home):home;
+function givenGenitive(name:string,lang:'be'|'uk'){
+ const irregular:Record<string,string>=lang==='be'?{Павел:'Паўла',Пётр:'Пятра',Леў:'Льва',Ігар:'Ігара',Любоў:'Любові'}:{Павло:'Павла',Петро:'Петра',Лев:'Лева',Ігор:'Ігоря',Любов:'Любові'};
+ if(irregular[name])return irregular[name];
+ if(!/^[А-ЯЁІЇЄҐЎ][а-яёіїєґў’']+$/.test(name))return name;
+ if(lang==='uk'){
+  if(/[іяє]я$/.test(name))return name.slice(0,-1)+'ї';
+  if(/[ао]$/.test(name))return name.slice(0,-1)+(name.endsWith('о')?'а':'и');
+ }else if(/а$/.test(name))return name.slice(0,-1)+(/[гкх]а$/.test(name)?'і':'ы');
+ if(/я$/.test(name))return name.slice(0,-1)+'і';
+ if(/[йь]$/.test(name))return name.slice(0,-1)+'я';
+ return /[бвгґджзклмнпрстфхцчшщ]$/.test(name)?name+'а':name;
+}
+const possessive=(home:string,lang:string)=>lang==='be'||lang==='uk'?givenGenitive(home,lang):lang==='en'?home+(/s$/i.test(home)?"'":"'s"):lang==='sv'?home+(/[sxz]$/i.test(home)?'':'s'):lang==='ru'?nameGenitive(home):home;
 export function withHome(word:string,home:string,labels:Row){const gen=labels.homeGenitive?.[home]||possessive(home,labels.languageCode);return labels.genitiveFirst?`${gen} ${word}`:`${word} ${gen}`}
 /** Genitive of a relation word: "прадеда", "бабушки", "двоюродного брата"; Polish from a table, English with 's. */
 export function genitive(word:string,lang:string){return genitive0(word,lang)}
 function genitive0(word:string,lang:string){
  if(lang==='en')return word+"'s";
  if(lang==='sv')return /[sxz]$/.test(word)?word:word+'s';
+ if(lang==='be'||lang==='uk')return kinshipLexicon(lang)!.genitive[word]||word;
  return word.split(' ').map(w=>{
   if(lang==='pl'){for(const [k,v] of Object.entries(kinshipLexicon('pl')!.genitive))if(w.endsWith(k))return w.slice(0,-k.length)+v;return w}
   for(const [k,v] of Object.entries(kinshipLexicon('ru')!.genitive))if(w.endsWith(k))return w.slice(0,-k.length)+v;
@@ -204,6 +243,7 @@ export function inLawWords(r:Relation,lang:string):{text:string;base:ReturnType<
  }
  if(!r.spouseOf||!r.g)return;
  const base=kinshipTerm(r.spouseOf,lang);if(!base)return;
+ if((lang==='be'||lang==='uk')&&!lexicon.genitive[base.word])return;
  const spouse=R.spouse[gi(r.g)];
  return {base,text:(r.sure?'':lexicon.maybe)+(lang==='en'?`${base.word}'s ${spouse}`:`${spouse} ${genitive0(base.word,lang)}`)};
 }
@@ -262,6 +302,7 @@ export function kinPhrase(k:Kin,labels:Row,lang:string){
 // A counted generation agrees with its number: 1 поколение, 3 поколения, 5 поколений; 1 generation; 2 pokolenia.
 const few=(n:number)=>n%10>=2&&n%10<=4&&(n%100<12||n%100>14);
 const agree=(text:string)=>text
+ .replace(/(\d+) (пакаленняў|поколінь)/g,(_,n,w)=>n+' '+(w==='поколінь'?(+n%10===1&&+n%100!==11||few(+n)?'покоління':w):+n%10===1&&+n%100!==11?'пакаленне':few(+n)?'пакаленні':w))
  .replace(/(\d+) поколений/g,(_,n)=>`${n} ${+n%10===1&&+n%100!==11?'поколение':few(+n)?'поколения':'поколений'}`)
  .replace(/(\d+) pokole(?:ń|nia|nie)(?![a-ząćęłńóśźż])/g,(_,n)=>`${n} ${+n===1?'pokolenie':few(+n)?'pokolenia':'pokoleń'}`)
  .replace(/(^|[^0-9])1 (generation)(s|er)(?![a-z])/g,'$11 $2');
@@ -282,7 +323,7 @@ function relWord(n:number,g:'m'|'f'|'',lang:string){
  return kinshipTerm({kind:'ancestor',n1:n,n2:0,g,sure:true},lang)?.word||substitute(kinshipLexicon(lang)?.fallback.ancestor||'',{n});
 }
 const MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-const WORDS:Record<string,{abt:string;bef:string;aft:string;from:string}>={ru:{abt:'≈',bef:'до',aft:'после',from:'с'},pl:{abt:'≈',bef:'przed',aft:'po',from:'od'},en:{abt:'≈',bef:'before',aft:'after',from:'from'},sv:{abt:'≈',bef:'före',aft:'efter',from:'från'}};
+const WORDS:Record<string,{abt:string;bef:string;aft:string;from:string}>=locales('model.WORDS',{ru:{abt:'≈',bef:'до',aft:'после',from:'с'},pl:{abt:'≈',bef:'przed',aft:'po',from:'od'},en:{abt:'≈',bef:'before',aft:'after',from:'from'},sv:{abt:'≈',bef:'före',aft:'efter',from:'från'}});
 /** Turns raw GEDCOM-style text ("20 JUN 1974", "ABT 1951", "@F500014@") into plain words. */
 export function humanText(text:string,lang:string){
  const w=WORDS[lang]||WORDS.ru;const fmt=(o:Intl.DateTimeFormatOptions,d:Date)=>new Intl.DateTimeFormat(lang,{...o,timeZone:'UTC'}).format(d);
@@ -302,9 +343,12 @@ export function humanText(text:string,lang:string){
 export type Model=ReturnType<typeof buildModel>;
 /** A document's own spelling of a name: it lives in the card's "More" with its source, never on a tile. */
 export const DOCUMENT_NAME_TYPES=['recorded','as-written','indexed'];
-const missingNames = new Set(['имя не записано', 'imienia nie zapisano', 'name not recorded', 'namnet är inte antecknat']);
+const missingNames = new Set(['имя не записано', 'imienia nie zapisano', 'name not recorded', 'namnet är inte antecknat', 'імя не запісана', 'ім’я не записано']);
 export const isPerson = (info?: Info): info is Info => !!info && !info.placeholder && !info.knot;
+/** A private card remains a place on the tree, never a search or list entry. */
+export const isListed = (info?: Info): info is Info => isPerson(info) && !info.hidden;
 
+const byName=new Intl.Collator('ru').compare;
 function pruneLooseKnots(info: Record<string, Info>, data: Row) {
  const links = new Map<string, Set<string>>();
  const join = (a: string, b: string) => {
@@ -341,49 +385,95 @@ function pruneLooseKnots(info: Record<string, Info>, data: Row) {
 
 /** The name in the reader's language, when the family has one for this person; otherwise the family's main name. */
 const localName=(np:Row,lang:string)=>{const v=lang&&np.byLanguage?.[lang];return typeof v==='string'?v.replace(/\s+/g,' ').trim():''};
-export function buildModel(data:Row,labels:Row={}){
+function nameInFamily(person:Info,spouse?:string){
+ const form=person.readerName;
+ if(!form)return {name:person.short,tree:person.treeName,maiden:person.maidenShown,other:[] as string[]};
+ const surname=spouse?form.marriages[spouse]:'';
+ const name=spouse?(surname?[person.givenName,surname].filter(Boolean).join(' '):form.birth||person.short):person.short;
+ const maiden=person.maidenSurname&&(form.birth?name!==form.birth:!name.endsWith(person.maidenSurname))?person.maidenSurname:'';
+ const other=[...new Set(Object.values(form.marriages))].filter(s=>s!==surname && (spouse||name!==[person.givenName,s].filter(Boolean).join(' ')));
+ return {name,tree:name,maiden,other};
+}
+export function buildModel(data:Row,labels:Row={},pairs?:{id:string;link:Row}[]){
  const info:Record<string,Info>={};
+ const index=growthIndex(data);
+ const husbands=new Set<string>((data.families||[]).map((f:Row)=>f.husband));
+ const wives=new Set<string>((data.families||[]).map((f:Row)=>f.wife));
  for(const [id,p] of Object.entries<Row>(data.people)){
-  const {main,note}=splitName(p.name||'');const np={...p.namePresentation};const local=localName(np,labels.languageCode);
+  const hidden=!!data.clans&&!p.name;
+  const {main,note}=splitName(p.name||'');const np={...p.namePresentation};const lang=labels.languageCode;const local=localName(np,lang);
+  const clan=np.readerClan||p.surnameDisplay?.clan;
+  const birthSurname=np.birthSurnameByLanguage?.[lang];
+  const birthName=np.birthNameByLanguage?.[lang];
+  const marriages=Object.fromEntries(Object.entries<Row>(np.marriedBySpouse||{}).flatMap(([spouse,forms])=>forms[lang]?[[spouse,String(forms[lang])]]:[]));
+  // A cut may permit the maiden surname but withhold the full birth name.
+  const readerName=birthName!==undefined||birthSurname?{birth:birthName||'',marriages}:undefined;
   const mainShort=String(np.display||main).replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
   if(local){np.display=local;np.full=local}
   const ownerLabel=typeof p.placeholder==='string'&&p.placeholder.trim()?p.placeholder:'';
   const connector=!!ownerLabel&&!(p.names||[]).some((n:Row)=>n.given?.trim());
   // Explicit display decisions win; otherwise use sex or the recorded family role.
-  np.isWoman??=p.sex==='f'||p.sex==='F'||(data.families||[]).some((f:Row)=>f.wife===id);
-  const display=ownerLabel||np.display||main||labels.unknownName||'Name not recorded';const full=ownerLabel||np.full||display;const ev:Row[]=p.events||[];const b=ev.find(e=>isEvent(e,'BIRT','birth')&&(e.date||e.place));const d=ev.find(e=>isEvent(e,'DEAT','death')&&e.date);
-  const cp=p.cardPresentation||{};
-  const eventBirth = cp.birthKind === 'withheld' || cp.birth?.trim() ? undefined : birthFromEvent(ev, data.sources || {});
-  const provisional = cp.birthKind === 'candidate' || !!eventBirth && birthCandidate(eventBirth);
-  const bd=cp.birth?.trim()||eventBirth?.date,dd=cp.death??d?.date;
+  np.isWoman??=p.sex==='f'||p.sex==='F'||wives.has(id);
+  const display=hidden?labels.hiddenPerson||'Private':ownerLabel||np.display||main||labels.unknownName||'Name not recorded';const full=ownerLabel||np.full||display;const ev:Row[]=p.events||[];const b=ev.find(e=>isEvent(e,'BIRT','birth')&&(e.date||e.place));const d=ev.find(e=>isEvent(e,'DEAT','death')&&e.date);
+  const cp=p.birthYear?{birth:String(p.birthYear)}:p.estimatedYear?{birth:'≈'+p.estimatedYear}:p.cardPresentation||{};
+  const sources=data.sources||{}, birthAllowed=cp.birthKind!=='withheld';
+  const eventBirth=birthAllowed&&!cp.birth?.trim()?recordedDateEvent(ev,sources,['BIRT'],'birth',['child','son','daughter','infant']):undefined;
+  const factDates=birthAllowed&&!cp.birth?.trim()&&(!eventBirth||dateCandidate(eventBirth))?datesFromFacts(p,sources):undefined;
+  const provisional=cp.birthKind==='candidate'||!factDates?.birth&&!!eventBirth&&dateCandidate(eventBirth);
+  const bd=birthAllowed?(cp.birth?.trim()||factDates?.birth||eventBirth?.date):undefined,dd=cp.deathKind==='withheld'?undefined:cp.death??d?.date;
   const birth=year(bd),death=year(dd),approx=provisional||APPROX_DATE.test((bd||'').trim())||/^(BEF|AFT|до|после)/i.test((bd||'').trim());
   const guess:BirthGuess|undefined=birth===undefined&&p.birthGuess?.year?p.birthGuess:undefined;
   const birthLabel=compactDate(bd);
-  const birthText=(provisional && /^\d{4}$/.test(birthLabel) ? '≈'+birthLabel : birthLabel)||(guess?'≈'+guess.year:''),deathText=compactDate(dd);const life=birthText||deathText?lifeSpan(birthText,deathText):'';
-  const alt=ownerLabel?'':[...main.matchAll(/\(([^)]*)\)/g)].map(m=>m[1].trim()).filter(Boolean).join(', ');
+  const birthText=provisional&&/^\d{4}$/.test(birthLabel)?'≈'+birthLabel:birthLabel,deathText=compactDate(dd);
+  const life=deathText?lifeSpan(birthText,deathText):birthText;
+  const alt=ownerLabel||readerName?'':[...main.matchAll(/\(([^)]*)\)/g)].map(m=>m[1].trim()).filter(Boolean).join(', ');
   const short=ownerLabel||display.replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ').trim()||display;
   const hasName=(value: unknown)=>typeof value==='string'&&!!value.trim()&&!missingNames.has(value.trim().toLowerCase());
-  const knot=!ownerLabel&&![main,np.display,np.full,...Object.values(np.byLanguage||{}),
+  const knot=!hidden&&!ownerLabel&&![main,np.display,np.full,...Object.values(np.byLanguage||{}),
    ...(p.names||[]).flatMap((n:Row)=>[n.display,n.given,n.patronymic,n.surname])].some(hasName);
   const placeholder=false;
   // the maiden surname is worth a line only when it differs from the surname already shown
-  const maidenClean=cleanSurname(np.maidenSurname);const maidenShown=!ownerLabel&&maidenClean&&!short.toLocaleLowerCase().endsWith(maidenClean.toLocaleLowerCase())?maidenClean:'';
+  const maidenClean=readerName?birthSurname:cleanSurname(np.maidenSurname);
+  const maidenShown=!ownerLabel&&maidenClean&&(readerName&&birthName?short!==birthName:!short.toLocaleLowerCase().endsWith(maidenClean.toLocaleLowerCase()))?maidenClean:'';
   const ownerSurname=cleanSurname(p.names?.find((n:Row)=>n.surname)?.surname||ownerLabel.split('(')[0]);
-  const story=typeof p.story==='string'?p.story.trim():!!(p.story?.ru||p.story?.pl||p.story?.en||p.story?.sv);
-  const g=growth(data,id,connector);if(connector&&!g.documents.length&&!g.hasMedia){g.found=false;g.confirmed=[]}const basis=g.confirmed.map(s=>data.sources[s]?.title).filter(Boolean).join(' · ');
-  info[id]={connector,connectorNote:connector?ownerLabel:undefined,growth:g,confirmation:g.confirmed.length?{level:'document',basis:{ru:basis,en:basis,pl:basis,sv:basis},sources:g.confirmed}:p.confirmation,id,name:full,treeName:ownerLabel||(local?short:tileName(p.treeName,short,np.maidenSurname,!!p.surnameDisplay?.form))||short,clanSurname:p.surnameDisplay?.form,clan:p.surnameDisplay?.clan,providedName:ownerLabel||undefined,story:!!story,fullName:full,maidenSurname:np.maidenSurname||undefined,maidenShown,showMaiden:!ownerLabel&&!!(np.isWoman&&(np.isWife||np.maidenSurname)),unknownSurname:!!np.surnameUnknown,isWoman:!!np.isWoman,placeholder,surnameKey:noSurname(p)&&!ownerLabel?'':(local&&main&&!np.surnameUnknown&&!(np.isWoman&&np.isWife&&!np.maidenSurname)&&surnameKey({},local.replace(/\s*\([^)]*\)/g,'')))||p.surnameDisplay?.form|| (ownerLabel?(SURNAME.test(ownerSurname)?ownerSurname:''):main?surnameKey(np,mainShort||short):''),short,alt,note:ownerLabel?'':note,birth,death,approx:approx||!!guess,guess,sex:/^m$/i.test(p.sex||'')?'m':/^f$/i.test(p.sex||'')||np.isWoman?'f':(data.families||[]).some((f:Row)=>f.husband===id)?'m':'',place:shortPlace(cp.place??(b?.status==='hypothesis'?'':b?.place)),life,placeRole:cp.placeRole||'birth',birthText,deathText,birthKind:cp.birthKind||'source',deathKind:cp.deathKind||'source',connectionNote:cp.connectionNote||{},connectionShort:cp.connectionShort||{},dateBasis:cp.dateBasis||{},dateReference:cp.dateReference||{}}
+  const story=p.storied||(typeof p.story==='string'?p.story.trim():Object.values(p.story||{}).some(Boolean));
+  const g=growth(data,id,connector,index);if(connector&&!g.documents.length&&!g.hasMedia){g.found=false;g.confirmed=[]}
+  const surname=readerName?birthSurname:noSurname(p)&&!ownerLabel?'':(local&&main&&!np.surnameUnknown&&!(np.isWoman&&np.isWife&&!np.maidenSurname)&&surnameKey({},local.replace(/\s*\([^)]*\)/g,'')))||p.surnameDisplay?.form||(ownerLabel?(SURNAME.test(ownerSurname)?ownerSurname:''):main?surnameKey(np,mainShort||short):'');
+  info[id]={hidden,connector,connectorNote:connector?ownerLabel:undefined,growth:g,confirmation:g.confirmed.length?{level:'document',basis:{},sources:g.confirmed}:p.confirmation,id,name:full,treeName:ownerLabel||(local?short:tileName(p.treeName,short,np.maidenSurname,!!p.surnameDisplay?.form))||short,clanSurname:clan?surname:undefined,clan,providedName:ownerLabel||undefined,story:!!story,fullName:full,maidenSurname:maidenClean||undefined,maidenShown,readerName,unknownSurname:readerName?!birthSurname:!!np.surnameUnknown,isWoman:!!np.isWoman,placeholder,surnameKey:surname||'',short,alt,living:p.living,note:ownerLabel?'':note,birth,death,approx,guess,sex:/^m$/i.test(p.sex||'')?'m':/^f$/i.test(p.sex||'')||np.isWoman?'f':husbands.has(id)?'m':'',place:shortPlace(cp.place??(b?.status==='hypothesis'?'':b?.place)),life,placeRole:cp.placeRole||'birth',birthText,deathText,birthKind:cp.birthKind||'source',deathKind:cp.deathKind||'source',dateReference:cp.dateReference||{}}
+  info[id].birthUnclear=!!birth&&!singleYear.test(bd.trim().replace(APPROX_DATE,'').trim());
+  info[id].deathUnclear=!!death&&(!singleYear.test(dd.trim())||!cp.death&&!!d&&
+    (dateCandidate(d)||[...REJECTED,'conflict','unknown','estimated','inferred'].includes(d.status)||!!d.estimated||!!d.inferred));
+  // The couple must have lived to their own wedding. Exclude witnesses, proposed
+  // identities and undated unions, even when they are drawn as partners.
+  if(birth&&!death&&!p.living&&cp.deathKind!=='withheld'&&!info[id].birthUnclear){
+   for(const e of ev){
+    if(e.status!=='verified'||(e.type!=='marriage'&&e.tag!=='MARR')||
+       !singleYear.test(e.date||'')||dateCandidate(e)||!(e.provenance?.length||e.sources?.length))continue;
+    if(!recordedDateEvent([e],sources,['MARR'],'marriage',['bride','groom','spouse','husband','wife']))continue;
+    const when=year(e.date);
+    if(when&&when>(info[id].marriedThrough??birth)&&when<=new Date().getFullYear())info[id].marriedThrough=when;
+   }
+  }
   info[id].knot=knot;
-  const mentions=ev.filter(e=>![...REJECTED,'conflict','hypothesis'].includes(e.status)&&year(e.date));
-  const baptism=mentions.find(e=>(e.type==='baptism'||['BAPM','CHR'].includes(e.tag))
-    && (!e.role||['child','baptized','subject'].includes(e.role)));
-  info[id].referenceYear=year((baptism||mentions.find(e=>e.type==='floruit'||e.tag==='FLOR'))?.date);
-  info[id].referenceBaptism=!!baptism;
-  if(!knot&&!connector)info[id].portrait=portraitOf(p);
+  const baptism=birthAllowed&&birth===undefined?recordedDateEvent(ev,sources,['BAPM','BAPTISM','CHR'],'baptism',
+   ['child','baptized','baptised','subject','son','daughter','infant']):undefined;
+  const baptismDate=baptism&&!dateCandidate(baptism)?baptism.date:factDates?.baptism||baptism?.date;
+  const mention=ev.find(e=>(e.type==='floruit'||e.tag==='FLOR')&&![...REJECTED,'conflict','hypothesis'].includes(e.status)&&year(e.date));
+  info[id].referenceYear=year(baptismDate||mention?.date);
+  info[id].referenceBaptism=!!baptismDate;
+  info[id].referenceText=baptismDate?(baptism&&baptismDate===baptism.date&&dateCandidate(baptism)?approximateDate(baptismDate):compactDate(baptismDate)):undefined;
+  if(!knot&&!connector){
+   info[id].portrait=portraitOf(p);
+   // An unsigned photograph belongs to the investigation. It never enters the
+   // portrait index that can name someone in another copy of the picture.
+   const question=p.illustrations?.find((f:Row)=>f.role==='identity-question'&&f.family_only&&f.asset&&f.ours?.kind==='ours-drawing'&&f.ours.asset);
+   if(question)info[id].pictureQuestion=question;
+  }
   // the tile's given name: from the reader-language form, else the first name that is not a document's spelling
   const own=(p.names||[]).find((n:Row)=>n.given?.trim()&&!DOCUMENT_NAME_TYPES.includes(n.type))||p.names?.[0];
   // (a decided or reader-language display that does not start with it gives its own first words)
   const given=own?.given?.trim()||'',shown=info[id].short,rest=shown.split(' ').slice(0,-1).join(' ')||shown;
-  if (!ownerLabel) info[id].givenName = (given?((shown+' ').startsWith(given+' ')?given:rest):local?rest:'') || undefined;
+  if (!ownerLabel) info[id].givenName = np.givenByLanguage?.[lang] || (given?((shown+' ').startsWith(given+' ')?given:rest):local?rest:'') || undefined;
  }
  pruneLooseKnots(info,data);
  // An unnamed connector is shown by the placeholder the family data carries, literally; the engine never builds
@@ -398,28 +488,43 @@ export function buildModel(data:Row,labels:Row={}){
  // Probable documentary synthesis is also firm; suitable/unspecified/conflicting links remain tentative.
  const inOriginal=(id:string)=>!!data.cardStatuses?.[id]?.in_original_tree;
  const firmStatus=(e:Row)=>info[e.parent]?.connector||info[e.child]?.connector?'hypothesis':e.status==='hypothesis'&&e.sources?.includes('snapshot')&&inOriginal(e.child)&&inOriginal(e.parent)&&!data.people[e.parent]?.relationshipUncertain?'export':e.status;
- const up=new Map<string,Row[]>(),down=new Map<string,string[]>();
+ const up=new Map<string,Row[]>(),undrawn=new Map<string,Row[]>(),down=new Map<string,string[]>();
  const push=<T,>(m:Map<string,T[]>,k:string,v:T)=>{const a=m.get(k);a?a.push(v):m.set(k,[v])};
- (data.edges||[]).filter((e:Row)=>!REJECTED.includes(e.status)&&info[e.child]&&info[e.parent]&&e.child!==e.parent&&!info[e.child].placeholder&&!info[e.parent].placeholder).sort((a:Row,b:Row)=>connectionLevel({...a,status:firmStatus(a)})-connectionLevel({...b,status:firmStatus(b)})||rank(a.status)-rank(b.status)).forEach((e:Row)=>{push(up,e.child,e);const kids=down.get(e.parent);if(!kids?.includes(e.child))push(down,e.parent,e.child)});
- const byYear=(a:string,b:string)=>(info[a].birth??9999)-(info[b].birth??9999)||info[a].name.localeCompare(info[b].name,'ru');
+ const parentLevel=(e:Row)=>connectionLevel({...e,status:firmStatus(e)});
+ const parentWeight=(e:Row)=>e.weight??[0,1,.4,PARENT_FLOOR][parentLevel(e)];
+ (data.edges||[]).filter((e:Row)=>!REJECTED.includes(e.status)&&info[e.child]&&info[e.parent]&&e.child!==e.parent&&!info[e.child].placeholder&&!info[e.parent].placeholder)
+  .sort((a:Row,b:Row)=>parentLevel(a)-parentLevel(b)||parentWeight(b)-parentWeight(a)||rank(a.status)-rank(b.status)).forEach((e:Row)=>{
+   if(belowParentFloor(e)){push(undrawn,e.child,e);return}
+   push(up,e.child,e);
+   if(!down.get(e.parent)?.includes(e.child))push(down,e.parent,e.child);
+  });
+ const byYear=(a:string,b:string)=>(info[a].birth??9999)-(info[b].birth??9999)||byName(info[a].name,info[b].name);
  const treeOrder = new Map(Object.keys(info).map((id, index) => [id, index]));
  const bySeniority = (a: string, b: string) =>
   (yearOf(a) ?? Infinity) - (yearOf(b) ?? Infinity) || treeOrder.get(a)! - treeOrder.get(b)!;
- const roleOf=(pid:string)=>{const s=String(data.people[pid]?.sex||'').toLowerCase();return s==='m'||(s!=='f'&&!info[pid]?.isWoman&&(data.families||[]).some((f:Row)=>f.husband===pid))?'отец':s==='f'||info[pid]?.isWoman?'мать':''};
- const parentCache=new Map<string,{slots:[Slot|null,Slot|null];extra:Slot[]}>();
+ const roleOf=(pid:string)=>{const s=String(data.people[pid]?.sex||'').toLowerCase();return s==='m'||(s!=='f'&&!info[pid]?.isWoman&&husbands.has(pid))?'отец':s==='f'||info[pid]?.isWoman?'мать':''};
+ const parentCache=new Map<string,{slots:[Slot|null,Slot|null];extra:Slot[];versions:Slot[]}>();
  // A parent link that is an assumption, not a document, carries its own words for "More".
- const assumption=(e:Row)=>connectionLevel(e)>1&&(e.basis||e.text)?e:undefined;
+ // (the words themselves may arrive after the tree; the link keeps the row they will stand in)
+ const assumption=(e:Row)=>firmStatus(e)==='hypothesis'||connectionLevel(e)>1?e:undefined;
  // A possible ancestor from 0.3 takes a free parent slot; below 0.3 it is not drawn (it still joins the islands).
  const descents=new Map<string,Row[]>();
  for(const a of data.associations||[])if(DESCENT.includes(a.type)&&!REJECTED.includes(a.status)&&info[a.from]&&info[a.to]&&a.from!==a.to&&!info[a.from].placeholder&&!info[a.to].placeholder&&(connectionLevel(a)<3||a.weight>=WEAK_FLOOR||a.main_line===true))push(descents,a.to,a);
  const below=new Map<string,string[]>();
- const yearOf=(pid:string)=>info[pid]?.birth??info[pid]?.guess?.exact;
+ const yearOf=(pid:string)=>info[pid]?.birth??info[pid]?.referenceYear??info[pid]?.guess?.exact;
  function parents(id:string){
   let r=parentCache.get(id);if(r)return r;
-  const edges=(up.get(id)||[]).map(e=>e.role==='отец'||e.role==='мать'?e:{...e,role:roleOf(e.parent)});const father=edges.find(e=>e.role==='отец'),mother=edges.find(e=>e.role==='мать');
-  const rest=edges.filter(e=>e!==father&&e!==mother);const slots:[Slot|null,Slot|null]=[father?{id:father.parent,status:firmStatus(father),likelihood:info[father.parent]?.connector||info[id]?.connector?undefined:father.likelihood,sources:father.sources,weight:father.weight,role:'отец',main:father.main_line===true,link:assumption(father)}:null,mother?{id:mother.parent,status:firmStatus(mother),likelihood:info[mother.parent]?.connector||info[id]?.connector?undefined:mother.likelihood,sources:mother.sources,weight:mother.weight,role:'мать',main:mother.main_line===true,link:assumption(mother)}:null];
+  const asSlot=(e:Row):Slot=>({id:e.parent,status:firmStatus(e),likelihood:info[e.parent]?.connector||info[id]?.connector?undefined:e.likelihood,
+   sources:e.sources,weight:e.weight,role:['отец','мать'].includes(e.role)?e.role:roleOf(e.parent),main:e.main_line===true,link:assumption(e)});
+  const edges=(up.get(id)||[]).map(asSlot);const father=edges.find(s=>s.role==='отец'),mother=edges.find(s=>s.role==='мать');
+  const slots:[Slot|null,Slot|null]=[father||null,mother||null];
   const extra:Slot[]=[];
-  for(const e of rest){const s={id:e.parent,status:firmStatus(e),likelihood:info[e.parent]?.connector||info[id]?.connector?undefined:e.likelihood,sources:e.sources,weight:e.weight,role:e.role==='отец'||e.role==='мать'?e.role:'',main:e.main_line===true,link:assumption(e)};if(e.role==='отец'||e.role==='мать'){extra.push(s);continue}if(!slots[0])slots[0]=s;else if(!slots[1])slots[1]=s;else extra.push(s)}
+  for(const s of edges){
+   if(s===father||s===mother)continue;
+   if(!s.role&&!slots[0])slots[0]=s;
+   else if(!s.role&&!slots[1])slots[1]=s;
+   else extra.push({...s,alternative:true});
+  }
   const links=descents.get(id)||[];
   const descend=(a:Row,weak:boolean)=>{const role=roleOf(a.from);const i=role==='мать'?1:role==='отец'?0:slots[0]?1:0;
    if(slots[i]||slots.some(s=>s?.id===a.from))return;
@@ -432,11 +537,24 @@ export function buildModel(data:Row,labels:Row={}){
   const lead=links.filter(a=>!slots.some(s=>s?.link===a)).reduce<Row|undefined>((best,a)=>!best||a.weight>best.weight?a:best,undefined);
   if(lead)descend(lead,true);
   // alternative candidates for a taken slot are kept as extras, one per person
-  r={slots,extra:extra.filter((s,i,a)=>a.findIndex(x=>x.id===s.id)===i&&s.id!==slots[0]?.id&&s.id!==slots[1]?.id)};parentCache.set(id,r);return r
+  const taken=new Set(slots.flatMap(s=>s?[s.id]:[]));
+  const distinct=(choices:Slot[])=>choices.filter(s=>{
+   if(taken.has(s.id))return false;
+   taken.add(s.id);
+   return true;
+  });
+  r={slots,extra:distinct(extra),versions:distinct((undrawn.get(id)||[]).map(asSlot))};parentCache.set(id,r);return r
  }
- const relationshipEvidence=(id:string)=>[...new Set((data.edges||[]).filter((e:Row)=>(e.child===id||e.parent===id)&&connectionLevel(e)===2).flatMap((e:Row)=>e.sources||[]))] as string[];
+ const childConnections=(child:string,parent:string,spouse?:string)=>{
+  const {slots,extra}=parents(child);
+  const own=[...slots,...extra].find(s=>s?.id===parent&&!s.gap);
+  if(!own)return [];
+  const partner=slots.find(s=>s&&s.id===spouse&&!s.gap);
+  return partner&&slots.includes(own)?[own,partner]:[own];
+ };
+ const firmParent=(s:Slot)=>connectionLevel(s)===1&&!s.weak&&!s.gap&&!s.link?.missing_max;
  const children=(id:string)=>[...(down.get(id)||[])].sort(byYear);
- // Keep the union's qualification alongside navigation. Shared children alone do not establish a marriage.
+ // A shared child can establish a firm pair of parents without establishing a marriage.
  const partners=new Map<string,Map<string,{kids:number;family:boolean}>>();
  const unionLinks=new Map<string,Row>();const unionKey=(a:string,b:string)=>JSON.stringify([a,b].sort());
  const addPartner=(a:string,b:string,kids:number,family:boolean,link:Row)=>{if(!info[a]||!info[b]||info[a].placeholder||info[b].placeholder||a===b||REJECTED.includes(link.status))return;
@@ -445,19 +563,21 @@ export function buildModel(data:Row,labels:Row={}){
   for(const [x,y] of [[a,b],[b,a]]){let m=partners.get(x);if(!m)partners.set(x,m=new Map());const o=m.get(y);m.set(y,{kids:(o?.kids||0)+kids,family:(o?.family||false)||family})}};
  (data.families||[]).forEach((f:Row)=>addPartner(f.husband,f.wife,0,true,f));
  (data.associations||[]).filter((a:Row)=>a.type==='spouse').forEach((a:Row)=>addPartner(a.from,a.to,0,true,a));
- Object.keys(info).forEach(c=>{const [f,m]=parents(c).slots;if(f&&m&&!f.gap&&!m.gap)addPartner(f.id,m.id,1,false,{status:'hypothesis'})});
- // A woman's maiden surname is told in the script of her shown name: in a Polish page her father's Polish surname
- // (Ludmiła Sokołowa z d. Korniejewa), in a Russian page the Russian spelling of an act's Latin one. The family she
- // was born to is her clan, whichever language the page is read in.
- const script=(s:string)=>/[Ѐ-ӿ]/.test(s)?'c':'l';const same=(a:string,b:string)=>!!a&&!!b&&searchKey(clanKey(a))===searchKey(clanKey(b));
- Object.values(info).forEach(i=>{const maiden=cleanSurname(i.maidenSurname||'');if(!maiden)return;const local=!!localName(data.people[i.id]?.namePresentation||{},labels.languageCode);
-  if(!local&&script(maiden)===script(i.short))return;const f=parents(i.id).slots[0];const father=f&&!f.gap?info[f.id]?.surnameKey||'':'';const last=i.short.split(' ').pop()||'';
-  const found=[father,last,i.surnameKey,maiden].filter(c=>SURNAME.test(c)&&same(c,maiden));// her father's surname is her birth surname even where two scripts spell it apart (Корнеева, Korniejew)
-  const key=found.find(c=>script(c)===script(i.short))||(SURNAME.test(father)&&script(father)===script(i.short)&&script(maiden)!==script(father)?father:found[0]);if(!key)return;
-  i.surnameKey=key;const shown=genderForm(key,'f');i.maidenShown=i.short.toLocaleLowerCase().endsWith(shown.toLocaleLowerCase())?'':shown});
+ Object.keys(info).forEach(c=>{
+  const [f,m]=parents(c).slots;
+  if(f&&m&&!f.gap&&!m.gap){
+   const firm=[f,m].every(firmParent);
+   addPartner(f.id,m.id,1,false,{status:firm?'export':'hypothesis'});
+  }
+ });
+ for(const {id,link} of pairs||[])if(!partners.get(data.root)?.has(id))addPartner(data.root,id,0,false,link);
  const spouseConnection=(a:string,b:string):Row=>unionLinks.get(unionKey(a,b))||{status:'hypothesis'};
- const husbands=new Set<string>((data.families||[]).map((f:Row)=>f.husband));
  const spouses=(id:string)=>[...(partners.get(id)||new Map()).entries()].sort((a,b)=>b[1].kids-a[1].kids||Number(b[1].family)-Number(a[1].family)||byYear(a[0],b[0])).map(([pid])=>pid);
+ const familyName=(id:string,spouse?:string)=>{
+  const person=info[id];
+  const marriage=spouse&&(partners.get(id)?.get(spouse)?.family||person.readerName?.marriages[spouse]);
+  return nameInFamily(person,marriage?spouse:undefined);
+ };
  const statedSiblings = new Map<string, Set<string>>();
  function join(index: Map<string, Set<string>>, a: string, b: string) {
   if (a === b || !info[a] || !info[b] || info[a].placeholder || info[b].placeholder) return;
@@ -516,42 +636,73 @@ export function buildModel(data:Row,labels:Row={}){
  homes.forEach(h=>parents(h).slots.forEach(s=>{if(!s)return;const idx=lines.length;lines.push({id:s.id,color:BRANCH_COLORS[idx%4],home:h,role:s.role,status:connectionStatus(s)});const todo=[s.id];while(todo.length){const x=todo.pop()!;if(branch.has(x))continue;branch.set(x,idx);parents(x).slots.forEach(p=>p&&todo.push(p.id))}}));
  // relationships to a home person: ancestors by distance, partner, child; honest about candidate links
  const reach=new Map<string,Map<string,{n:number;g:'m'|'f'|'';sure:boolean;path?:string[]}>>();
- homes.forEach(h=>{const m=new Map<string,{n:number;g:'m'|'f'|'';sure:boolean;path?:string[]}>();const q=[h];m.set(h,{n:0,g:'',sure:true});for(let i=0;i<q.length;i++){const x=q[i];const cur=m.get(x)!;parents(x).slots.forEach(s=>{if(s&&!m.has(s.id)){m.set(s.id,{n:cur.n+1+(s.gap||0),g:s.role==='отец'?'m':s.role==='мать'?'f':'',sure:cur.sure&&connectionLevel(s)<3});q.push(s.id)}})}reach.set(h,m)});
+ homes.forEach(h=>{const m=new Map<string,{n:number;g:'m'|'f'|'';sure:boolean;path?:string[]}>();const q=[h];m.set(h,{n:0,g:'',sure:true});for(let i=0;i<q.length;i++){const x=q[i];const cur=m.get(x)!;parents(x).slots.forEach(s=>{if(s&&!m.has(s.id)){m.set(s.id,{n:cur.n+1+(s.gap||0),g:s.role==='отец'?'m':s.role==='мать'?'f':'',sure:cur.sure&&firmParent(s)});q.push(s.id)}})}reach.set(h,m)});
  const kinship=(id:string):Kin[]=>{const out:Kin[]=[];
-  for(const h of homes){if(h===id)continue;const r=reach.get(h)!.get(id);const hn=info[h].short.split(' ')[0];const g=sex(id);
+  for(const h of homes){if(h===id)continue;const r=reach.get(h)!.get(id);const hn=info[h].givenName||info[h].short.split(' ')[0];const g=sex(id);
    if(r){out.push({home:hn,homeId:h,kind:'ancestor',n:r.n,g:r.g,sure:r.sure});continue}
-   if(spouses(h)[0]===id)out.push({home:hn,homeId:h,kind:'spouse',n:0,g,sure:true});
-   else if(children(h).includes(id))out.push({home:hn,homeId:h,kind:'child',n:0,g,sure:connectionLevel(parents(id).slots.find(s=>s?.id===h)||{})<3})}
+   if(spouses(h)[0]===id)out.push({home:hn,homeId:h,kind:'spouse',n:0,g,sure:connectionLevel(spouseConnection(h,id))===1});
+   else if(children(h).includes(id))out.push({home:hn,homeId:h,kind:'child',n:0,g,sure:childConnections(id,h).some(firmParent)})}
   return out};
  // all ancestors of one person with the distance, the sex of the ancestor and whether every link on the way is firm
- const ancCache=new Map<string,Map<string,{n:number;g:'m'|'f'|'';sure:boolean;path?:string[]}>>();
- const ancestorsOf=(id:string)=>{let m=ancCache.get(id);if(m)return m;m=new Map();const q=[id];m.set(id,{n:0,g:'',sure:true,path:[id]});for(let i=0;i<q.length;i++){const x=q[i];const cur=m.get(x)!;parents(x).slots.forEach(s=>{if(s&&!m!.has(s.id)){m!.set(s.id,{n:cur.n+1+(s.gap||0),g:s.role==='отец'?'m':s.role==='мать'?'f':'',sure:cur.sure&&connectionLevel(s)<3,path:[...(cur.path||[]),s.id]});q.push(s.id)}})}ancCache.set(id,m);return m};
+ // `faint`: a link below 0.3 lies on the way. The branch may be drawn, but nobody is called kin by it, not even perhaps.
+ const ancCache=new Map<string,Map<string,{n:number;g:'m'|'f'|'';sure:boolean;faint?:boolean;path?:string[]}>>();
+ const ancestorsOf=(id:string)=>{let m=ancCache.get(id);if(m)return m;m=new Map();const q=[id];m.set(id,{n:0,g:'',sure:true,path:[id]});for(let i=0;i<q.length;i++){const x=q[i];const cur=m.get(x)!;parents(x).slots.forEach(s=>{if(s&&!m!.has(s.id)){m!.set(s.id,{n:cur.n+1+(s.gap||0),g:s.role==='отец'?'m':s.role==='мать'?'f':'',sure:cur.sure&&firmParent(s),faint:cur.faint||!firmParent(s)&&typeof s.weight==='number'&&s.weight<.3,path:[...(cur.path||[]),s.id]});q.push(s.id)}})}ancCache.set(id,m);return m};
  // blood kin of exactly one line who are not its direct ancestors: brothers and sisters of ancestors and their descendants.
  // Anyone who descends from two or more lines (the home couple's children, brothers and sisters) and every in-law stays neutral.
  const kin=new Map<string,number>();
  for(const id of Object.keys(info)){if(branch.has(id)||homes.includes(id)||info[id].placeholder)continue;const found=new Set<number>();for(const a of ancestorsOf(id).keys()){const b=branch.get(a);if(b!==undefined)found.add(b)}if(found.size===1)kin.set(id,[...found][0])}
  /** The colour a person carries: full hue for a direct ancestor of a line, a light tint for other blood kin of that line, none otherwise. */
- const tone=(id:string):Tone|null=>{const b=branch.get(id);if(b!==undefined)return {line:b,kin:false,color:BRANCH_COLORS[b%4]};const k=kin.get(id);return k===undefined?null:{line:k,kin:true,color:BRANCH_TINTS[k%4]}};
- const sex=(id:string):'m'|'f'|''=>{const p=data.people[id];if(!p)return '';const s=String(p.sex||'').toLowerCase();return s==='m'||s==='f'?s:p.namePresentation?.isWoman===true?'f':(data.families||[]).some((f:Row)=>f.husband===id)?'m':(data.families||[]).some((f:Row)=>f.wife===id)?'f':''};
+ const clans=data.clans as Record<string,string[]>|undefined;
+ const lineOnly=new Set<string>(data.lineOnly),unjoined=new Set<string>(data.unjoined);
+ // Reconstruct households from neutral links. The edition never indexes
+ // private members by clan, household or name, even for an isolated dot.
+ const households:string[][]=[];
+ if(data.householdCount){
+  const graph=new Map(Object.keys(info).map(id=>[id,new Set<string>()]));
+  for(const row of [...(data.edges||[]),...(data.associations||[]),...(data.families||[])]){
+   const a=row.parent||row.from||row.husband,b=row.child||row.to||row.wife;
+   if(graph.has(a)&&graph.has(b)){graph.get(a)!.add(b);graph.get(b)!.add(a)}
+  }
+  const seen=new Set<string>();
+  for(const id of graph.keys()){
+   if(seen.has(id))continue;
+   const group=[id];seen.add(id);
+   for(const p of group)for(const q of graph.get(p)!)if(!seen.has(q)){group.push(q);seen.add(q)}
+   if(group.some(p=>unjoined.has(p))&&group.every(p=>unjoined.has(p)||info[p].hidden)&&!group.includes(data.root))households.push(group);
+  }
+ }
+ const guestClan=clans?.[data.guestAncestor]?.[0];
+ const clanLines=clans?[...new Set(Object.values(clans).flat())].filter(id=>info[id])
+  .sort((a,b)=>Number(b===guestClan)-Number(a===guestClan)||a.localeCompare(b))
+  .map((id,i)=>({id,color:BRANCH_COLORS[i%4],home:homes[0],role:''})):lines;
+ const tone=(id:string):Tone|null=>{
+  if(clans){
+   const line=clanLines.findIndex(l=>l.id===clans[id]?.[0]);
+   return line<0?null:{line,kin:false,color:clanLines[line].color};
+  }
+  const b=branch.get(id);if(b!==undefined)return {line:b,kin:false,color:BRANCH_COLORS[b%4]};
+  const k=kin.get(id);return k===undefined?null:{line:k,kin:true,color:BRANCH_TINTS[k%4]}
+ };
+ const sex=(id:string):'m'|'f'|''=>{const p=data.people[id];if(!p)return '';const s=String(p.sex||'').toLowerCase();return s==='m'||s==='f'?s:p.namePresentation?.isWoman===true?'f':husbands.has(id)?'m':wives.has(id)?'f':''};
  /** How `id` is related to the person looking at the tree (`me`): blood relations, partners of relatives, relatives of the partner. */
  const rawRelation=(me:string,id:string):Relation|null=>{
   if(!info[me]||!info[id])return null;if(me===id)return {kind:'self',n1:0,n2:0,g:sex(id),sure:true};
   const blood=(a:string,b:string):Relation|null=>{const A=ancestorsOf(a),B=ancestorsOf(b);
-   const up=A.get(b);if(up)return {kind:'ancestor',n1:up.n,n2:0,g:up.g||sex(b),sure:up.sure,path:up.path};
-   const down=B.get(a);if(down)return {kind:'descendant',n1:0,n2:down.n,g:sex(b),sure:down.sure,path:down.path?.slice().reverse()};
-   let best:Relation|null=null;for(const [x,ra] of A){const rb=B.get(x);if(!rb||!ra.n||!rb.n)continue;if(!best||ra.n+rb.n<best.n1+best.n2)best={kind:'collateral',n1:ra.n,n2:rb.n,g:sex(b),branchG:sex([...A].find(([p,r])=>r.n===ra.n-1&&parents(p).slots.some(s=>s?.id===x))?.[0]||a),collateralG:sex([...B].find(([p,r])=>r.n===rb.n-1&&parents(p).slots.some(s=>s?.id===x))?.[0]||b),cousinG:rb.n>ra.n?sex([...B].find(([p,r])=>r.n===rb.n-ra.n&&ancestorsOf(p).get(x)?.n===ra.n)?.[0]||b):undefined,sure:ra.sure&&rb.sure,path:[...(ra.path||[]),...(rb.path||[]).slice(0,-1).reverse()]}}
+   const up=A.get(b);if(up)return up.faint?null:{kind:'ancestor',n1:up.n,n2:0,g:up.g||sex(b),sure:up.sure,path:up.path};
+   const down=B.get(a);if(down)return down.faint?null:{kind:'descendant',n1:0,n2:down.n,g:sex(b),sure:down.sure,path:down.path?.slice().reverse()};
+   let best:Relation|null=null;for(const [x,ra] of A){const rb=B.get(x);if(!rb||!ra.n||!rb.n||ra.faint||rb.faint)continue;if(!best||ra.n+rb.n<best.n1+best.n2)best={kind:'collateral',n1:ra.n,n2:rb.n,g:sex(b),branchG:sex([...A].find(([p,r])=>r.n===ra.n-1&&parents(p).slots.some(s=>s?.id===x))?.[0]||a),collateralG:sex([...B].find(([p,r])=>r.n===rb.n-1&&parents(p).slots.some(s=>s?.id===x))?.[0]||b),cousinG:rb.n>ra.n?sex([...B].find(([p,r])=>r.n===rb.n-ra.n&&ancestorsOf(p).get(x)?.n===ra.n)?.[0]||b):undefined,sure:ra.sure&&rb.sure,path:[...(ra.path||[]),...(rb.path||[]).slice(0,-1).reverse()]}}
    return best};
-  if(spouses(me).includes(id))return {kind:'spouse',n1:0,n2:0,g:sex(id),sure:connectionLevel(spouseConnection(me,id))<3,path:[me,id]};
+  if(spouses(me).includes(id))return {kind:'spouse',n1:0,n2:0,g:sex(id),sure:connectionLevel(spouseConnection(me,id))===1,path:[me,id]};
   const direct=blood(me,id);if(direct)return direct;
-  for(const s of spouses(id)){const r=blood(me,s);if(r)return {...r,g:sex(id),spouseOf:r,spouseG:sex(s),path:[...(r.path||[]),id],sure:r.sure&&connectionLevel(spouseConnection(s,id))<3}}
-  for(const s of spouses(me)){const r=blood(s,id);if(r)return {...r,viaSpouse:sex(s),path:[me,...(r.path||[])],sure:r.sure&&connectionLevel(spouseConnection(me,s))<3}}
+  for(const s of spouses(id)){const r=blood(me,s);if(r)return {...r,g:sex(id),spouseOf:r,spouseG:sex(s),path:[...(r.path||[]),id],sure:r.sure&&connectionLevel(spouseConnection(s,id))===1}}
+  for(const s of spouses(me)){const r=blood(s,id);if(r)return {...r,viaSpouse:sex(s),path:[me,...(r.path||[])],sure:r.sure&&connectionLevel(spouseConnection(me,s))===1}}
   // Parents of a child's spouse; husbands of sisters. These require two marriage links.
   for(const child of children(me))for(const partner of spouses(child)){
    const parent=parents(partner).slots.find(p=>p?.id===id&&!p.gap);
-   if(parent){const own=parents(child).slots.find(p=>p?.id===me);return {kind:'collateral',n1:0,n2:0,g:sex(id),special:'coParentInLaw',path:[me,child,partner,id],sure:!!own&&connectionLevel(own)<3&&connectionLevel(parent)<3&&connectionLevel(spouseConnection(child,partner))<3}}
+   if(parent){const own=parents(child).slots.find(p=>p?.id===me);return {kind:'collateral',n1:0,n2:0,g:sex(id),special:'coParentInLaw',path:[me,child,partner,id],sure:!!own&&firmParent(own)&&firmParent(parent)&&connectionLevel(spouseConnection(child,partner))===1}}
   }
   if(sex(me)==='m'&&sex(id)==='m')for(const wife of spouses(me).filter(p=>sex(p)==='f'))for(const sister of siblings(wife).filter(p=>sex(p)==='f')){
-   const kin=blood(wife,sister);if(kin&&spouses(sister).includes(id))return {kind:'collateral',n1:0,n2:0,g:'m',special:'coBrotherInLaw',path:[me,...(kin.path||[]),id],sure:kin.sure&&connectionLevel(spouseConnection(me,wife))<3&&connectionLevel(spouseConnection(sister,id))<3};
+   const kin=blood(wife,sister);if(kin&&spouses(sister).includes(id))return {kind:'collateral',n1:0,n2:0,g:'m',special:'coBrotherInLaw',path:[me,...(kin.path||[]),id],sure:kin.sure&&connectionLevel(spouseConnection(me,wife))===1&&connectionLevel(spouseConnection(sister,id))===1};
   }
   // A step or spiritual relation is never guessed from missing parent data.
   const directed:Record<string,[string,string]>={godparent:['godparent','godchild'],step_parent:['stepParent','stepChild'],step_sibling:['stepSibling','stepSibling'],coparent:['coparent','coparent']};
@@ -568,7 +719,7 @@ export function buildModel(data:Row,labels:Row={}){
    const a=parents(me).slots,b=parents(id).slots;
    if(a.every(Boolean)&&b.every(Boolean)){
     const sameFather=a[0]!.id===b[0]!.id,sameMother=a[1]!.id===b[1]!.id;
-    if(sameFather!==sameMother){r.special=sameFather?'halfFather':'halfMother';r.sure=r.sure&&[...a,...b].every(s=>connectionLevel(s!)<3)}
+    if(sameFather!==sameMother){r.special=sameFather?'halfFather':'halfMother';r.sure=r.sure&&[...a,...b].every(s=>firmParent(s!))}
    }
   }
   if(r.path&&r.n1===2&&r.n2===1&&!r.spouseOf&&r.viaSpouse===undefined)r.branchG=sex(r.path[1]);
@@ -577,17 +728,16 @@ export function buildModel(data:Row,labels:Row={}){
  };
  const primary=data.defaultViewer||data.narrator||data.root||homes[0],lang=labels.languageCode||'ru';
  for(const [pid,p] of Object.entries<Row>(data.people)){
-  if(info[pid].knot||typeof p.placeholder==='string'&&p.placeholder.trim())continue;
+  if(localName(p.namePresentation||{},lang)||info[pid].knot||typeof p.placeholder==='string'&&p.placeholder.trim())continue;
   const n=p.names?.[0];if(!n||n.given||!('given' in n))continue;
   const r=primary&&info[primary]?relation(primary,pid):null;
   if(!r||r.kind==='self')continue;
-  const viewer=data.people[primary]?.names?.[0]?.given||info[primary].short.split(' ')[0];
-  const owner=labels.homeGenitive?.[viewer]||(lang==='en'?viewer+"'s":genitive(viewer,lang));
+  const viewer=info[primary].givenName||info[primary].short.split(' ')[0];
   const possessives=new Set<string>([...(labels.rel?.your||[]),...(labels.rel?.yourGen||[])].map(s=>s.toLocaleLowerCase()));
   const formal=relationPhrase({...r,sure:true},labels,lang).split(' ').filter(w=>!possessives.has(w.toLocaleLowerCase())).join(' ');
   const word=r.kind==='ancestor'&&!r.spouseOf&&r.viaSpouse===undefined?relWord(r.n1,r.g,lang):formal;
   if(!word)continue;
-  const kin=labels.genitiveFirst?`${owner} ${word}`:`${word} ${owner}`;
+  const kin=withHome(word,viewer,labels);
   const name=n?.surname?`${n.surname} (${kin})`:kin;
   Object.assign(info[pid],{name,short:name,fullName:name,alt:'',note:'',unnamed:true});
  }
@@ -608,8 +758,8 @@ export function buildModel(data:Row,labels:Row={}){
  const tileDates=(id:string):TileDates=>{
   const own=info[id];
   const card=(data.people[id].probableIdentities||[]).find((m:Row)=>m.card&&(m.card.birth||m.card.death))?.card;
-  const birth=own.birth===undefined&&card?.birth?approximateDate(card.birth):'';
-  const death=own.death===undefined&&card?.death?approximateDate(card.death):'';
+  const birth=own.birth===undefined&&!own.referenceBaptism&&own.birthKind!=='withheld'&&card?.birth?approximateDate(card.birth):'';
+  const death=own.death===undefined&&own.deathKind!=='withheld'&&card?.death?approximateDate(card.death):'';
   return {birth:birth||own.birthText,death:death||own.deathText,possible:!!(birth||death)};
  };
  const prints=new Map<string,{id:string;pair:Picture}[]>();
@@ -624,8 +774,10 @@ export function buildModel(data:Row,labels:Row={}){
   const eligible=named.length?named:candidates;
   return [...new Map(eligible.map(({pair})=>[pair.ours?.asset,pair])).values()];
  };
- return {connectionLevel,connectionStatus,relationshipEvidence,info,portraitsFor,parents,children,spouses,spouseConnection,siblings,secondWay:second,tileDates,
-  siblingLayers, bySeniority, treeOf,
+ // Only these people can add an entry to the reverse index of possible ancestors.
+ for(const id of Object.keys(info))if(descents.has(id))parents(id);
+ return {connectionLevel,connectionStatus,childConnections,firmParent,info,portraitsFor,parents,children,spouses,spouseConnection,familyName,siblings,secondWay:second,tileDates,
+  siblingLayers, bySeniority, treeOf, clans, clanLines, lineOnly, unjoined, households, householdCount:data.householdCount||0, guestAncestor:data.guestAncestor,
   /** People whose line leads up to `id` across a possible-ancestor link: the way down from a nest's anchor. */
-  descendantsBelow:(id:string)=>{Object.keys(info).forEach(parents);return (below.get(id)||[]).map(c=>({id:c,slot:parents(c).slots.find(s=>s?.id===id&&s.link)!})).filter(x=>x.slot)}, ...(()=>{const tree=treeOf(homes);return {inTree:tree,familyPeople:new Set([...tree].filter(id=>isPerson(info[id])))}})(), husbands,branch,kin,tone,lines,homes,kinship,relation,ancestorsOf};
+  descendantsBelow:(id:string)=>{return (below.get(id)||[]).map(c=>({id:c,slot:parents(c).slots.find(s=>s?.id===id&&s.link)!})).filter(x=>x.slot)}, ...(()=>{const tree=pairs||data.clans?new Set(Object.keys(info)):treeOf(homes);return {inTree:tree,familyPeople:new Set([...tree].filter(id=>isPerson(info[id])))}})(), husbands,branch,kin,tone,lines,homes,kinship,relation,ancestorsOf};
 }

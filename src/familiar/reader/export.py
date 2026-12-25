@@ -3,7 +3,7 @@
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
 # - no reader boundary substitutes a narrower family verdict [review: engine lead]
-# - export confines all writes to an empty output directory [review: engine lead]
+# - export writes the bundle only in its empty destination; scan memoization stays in the family cache [review: engine lead]
 # - a rebuilt bundle has identical graph order and asset bytes [review: engine lead]
 # - revoked inputs and changed delivered bytes invalidate consumption [review: engine lead]
 # - drafts and unauthorized external links cannot reach the reader [review: engine lead]
@@ -18,21 +18,25 @@ from urllib.parse import urlsplit
 
 VERSION = 1
 _EXTERNAL_URL = r'(?:https?:)?//[^\s<>"\')\]]+'
+_LOCAL_PATH = r'(?<![A-Za-z0-9_:/\\])(?:[A-Za-z]:[/\\](?:[^/\s<>"\')\]]+[/\\])+[^/\s<>"\')\]]+|/(?:Users|home)/[^\s<>"\')\]]+)'
 
 
 def encode(value):
     # Preserve insertion order: layout, gallery and feed ordering are observable.
-    return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    return (json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')) + '\n').encode('utf-8')
 
 
 def omit_external_references(text):
-    """Keep the words of a reference and omit its external address."""
-    if '//' not in text:
-        return text
-    text = re.sub(r'!?\[([^\[\]\n]+)\]\(' + _EXTERNAL_URL + r'\)', r'\1', text, flags=re.IGNORECASE)
-    text = re.sub(r'[ \t]*(?:\(' + _EXTERNAL_URL + r'\)|\[' + _EXTERNAL_URL + r'\])',
-                  '', text, flags=re.IGNORECASE)
-    return re.sub(r'[ \t]*' + _EXTERNAL_URL, '', text, flags=re.IGNORECASE)
+    """Keep the words of a reference and omit its external or workstation address."""
+    if '//' in text:
+        text = re.sub(r'!?\[([^\[\]\n]+)\]\(' + _EXTERNAL_URL + r'\)', r'\1', text, flags=re.IGNORECASE)
+        text = re.sub(r'[ \t]*(?:\(' + _EXTERNAL_URL + r'\)|\[' + _EXTERNAL_URL + r'\])',
+                      '', text, flags=re.IGNORECASE)
+        text = re.sub(r'[ \t]*' + _EXTERNAL_URL, '', text, flags=re.IGNORECASE)
+    if ':/' in text or ':\\' in text or '/Users/' in text or '/home/' in text:
+        text = re.sub(r'[ \t]*(?:\(' + _LOCAL_PATH + r'\)|\[' + _LOCAL_PATH + r'\])', '', text)
+        text = re.sub(r'[ \t]*' + _LOCAL_PATH, '', text)
+    return text
 
 
 def external_links(value, allowed):
@@ -76,16 +80,13 @@ from familiar.instance.gate import boundary
 @boundary('output')
 def export(instance, out=None, *, host_private=False):
     from familiar.instance.gate import publication
-    from familiar.instance.writer import publish
+    from familiar.instance.writer import publish, reader_scan_cache, save_private_reader
     if host_private and out is None:
         raise ValueError('host-private reader requires a separate explicit --output directory')
     out = output_path(instance, out if out is not None else instance.path('export'))
-    result = publication(instance, 'reader-private' if host_private else 'reader')
-    if host_private:
-        from familiar.instance.writer import save_private_reader
-        save_private_reader(instance, out, result)
-    else:
-        publish(instance, out, result)
+    with reader_scan_cache(instance):
+        result = publication(instance, 'reader-private' if host_private else 'reader')
+    (save_private_reader if host_private else publish)(instance, out, result)
     return result.data()
 
 

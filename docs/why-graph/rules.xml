@@ -19,7 +19,7 @@
   </FEATURE_SETTINGS>
 
   <MODULE_RULES_ROLES ID="MOD-RULES-ROLES" FILE="src/familiar/rules/roles.py" STATE="IMPLEMENTED">
-    <INVARIANT REVIEW="engine lead">A scenarist reads the feed-author rules and role sheet.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The scenarist receives trust rules only: craft lists turn an artist into a clerk.</INVARIANT>
   </MODULE_RULES_ROLES>
 
   <FEATURE_METHOD ID="FEAT-METHOD" STATE="IMPLEMENTED">

@@ -80,7 +80,10 @@ def main():
                     run(*permission, '-e', "try {require('fs').readFileSync(process.argv[1]);"
                         "process.exit(1)} catch(e) {if(e.code!=='ERR_ACCESS_DENIED') throw e}",
                         str(denied.resolve() / 'AGENTS.md'), cwd=surface)
-                run(*permission, str(surface / 'reader-src/build.mjs'), cwd=surface)
+                # Match reader:shell. Each process receives the same restrictions.
+                reader_src = surface / 'reader-src'
+                run(*permission, 'node_modules/oxlint/bin/oxlint', '-c', '.oxlintrc.json', 'app', cwd=reader_src)
+                run(*permission, 'build.mjs', cwd=reader_src)
                 actual = json.loads((surface / 'reader-shell/shell-manifest.json').read_bytes())
                 if actual != expected:
                     raise ValueError('Rebuilt shell differs from the committed manifest')

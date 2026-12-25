@@ -72,14 +72,16 @@ export default function Lightbox({docs,index,setIndex,onClose,labels,onDetails}:
   </div>
   {doc.reading&&<p className="lb-reading">{mark?markedReading(doc.reading):doc.reading}</p>}
   <div className="lb-foot">
-   {(!mark||docs.length>1)&&<button onClick={()=>setIndex(index-1)} disabled={index===0} aria-label={labels.prev}>‹</button>}
-   <button onClick={()=>zoomBy(1/1.4)} aria-label={labels.zoomOut}>−</button>
-   <button onClick={()=>zoomBy(1.4)} aria-label={labels.zoomIn}>+</button>
-   <button onClick={()=>fit(!mark)} aria-label={mark?labels.fullPage:labels.recenter} title={mark?labels.fullPage:undefined}>⤢</button>
-   {mark&&<button onClick={()=>fit(true)} aria-label={labels.detail} title={labels.detail}>⌖</button>}
+   <div className="lb-tools">
+    {(!mark||docs.length>1)&&<button onClick={()=>setIndex(index-1)} disabled={index===0} aria-label={labels.prev}>‹</button>}
+    <button onClick={()=>zoomBy(1/1.4)} aria-label={labels.zoomOut}>−</button>
+    <button onClick={()=>zoomBy(1.4)} aria-label={labels.zoomIn}>+</button>
+    <button onClick={()=>fit(!mark)} aria-label={mark?labels.fullPage:labels.recenter} title={mark?labels.fullPage:undefined}>⤢</button>
+    {mark&&<button onClick={()=>fit(true)} aria-label={labels.detail} title={labels.detail}>⌖</button>}
+    {(!mark||docs.length>1)&&<button onClick={()=>setIndex(index+1)} disabled={index>=docs.length-1} aria-label={labels.next}>›</button>}
+   </div>
    {onDetails?<button className="lb-details" onClick={onDetails}>{labels.feedOpenDoc}</button>
-    :<a href={doc.href||doc.originalAsset||doc.asset} target="_blank" rel="noreferrer">{doc.hrefLabel||labels.openOriginal} ↗</a>}
-   {(!mark||docs.length>1)&&<button onClick={()=>setIndex(index+1)} disabled={index>=docs.length-1} aria-label={labels.next}>›</button>}
+    :<a href={doc.href||doc.originalAsset||doc.asset} target="_blank" rel="noreferrer">{doc.hrefLabel||labels.openOriginal}{'\u00a0↗'}</a>}
   </div>
  </div>
 }

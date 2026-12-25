@@ -19,7 +19,7 @@ lists applicable fate–play pairs from dossiers and shows which still need a
 pass. A completed entry needs a report and a result. It can leave identity
 and kinship open.
 
-`research form card-document` shows how to enter the subject's whole row,
+`research form document` shows how to enter the subject's whole row,
 its neighbouring lines and literal comparable observations.
 `research fact-joins PERSON` gives one row per associated corpus paper
 including papers with no structured comparable values yet. It preserves
@@ -36,6 +36,50 @@ it gives advice.
 The ledger answers "was this person looked for in this source, when, by whom
 and how hard" from existing journals and read records. Nothing is added to a
 researcher's work except naming three things on each row.
+
+## Looking at home first
+
+A host can search its own papers before opening a source. The offline Python
+adapter in `familiar.research.holdings` accepts a private SQLite connection
+with FTS5 and contentless-delete support. Only the host chooses a cache path
+and supplies the bytes. On a new connection, enable foreign keys and run
+`db.executescript(holdings.SCHEMA)`. Inside a transaction, create
+`index = holdings.Holdings(db, name_key.key(instance))`. Supply the family
+ID, logical path and decoded text to `index.dictionary` for the variants
+and tree metadata. Construct the index object again to load those forms.
+Use `index.add` for records, searches, access, series and delimited tables.
+Call `index.forget(family, path)` before replacing a file or when removing it.
+
+For example, `index.matches([index.forms("Calhau", "surname"),
+index.forms("Lajedo", "place")])` returns the literal rows and their origins.
+The two words can be in separate parts of a page. Use `index.basis` to tell
+a shared act from a mention in fields or a locator. Read the named roles,
+doubts and recorded identity decisions in the returned paper. A match never
+changes the tree. The host can keep chat postings under negative row IDs.
+The index and its results stay private and outside reader builds.
+
+## What a saved record touches
+
+`research document` answers with the paper's place at home, and
+`research touches RECORD [RECORD ...]` prints the same again: literal words
+that change a kinship question (a child of a mother alone, a second wife,
+a stepchild, died, left), the nearest records of the surname in the village
+with the people both papers name and their years of birth, the namesakes
+there in papers and in the tree, and the open questions about them.
+
+Two readers of the invented Lajedo books show why. One saves "Maria and her
+son Anton, 2", the other, from a later book, "Maria, a maid, and her son
+Anton, 19". Each finds no father and moves nothing. An open question asks who
+the father of Anton was, and an index at home names an Anton of Lajedo with a
+patronymic. Shown together the three ask one new question. The command only
+shows: it merges nobody and moves no weight.
+
+A paper from another place joins only by the father. The baptism of Jan, son
+of Piotr, in one parish and "Иван Петров" among the signers of a far village
+forty years later are listed together: one surname, two spellings of
+one given name, a father's name on one side and a patronymic on the other,
+and years one life allows. The heading calls it a hint. In a surname with many
+Johns, sons of John, it says little.
 
 ## Writing a row (agents)
 
@@ -75,6 +119,15 @@ which book, which years and how deep, in `coverage`; nothing else changes:
 - Several books in one pass: `"series": [{"id": ..., "years": ..., "depth": ...,
   "entries": "No 6-47"}, ...]`; `entries` is optional text.
 
+Frame acquisition rows use `activity: "download"` and can record
+`requested_depth`. Record the actual reading separately. When correcting
+a machine-written frame row, give `reading_basis` as the report locator.
+A reading limited to part of the series uses `partial: true`, with
+`section` and `frames` where known. The map shows that evidence and leaves
+the rest of the year open.
+When a later row summarizes a prior pass, retain its `query.report` locator.
+The map uses that locator to count the pass once per series, year and section.
+
 Rows without `series` stay valid. Rows without `depth` show on the map as "depth
 unknown"; a row that does not name its series but used a series' online source
 for its place counts as "depth unknown" there too. `instance check` advises on
@@ -95,12 +148,14 @@ one state with its date, author and report:
 | `copy` | the archive sells a copy remotely: `price`, and in `needs` what is still missing to order it (sheet numbers) |
 | `room` | no access from home: only in the archive's reading room |
 | `letter` | no access from home: the archive answers letters |
+| `known` | the book exists and is unread. Access has yet to be established |
 | `unknown` | not settled where it is, or whether it survives |
 | `read` | read, with `read`/`of` when counted |
 | `none` | nothing to read: lost, or this holder or site has none |
 
-**At hand-in** an executor records each verdict in one command; the same place,
-kind and years (or `--id`) change the row instead of adding one:
+**At hand-in** an executor records each verdict in one command. Without `--id` the verdict
+is always a new row. A row changes only by its `--id`, and a paper already named is refused with that id. A new row or a
+state verdict defaults to today's date. Editing the author preserves the date.
 
 ```
 familiar research access record --place "Ponta do Moinho" --line Calhau --kind parish \
@@ -133,8 +188,10 @@ day with its call numbers, and nobody walks that road again until access changes
 A row marked `--doubtful` (the book may not hold our place) neither opens nor
 closes a road. Years and depth read inside one book stay in the series list.
 
-- `research plan` puts the books of the line's places above its approaches, each
-  with its state. When nothing of the place opens from home, approaches that stand
+- `research plan --line NAME` is a page: the books of the line's places as a count
+  with up to three that open from home, the approaches that apply, the next step.
+  Without `--line` each line keeps its joint, open books and next step. The whole
+  ledger is `research access --line NAME`, every field is in `--json`. When nothing of the place opens from home, approaches that stand
   on the books read "no access from home", the next step is the reading-room order
   or the letter, and no pass over name bases follows; what costs nothing (a home
   paper, a map of record keepers) is kept beside it as "Meanwhile". A copy that can be
@@ -173,16 +230,39 @@ share a key outside any one clan decision (`same-key`, `outside`): decide or ign
 {"id": mention}, "pool": N}`; a mention carries what a record already says:
 `given`, `surname`, `sex`, `born` `[lo, hi]` or `born_exact`, `year`, `place` or
 `places`, `parish`, `manor`, `rite` (`latin`, `uniate`, `orthodox`, `revision`),
-`father`, `mother`, `spouse`, `maiden`, `siblings`, `sponsors` (surnames),
+`father`, `mother`, `spouse`, `maiden`, `siblings`, `mother_maiden`, `sponsors` (surnames),
 `household` ("1816 No 18"), `class`, `died`. Each argument gives a likelihood
 ratio with its basis; arguments of one group (the family, the place) are damped.
-A name's weight is its rarity among the family tree's people (fallback 1/25
+A given name's weight is its rarity in the tree (fallback 1/25
 with few traces). `pool` is how many men of that age the place held (region
 default with its basis); `weight` is one person among them. With candidates,
 `unseen` is its own row: a path's share among the candidates we saw is not its
 identity weight. The score is your objection and instrument: it merges nothing,
 writes nothing and the family never sees it. Where you and the score differ by
 more than two times, say why in the decision.
+
+In each read act, keep everyone named in `record.acts[].named`. Use the literal
+`written`, a role and any nominative names you can read. Keep `fields` and
+`reading` as they were. A `person` link is optional. See the `record.json` form.
+
+`research circle --person ID`, `--couple PARENT PARENT` (IDs or full names), or
+`--surname SURNAME --place PLACE` traces godparents and witnesses across acts.
+`--act RECORD[:INDEX]` hides the act's parents and gives each household of the
+place a share by the godparents' surnames, with a share for a household never met
+(a quarter before the evidence). The same godfather by given name and surname
+in an earlier baptism is the strongest single sign; he is marked in the list. In a trial on 148 read baptisms the shares came
+true about as often as they say; a lead is a share of one half or more. A doubtful
+reading counts with half its weight. Unstressed vowels of a surname may differ,
+consonants may not. The index starts at one. Use `--past-only` for earlier acts, or `--couple … --predict YEAR` to record a forecast
+before opening the book. Each mode supports `--json`.
+
+`research circle --rates [--place PLACE]` gives raw counts and rates with one vote
+per household. Surname controls come from the same place within 15 years.
+`research compare` uses local rates when at least five households inform each
+side, then family rates, with shrinkage toward the regional prior. Look first at
+the mother's maiden surname and then other shared godparent surnames. Namesakes
+among godparents or grandfathers are context (`godparent_given`, a list for the
+child's sex, and `grandfather_given`). The surname ratios use positive matches.
 
 ## Planning approaches
 
@@ -243,6 +323,34 @@ order = 1
 enabled = false
 ```
 
+Two place-based plays also feed the living history. Use
+`people-in-public-pictures` for one gathering in the years of a household.
+Start with parish feasts, school classes, fairs, awards, associations or an
+arrival. Look for an album, press negative, newsreel, school chronicle or a
+portrait attached to a contemporary identity document. Record the date of the
+exposure separately from publication, the institution, village or catchment,
+the original caption, shelfmark, frame or timecode, available resolution and
+conditions of reuse. Check the reverse, adjacent frames and a named roster.
+A family connection to the village, documented attendance and identification
+of a face each need their own evidence. Keep one optional picture to explore
+beside a chapter. Archive alternatives and unanswered identifications in the family.
+
+Use `local-service-history` to follow one change through plans, opening,
+operating hours, price, interruptions and household uptake. Possible starting
+points include post, telephone, radio, electricity, transport, education and
+repair shops. Record a dated sighting as “by this date” unless the source
+explicitly describes the opening. A village facility, a service at the
+district seat and a household connection each have a different reach.
+For a price retain the unit, year, what was included and the source of any
+wage comparison. Keep open questions in the family's search queue with a
+specific collection, interval and success criterion. Put verified answers
+in a local region pack using the [everyday card format](../regions/CONTRACT.md).
+Query them with `pack everyday --country XX --land LAND --from YEAR` and
+record the searches under their play IDs. Another family can use the same
+method with its own local layer. For shops, fairs, cinema, lighting and named
+neighbours, use the [scene questions and source pairs](../method/living-history.md#when-a-place-can-carry-a-scene)
+to decide which finding belongs in the telling and which deserves a further search.
+
 Focus brings those lines to the top of the plan, `coverage --lines`, and
 `coverage --recheck`. Use `coverage --recheck --line "Example"` to keep
 the queue to that line. Set `enabled` and `order` for a play at the family
@@ -288,13 +396,12 @@ something of its own; most are fields of `research compare`:
   of another rite falls away;
 - staying put (`place`, the region's `pool`): rural families married and stayed
   in their parish; a candidate at home outweighs a namesake far away;
-- a name from grandfather to grandson (`father`, `given`): a name repeated a
-  generation apart ties households of one line;
+- godparents' surnames (`sponsors`, `mother_maiden`): start with the mother's
+  maiden surname and recurring surnames. Allow for a household we have yet to meet;
 - the parents' age (`born`): a candidate too young or too old to be a parent drops out;
 - a rare set of names (name shares, `siblings`): parents and children together
-  are a household's fingerprint;
-- godparents and marriages (`sponsors`, `spouse`, `maiden`): one circle in two
-  acts makes them one family.
+  are a household's fingerprint. A grandson sharing his grandfather's name
+  carries no weight. A godparent may already explain the name.
 
 **Three layers of certainty.** We speak of each in its own way. The land and
 the faith — which parish, which estate, under which rule the family lived — is
@@ -348,8 +455,14 @@ off the line's fit sit behind one more.
 
 - **Record series**, year by year, the best reading reached: in full; surname
   column; named entries; someone's index; depth unknown; and for unread years
-  online (open or with the host's login), archive only (no online copy: where
-  it is, from `holder`), missing from the copy, did not open (an access gap).
+  online (open or with the host's login), archive only (no online copy),
+  missing from the copy, did not open (an access gap). An archive-only year says
+  how it is reached: `p` opens from home but not whole, `c` a paid copy ordered
+  from home, `l` a letter, `r` a reading room, `a` not recorded. The way comes
+  from the access-ledger rows the series cites (`access`, or ids in its `note`),
+  else from the row of the same call number; the next steps print that row's
+  holder, price and what is missing. `unknown_by_place` beside `series` keeps
+  notes about books whose existence nobody has established, and the map prints them.
   A series belongs to a line by its `lines`, otherwise by its place — the
   places of the line's people and of its leading versions.
 - **Name bases**: for every catalogue base that fits the line, whether it was
@@ -359,13 +472,29 @@ off the line's fit sit behind one more.
   `episodes` and `planning_requires` admit at least one dead person of the line
   with a recorded place — the same applicability as `coverage --recheck`. A
   base that cannot hold these people is not a hole and is not listed. Where
-  nobody on the line has a place, the map says fit is unknown. A base that
+  nobody on the line has a place, the bases are chosen by period alone and the
+  map names who lacks the place. A base that
   holds one community's records says so with `communities` (`jewish`,
   `christian`); it is a hole only for a line whose people's own records name
   that community (a faith, a rite, a parish, a baptism). Another community
   rules it out; none recorded leaves it as "only if the line was ...", never a
   hole. An emigration or other episode still needs `episodes` or
   `planning_requires`.
+  A search belongs to a line through its people or the surname it asked. A
+  spelling counts as asked when the query or the row's `coverage.forms` holds
+  it as a word, a mask, or (a base with `search_match = "prefix"`) its
+  beginning. A gap leaves it unasked. A question with no recorded outcome
+  stays visible and eligible, including a bare query for a rare surname.
+  Only a recorded hit or zero opens a base. A zero voided by a later mend
+  leaves the spelling eligible again.
+- **Ask again**: a host's recipe file (path key `source_recipes`) can date a
+  mend of a source: `"mends": [{"before": "2026-12-24", "if": "place|uezd",
+  "why": "the place filter lost known people"}]`. `if` matches the names of the
+  query's fields; without it every older zero counts. Such a zero is no longer a
+  zero until a sound answer no narrower than it was replaces it.
+- **Lines**: the ancestral chains, then the same kind of chain for every other clan
+  that an open question names in `line`. A surname written inside the full name
+  is found there.
 - **Books of the place** (the access ledger, above): what was read, where the rest
   lies, and the reading-room list. The page exists in each reader language that has
   its translations.
@@ -374,6 +503,31 @@ off the line's fit sit behind one more.
   questions and its frontier (their birth windows; marriages 15–45 years
   after; deaths up to 90), and the place of the leading version — then by cost:
   online now, the host's login, a letter to the archive.
+
+`research next --line NAME [-n 5]` is the short answer for whoever searches:
+questions about the people at the line's open joint, each with its reason and
+the command that asks it. The joint is the oldest known person of the chain,
+the child who carries his name, that child's brothers and sisters by the
+patronymic, and the people of the line's unsettled questions. A person who may
+be living is never offered. The order is what a hit would decide: how near the
+person stands to the joint, whether that kind of paper names parents or a
+house, and how likely his years fall into the base. The number of unread
+spellings does not count; `research map` shows it.
+
+A question carries the given name, the patronymic, the place and the years the
+base can take. The host's recipe says which: `"person": {"given": "first_name",
+"patronymic": "middle_name", "place": "pl", "from": "from", "to": "to"}`, or one
+field for the whole name, `{"free": "{surname} {given}"}`. `covers` describes a
+base outside the region catalogue with the catalogue's own fields, and
+`search_alike: true` says that one spelling answers for all. A spelling goes only
+to a base whose `search_languages` and `search_scripts` hold it. A bare surname
+is offered when it is rare: at least two bases have answered it alone, with a
+median of 25 rows or fewer, and the base itself has not brought more than 60.
+A mend without `if` (the site grew or moved) voids earlier hits here as well as
+zeros. The command comes from the recipe (`ask`) or the host's `FAMILIAR_ASK`
+template with `{recipe}`, `{param}`, `{form}`, `{forms}`, `{family}`, `{root}`,
+`{slug}` and `{extra}`, which holds the person's further fields.
+`research next --again` lists every voided zero of the family.
 
 "Exhausted" is a statement about the map. While open online years in the
 question's window remain unread, `research plan` reports no play as exhausted
@@ -426,8 +580,11 @@ record is unknown rather than read.
   excludes the cell by epoch. An overlapping or unknown birth window leaves the
   cell eligible under the other filters. For wartime collections, `born` still
   applies when `years` includes later awards or is unknown.
-- `--lines`: one row for each father's line from the tree root, each spouse,
-  and each maternal branch. Rows show the surname, the chain to its farthest
+- `--lines`: one row for each line from the tree root, each spouse and each
+  other parent. A line follows the surname: through the father, or through a
+  mother alone whose own name the child has (Anton of Lajedo, his unmarried
+  mother Rosa Pike, her father). Her name counts when her `type` is `birth` or
+  her father has it; otherwise it may be a husband's. Rows show the surname, the chain to its farthest
   ancestor, and the weight of each hypothesized parent link followed (minimum
   0.30). They include up to three open question titles with the weight of each
   leading answer. A question's `line` surname matches declared

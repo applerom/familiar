@@ -1,0 +1,9 @@
+{
+  "id": "demo-enumeration",
+  "kind": "archive-record",
+  "title": "Demo enumeration",
+  "date": "1921-10-01",
+  "subjects": ["p-amaro"],
+  "place_scope": {"place": "Quarry Bend"},
+  "source": {"holder": "Demo archive", "locator": "leaf 4"}
+}

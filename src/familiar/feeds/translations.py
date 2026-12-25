@@ -3,7 +3,7 @@
 # PRD_REF: docs/PRD.md#PIPELINE
 # INVARIANTS:
 # - changed source snapshots are reported stale [review: engine lead]
-# - saving one target keeps stale marks for other targets until their wording is checked [review: engine lead]
+# - saving one target leaves every other target with the source it was made from [test: tests/gate/test_data_guarantees.py::test_each_language_keeps_its_own_source]
 # CHANGES_WITH:
 # - docs/PRD.md#FORMS
 # - MOD-FAMILY-WRITER
@@ -11,6 +11,20 @@
 from urllib.parse import quote
 
 from .builder_context import instance
+
+
+def source_of(row, language):
+    """The source wording this language was translated from: its own snapshot, else the one shared by the row."""
+    return (row.get('_from') or {}).get(language, row.get('_source'))
+
+
+def snapshots(row):
+    """Every source wording some language of this row was translated from."""
+    return {row.get('_source'), *(row.get('_from') or {}).values()}
+
+
+def _targets():
+    return [lang for lang in instance().languages if lang != instance().source_language]
 
 
 def catalog_units(pictures, play):
@@ -32,31 +46,31 @@ def catalog_units(pictures, play):
 
 
 def apply(units, tr):
-    """Apply configured translations and return keys with a changed source snapshot."""
+    """Apply configured translations and return the (key, language) pairs whose source wording has changed."""
     stale = set()
     for key, row in units:
         t = tr.get(key) or {}
-        translated = any(t.get(lang) or row.get(lang) for lang in instance().languages if lang != instance().source_language)
-        if translated and t.get('_source') != row[instance().source_language]:
-            stale.add(key)
-        for lang, v in t.items():
-            if lang in instance().languages and lang != instance().source_language:
-                row[lang] = v
+        for lang in _targets():
+            if lang in t:
+                row[lang] = t[lang]
+            if row.get(lang) and source_of(t, lang) != row[instance().source_language]:
+                stale.add((key, lang))
     return stale
 
 
 def todo(units, stale):
     """Units for the next batch: stale, or missing in any language."""
-    return {k: r[instance().source_language] for k, r in units if k in stale or not all(r.get(lang) for lang in (x for x in instance().languages if x != instance().source_language))}
+    return {k: r[instance().source_language] for k, r in units
+            if any((k, lang) in stale or not r.get(lang) for lang in _targets())}
 
 
 def status(units, stale, tr):
     meta = tr.get('_meta', {})
     out = {}
-    for lang in (x for x in instance().languages if x != instance().source_language):
+    for lang in _targets():
         have = [k for k, r in units if r.get(lang)]
-        out[lang] = {'units': len(units), 'current': sum(k not in stale for k in have),
-                     'stale': sum(k in stale for k in have), 'missing': len(units) - len(have), 'last': meta.get(lang, '')}
+        out[lang] = {'units': len(units), 'current': sum((k, lang) not in stale for k in have),
+                     'stale': sum((k, lang) in stale for k in have), 'missing': len(units) - len(have), 'last': meta.get(lang, '')}
     return out
 
 
@@ -84,11 +98,13 @@ def save(instance, folder, key, language, text, *, expected=None, checked_others
             raise ValueError(f'unknown translation unit {key!r}')
         if expected is not None and source != expected:
             raise ValueError('source wording changed; reread the translation unit')
-        other_targets = set(instance.languages) - {language, instance.source_language}
+        others = [tag for tag in instance.languages if tag not in (language, instance.source_language)
+                  and (prior.get(tag) or unit.get(tag))]
         row = {**prior, language: text}
-        if checked_others or not any(prior.get(tag) or unit.get(tag) for tag in other_targets):
-            row['_source'] = source
-        return row
+        row.pop('_from', None)
+        if checked_others or all(source_of(prior, tag) == source for tag in others):
+            return {**row, '_source': source}
+        return {**row, '_from': {**(prior.get('_from') or {}), language: source}}
 
     if not text.strip():
         raise ValueError('translation text is empty')

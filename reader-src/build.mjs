@@ -5,6 +5,7 @@ PRD_REF: docs/PRD.md#FORMS
 INVARIANTS:
 - no family directory is an input to the shell build [review: engine lead]
 - every built shell carries the complete third-party notices under its integrity manifest [review: engine lead]
+- a name used but defined nowhere stops the build: the bundler lets it through and the reader opens blank [review: engine lead]
 - a workshop word or an apology for emptiness in a reader string or a bundled desk pack stops the build [review: engine lead]
 CHANGES_WITH:
 - regions/CONTRACT.md (bundled kinship JSON and reader vocabulary)
@@ -18,6 +19,9 @@ import {readFile, readdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {build} from 'vite';
 import react from '@vitejs/plugin-react';
+
+// The reader:shell command runs oxlint first. Keep both Node steps independent
+// so each can run with the same restricted filesystem and no child processes.
 
 // A page a family reads carries no workshop words and no apology for being empty: the shell is not built with them.
 const plain = JSON.parse(await readFile(new URL('./plain-words.json', import.meta.url), 'utf8'));
@@ -47,7 +51,16 @@ if (found.length) throw new Error(`Plain words: a family reads these pages (CRAF
 
 const root = fileURLToPath(new URL('./reader-shell/', import.meta.url));
 const outDir = fileURLToPath(new URL('../reader-shell/', import.meta.url));
-await build({configFile: false, root, publicDir: false, base: './', plugins: [react()],
+// The stage needs labels, the cards need the full dictionary. Both read the very same language pack.
+const dictionary = {name: 'kinship-terms', enforce: 'pre', async load(id) {
+  if (!/\/kinship\.json(?:\?terms)?$/.test(id)) return;
+  const {terms, ...labels} = JSON.parse(await readFile(id.split('?')[0], 'utf8'));
+  return id.endsWith('?terms') ? 'export const terms=' + JSON.stringify(terms) : JSON.stringify({...labels, terms: []});
+}};
+await build({configFile: false, root, publicDir: false, base: './', plugins: [react(), dictionary],
+  // Keep the stage and its gestures on the first screen even on a narrow connection.
+  resolve: {alias: {'react-dom/client': 'preact/compat/client', 'react-dom': 'preact/compat',
+    'react/jsx-runtime': 'preact/jsx-runtime', react: 'preact/compat'}},
   server: {fs: {allow: [fileURLToPath(new URL('./', import.meta.url))]}},
   css: {postcss: {plugins: []}},
   build: {outDir, emptyOutDir: true, sourcemap: false,

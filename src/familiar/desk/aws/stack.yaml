@@ -7,6 +7,7 @@
 # - feedback retains bounded literal text, extensible context and atomic idempotency without a cooldown [review: engine lead]
 # - shared login never identifies an owner: correspondence pages and feedback are refused or excluded [review: engine lead]
 # - the published shared binding authorizes photo choices only for its bound subject [review: engine lead]
+# - a custom domain and its IPv4/IPv6 aliases follow the owned stack; redirecting the old address is a separate step [review: engine lead]
 # CHANGES_WITH:
 # - MOD-DESK-AWS (stack parameters and outputs)
 # - MOD-DESK-CLIENT (body digest and request schema)
@@ -22,6 +23,26 @@ Parameters:
   FamilyTag:
     Type: String
     AllowedPattern: '[a-z0-9-]{1,40}'
+  ReserveConcurrency:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+  DeskHost:
+    Type: String
+    Default: ''
+  CertificateArn:
+    Type: String
+    Default: ''
+  HostedZoneId:
+    Type: String
+    Default: ''
+  RedirectOldHost:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+Conditions:
+  HasConcurrencyReservation: !Equals [!Ref ReserveConcurrency, 'true']
+  HasDeskHost: !Not [!Equals [!Ref DeskHost, '']]
 Resources:
   Bucket:
     Type: AWS::S3::Bucket
@@ -40,10 +61,18 @@ Resources:
           - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
       LifecycleConfiguration:
         Rules:
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            Prefix: ''
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 2}
           - Id: ExpireRateSlots
             Status: Enabled
             Prefix: feedback-rate/
-            ExpirationInDays: 1
+            ExpirationInDays: 2
+          - Id: ExpireUnsentFiles
+            Status: Enabled
+            Prefix: feedback/upload/
+            ExpirationInDays: 2
       Tags:
         - {Key: project, Value: familiar}
         - {Key: family, Value: !Ref FamilyTag}
@@ -73,8 +102,13 @@ Resources:
         Runtime: cloudfront-js-2.0
       FunctionCode: !Sub |
         var crypto = require('crypto');
+        var deskHost = '${DeskHost}';
+        var redirectOldHost = '${RedirectOldHost}' === 'true';
         function handler(event) {
           var request = event.request;
+          if (redirectOldHost && deskHost && request.headers.host.value.toLowerCase() !== deskHost) {
+            return deskHostRedirect(request, deskHost);
+          }
           var h = request.headers.authorization;
           if (!h || crypto.createHash('sha256').update(h.value).digest('hex') !== '${AuthHash}') {
             return {statusCode: 401, statusDescription: 'Unauthorized', headers: {
@@ -88,7 +122,8 @@ Resources:
           if (path === null) {
             return {statusCode: 400, headers: {'cache-control': {value: 'no-store'}}};
           }
-          if (/^\/desk\/(?:correspondence|access)(?:[./]|$)/.test(path) || path === '/api/access') {
+          if (/^\/desk\/(?:correspondence|access)(?:[./]|$)/.test(path) || /^\/api\/access(?:\/|$)/.test(path) ||
+              path === '/g' || path.indexOf('/g/') === 0) {
             return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
           }
           delete request.headers.authorization;
@@ -112,6 +147,7 @@ Resources:
             return '/' + parts.join('/');
           } catch (_) { return null; }
         }
+        // DOMAIN_REDIRECT
   FeedbackRole:
     Type: AWS::IAM::Role
     Properties:
@@ -165,6 +201,7 @@ Resources:
       Handler: index.handler
       Role: !GetAtt FeedbackRole.Arn
       MemorySize: 128
+      ReservedConcurrentExecutions: !If [HasConcurrencyReservation, 5, !Ref 'AWS::NoValue']
       Timeout: 10
       Environment:
         Variables:
@@ -247,13 +284,13 @@ Resources:
           def inbox_items():
               for page in s3.get_paginator('list_objects_v2').paginate(Bucket=os.environ['BUCKET'], Prefix='feedback/inbox/'):
                   for obj in page.get('Contents', []):
-                      yield inbox_object(obj['Key'])
+                      if not obj['Key'].startswith('feedback/inbox/guest/'):
+                          yield inbox_object(obj['Key'])
 
           def duplicate(key, data):
-              if data['kind'] == PHOTO_CHOICE:
+              if data['kind'] in CHOICE_KINDS:
                   previous = inbox_object(key)
-                  if any(previous.get(k) != data[k] for k in
-                         ('kind', 'subject', 'sender', 'photo_choice_mode', 'photo_choice_allowed')):
+                  if choice_conflict(previous, data):
                       return reply(409, {'error': 'id_conflict'})
               return reply(200, {'id': data['id'], 'duplicate': True})
 
@@ -264,21 +301,23 @@ Resources:
               if method == 'GET':
                   query = event.get('queryStringParameters') or {}
                   subject = query.get('subject', '')
-                  if query.get('photo_choice') == '1':
+                  kind = RESEARCH_SHARE if query.get(RESEARCH_SHARE) == '1' else PHOTO_CHOICE
+                  if query.get(kind) == '1':
                       index = photo_binding(subject)
                       if not index:
                           return reply(403, {'error': 'principal'})
                       people = index['people']
-                      choices = (item for item in inbox_items() if item.get('kind') == PHOTO_CHOICE
-                                 and people.get(item.get('subject')) == subject)
-                      return reply(200, {'mode': 'self', 'default': index['default'],
-                          'choice': choice_state(choices, people).get(subject)})
+                      choices = (item for item in inbox_items() if item.get('kind') == kind
+                                 and (kind == RESEARCH_SHARE or people.get(item.get('subject')) == subject))
+                      current = family_choice(choices, people) if kind == RESEARCH_SHARE else choice_state(choices, people, kind=kind).get(subject)
+                      return reply(200, {'mode': 'self', 'default': kind == PHOTO_CHOICE and index['default'],
+                          'choice': current})
                   identities = set(query.get('ids', '').split(',')) - {''}
                   if not identities and (not subject or len(subject) > 200):
                       return reply(400, {'error': 'subject_required'})
                   items = []
                   for item in inbox_items():
-                      if item.get('kind') in {'ask_answer', 'ask_state', PHOTO_CHOICE} or str(item.get('subject', '')).startswith('amendment:') or owner_only(item):
+                      if item.get('kind') in CHOICE_KINDS | {'ask_answer', 'ask_state'} or str(item.get('subject', '')).startswith('amendment:') or owner_only(item):
                           continue
                       if item.get('id') in identities or subject and any(item.get(k) == subject for k in ('subject', 'anchor', 'question', 'ask_id', 'person')):
                           items.append({k: v for k, v in item.items() if k not in {'status', 'reply'}})
@@ -315,6 +354,8 @@ Resources:
                       raise ValueError()
                   if not data.get('page', '').startswith('/') or data['page'].startswith('//'):
                       raise ValueError()
+                  if data['kind'] == RESEARCH_SHARE:
+                      research_share_payload(data)
                   identity = str(uuid.UUID(data['id']))
               except (ValueError, TypeError, KeyError, UnicodeError):
                   return reply(400, {'error': 'invalid_feedback'})
@@ -322,12 +363,14 @@ Resources:
                   return reply(403, {'error': 'owner_required'})
               if data.get('subject', '').startswith('amendment:'):
                   return reply(403, {'error': 'invalid_feedback'})
-              if data['kind'] == PHOTO_CHOICE:
+              if (kind := data['kind']) in CHOICE_KINDS:
                   subject = data.get('subject', '')
                   if not photo_binding(subject) or not choice_allowed(data, sender := shared_choice_sender(subject)):
                       return reply(403, {'error': 'principal'})
                   data['sender'] = sender
-                  allowed += ['sender', 'photo_choice_mode', 'photo_choice_allowed']
+                  allowed += ['sender', kind + '_mode', kind + '_allowed']
+                  if kind == RESEARCH_SHARE:
+                      allowed.append('research_share_years')
               data = {k: v for k, v in data.items() if k in allowed or k == 'new_person' or k in ASK_FIELDS}
               data.update({'schema_version': 1, 'id': identity,
                   'received_at': datetime.now(timezone.utc).isoformat()})
@@ -373,7 +416,13 @@ Resources:
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_100
-        ViewerCertificate: {CloudFrontDefaultCertificate: true}
+        Aliases: !If [HasDeskHost, [!Ref DeskHost], !Ref 'AWS::NoValue']
+        ViewerCertificate: !If
+          - HasDeskHost
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2025
+          - CloudFrontDefaultCertificate: true
         Origins:
           - Id: site
             DomainName: !GetAtt Bucket.RegionalDomainName
@@ -408,6 +457,24 @@ Resources:
       Tags:
         - {Key: project, Value: familiar}
         - {Key: family, Value: !Ref FamilyTag}
+  DeskDns:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: HasDeskHost
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - Name: !Ref DeskHost
+          Type: A
+          AliasTarget:
+            DNSName: !GetAtt Distribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
+        - Name: !Ref DeskHost
+          Type: AAAA
+          AliasTarget:
+            DNSName: !GetAtt Distribution.DomainName
+            HostedZoneId: Z2FDTNDATAQYW2
+            EvaluateTargetHealth: false
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -446,5 +513,9 @@ Resources:
 Outputs:
   Bucket: {Value: !Ref Bucket}
   Distribution: {Value: !Ref Distribution}
-  Url: {Value: !Sub 'https://${Distribution.DomainName}'}
+  Url:
+    Value: !If [HasDeskHost, !Sub 'https://${DeskHost}', !Sub 'https://${Distribution.DomainName}']
+  CloudFrontUrl:
+    Condition: HasDeskHost
+    Value: !Sub 'https://${Distribution.DomainName}'
   FeedbackUrl: {Value: !GetAtt FeedbackUrl.FunctionUrl}

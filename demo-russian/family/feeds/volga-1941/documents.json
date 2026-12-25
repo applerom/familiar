@@ -1,24 +1,4 @@
 {
-  "spravka-emma-1994-destination": {
-    "record": "spravka-emma-1994",
-    "caption": "Куда выселили Эмму. Из справки о реабилитации, 1994",
-    "source": "Вымышленная домашняя бумага",
-    "kind": "document-scan",
-    "fictional": true,
-    "subjects": [
-      "EMMA"
-    ],
-    "excerpt": [
-      "Куда выселена"
-    ],
-    "snippets": [
-      {
-        "asset": null,
-        "field": "Куда выселена",
-        "read": "Павлодарская область Казахской ССР, Лебяжинский район"
-      }
-    ]
-  },
   "spravka-emma-1994-birthplace": {
     "record": "spravka-emma-1994",
     "caption": "Гнаденфлюр, родное село Эммы. Из справки о реабилитации, 1994",
@@ -36,6 +16,26 @@
         "asset": null,
         "field": "Место рождения",
         "read": "с. Гнаденфлюр Палласовского кантона АССР Немцев Поволжья"
+      }
+    ]
+  },
+  "spravka-emma-1994-destination": {
+    "record": "spravka-emma-1994",
+    "caption": "Куда выселили Эмму. Из справки о реабилитации, 1994",
+    "source": "Вымышленная домашняя бумага",
+    "kind": "document-scan",
+    "fictional": true,
+    "subjects": [
+      "EMMA"
+    ],
+    "excerpt": [
+      "Куда выселена"
+    ],
+    "snippets": [
+      {
+        "asset": null,
+        "field": "Куда выселена",
+        "read": "Павлодарская область Казахской ССР, Лебяжинский район"
       }
     ]
   }

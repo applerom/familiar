@@ -5,29 +5,32 @@
 # - generation permission checks resolve merged person references [review: engine lead]
 # - engine modules cannot write around this component [review: engine lead]
 # - upload staging excludes owner correspondence for shared login; loopback feedback origin is explicit [review: engine lead]
-# - single-file correspondence edits validate under a lock and replace only the letter [review: engine lead]
+# - a letter, its reply original and its feedback receipt validate under a lock without a family snapshot or tree assessment [test: tests/instance/test_letters_page.py::test_a_write_does_not_read_the_whole_family]
 # - carrying over relative letters verifies the source and rolls back both sides of an interrupted in-process move [review: engine lead]
 # - unadopted collector records and journals never enter output snapshots; selected-input race rejection remains complete [review: engine lead]
-# - studio import binds one feed and its tree and paper dependencies across the staged save [review: engine lead]
+# - studio import verifies the sources it read before the save [review: engine lead]
 # - unit translation saves replace one table atomically under the same lock as studio import [review: engine lead]
 # - changed inputs cannot commit a clean generation [review: engine lead]
 # - saved photo restoration versions are append-only across family transactions [review: engine lead]
 # - a pinned reader snapshot is invalidated by input additions, removals or metadata changes [review: engine lead]
 # - absent or invalid-name dependencies stay absent in snapshots and watches until a real input appears [test: tests/journeys/test_installed_engine.py::test_installed_engine]
-# - an edited index record binds the presence of its saved result even before it is adopted [review: engine lead]
+# - a transaction holds the family write lock, checks its proposed bytes over the live files and copies or hashes no other family file [test: tests/instance/test_letters_page.py::test_a_write_does_not_read_the_whole_family]
 # - private diagnostics cannot alias declared family inputs [review: engine lead]
 # - release provenance is stored only under the instance's work directory [review: engine lead]
 # - competing publishers refuse clearly and can retry without corrupting generations [review: engine lead]
+# - hosted staging rechecks the home-only media selection before releasing the upload [review: engine lead]
 # - desk news compares the checked graph of the last successful build while replacing that edition under the same lock [review: engine lead]
 # - desk cloud locks are kernel-owned; transition intent is atomic non-data bookkeeping under .state [review: engine lead]
 # - generated output is withdrawn on a living correction in public output [review: engine lead]
-# - desk cache integrity and metadata-bound media reuse are checked here; a cache never supplies public publication authority [test: tests/journeys/test_installed_engine.py::test_installed_engine]
+# - desk and standalone reader may share checked renditions; the public export checks the bytes and writes independent copies [review: engine lead]
 # - completed desks retain only the cache used for the delivery; an aborted build never sweeps its predecessor [test: tests/journeys/test_installed_engine.py::test_installed_engine]
+# - private desk reuse binds content changes even when a write restores the previous size and modification time [review: engine lead]
 # - build-local input projections bind file identity and metadata; referenced paths are resolved again by each dependency check [review: engine lead]
 # - a search journal carry-over changes only paths.searches and keeps the race and input checks while old row flaws do not stop it [review: engine lead]
 # - standalone demo desks require a fictional family and an empty output, retaining the checked reader and host decision [review: engine lead]
 # - an access-ledger verdict rewrites that file alone, under a lock and by atomic replacement [review: engine lead]
 # - an amendment proposal writes its own file alone; envelopes that answer proposals are tree inputs [review: engine lead]
+# - host-text snapshots bind inbox feedback bytes instead of presence placeholders [test: tests/gate/test_desk_guarantees.py::test_family_asks_carry_over_and_private_memory]
 # CHANGES_WITH:
 # - MOD-FAMILY-GATE
 # - MOD-OUTPUT-REVIEW
@@ -51,12 +54,13 @@ from pathlib import Path
 
 from familiar.instance.research_forms import PREVIEW
 
-from .gate import boundary
+from .gate import boundary, fixed_inputs
 from .model import DEFAULTS, Instance
 
 _REAPED = set()
 _SNAPSHOT_LEASE = 'familiar-snapshot-v1'
 _BUILD_CACHE = ContextVar('familiar_build_cache', default=None)
+_SCAN_CACHE = ContextVar('familiar_scan_cache', default=None)
 _SELECTED_ROOTS = {'captures', 'originals', 'imports', 'media', 'media_archive', 'records', 'searches'}
 
 
@@ -92,6 +96,11 @@ def semantic_digest(value):
                                      separators=(',', ':'), default=str).encode())
 
 
+def _file_digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 class _BuildCache:
     """Disposable, per-instance memoization. Never a public publication authority."""
 
@@ -106,14 +115,18 @@ class _BuildCache:
         self.root.mkdir(parents=True, exist_ok=True)
         self.index = self.root / 'index.json'
         self.hashes = {}
+        self.changes = {}
+        self.listings = {}
         self.used = set()
         self.kept = set()
         self.unlinked = set()
         self.reader_sources = {}
+        self.reader_trees = {}
         self.reader_unlinked = False
         self.metrics = {}
         self.code = {}
         self.projections = {}
+        self.held = {}
 
     def load(self):
         # Load under the publisher lock so another build cannot leave us a stale index.
@@ -127,11 +140,18 @@ class _BuildCache:
     def digest(self, path, info=None):
         info = path.stat() if info is None else info
         metadata = _metadata(path, info)
+        change = self.changes.get(str(path))
+        if change is None:
+            change = _change(path, self.listings, metadata)
+        return self.file_hash(path, info.st_dev, metadata, change)
+
+    def file_hash(self, path, device, metadata, change):
         # Hard-linked immutable media in a new snapshot have the same identity.
-        key = f'{info.st_dev}:{metadata[-1]}' if metadata[-1] else str(path)
+        key = f'{device}:{metadata[-1]}' if metadata[-1] else str(path)
         old = self.hashes.get(key, {})
-        if not isinstance(old, dict) or old.get('metadata') != metadata:
-            old = {'metadata': metadata, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+        if (change is None or not isinstance(old, dict)
+                or old.get('metadata') != metadata or old.get('change') != change):
+            old = {'metadata': metadata, 'change': change, 'sha256': _file_digest(path)}
             if _metadata(path) != metadata:
                 raise ValueError('file changed while hashing: ' + key)
             self.hashes[key] = old
@@ -159,9 +179,64 @@ class _BuildCache:
         info = path.stat()
         return StoredFile(path, self.digest(path, info), _metadata(path, info))
 
-    def object(self, namespace, identity, dependencies, produce):
+    def open_reader(self, instance, out, generation):
+        """Check the private seal, then read the HTML already packed in the document index."""
+        from concurrent.futures import ThreadPoolExecutor
+        from .directory import regular_files
+        root, manifest = _generation_manifest(instance, out)
+        if root.name != generation or manifest.get('review', {}).get('state') != 'host-private':
+            raise ValueError('desk cache is not the selected private reader seal')
+        entries = regular_files(root)
+        if entries.keys() != manifest['files'].keys() | {'generation.json'}:
+            raise ValueError('desk reader file set differs')
+        pages = {}
+        for key, row in self.hashes.items():
+            if key.startswith('document:') and isinstance(row, list) and len(row) == 2:
+                body = json.loads(row[1])
+                if isinstance(body, str):
+                    raw = body.encode()
+                    pages[content_digest(raw)] = raw
+        device = root.stat().st_dev
+        files = {}
+
+        def verify(name):
+            digest = manifest['files'][name]
+            row = entries[name]
+            value = StoredFile(root / name, digest, list(row[1:4]))
+            if name.endswith(('.json', '.html', '.svg', '.js')) and digest not in pages:
+                return value, payload_bytes(value)
+            if self.file_hash(value.path, device, value.metadata, row[4]) != digest:
+                raise ValueError('desk cache payload checksum mismatch: ' + name)
+            return value, pages.get(digest, value)
+
+        sources = {}
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for name, (value, data) in zip(manifest['files'], pool.map(verify, manifest['files'])):
+                sources[value.digest] = value
+                files[name] = data
+        self.reader_sources = sources
+        return files
+
+    def object(self, namespace, identity, dependencies, produce, *, valid=None):
         key = semantic_digest([self.contract(), dependencies])
         slot = semantic_digest([namespace, identity, key])
+        if namespace in {'documents', 'desk_pages'}:
+            # Thousands of short HTML pages. Keep them together in the checked index
+            # instead of opening one cache file per citation on every chapter edit.
+            # Supplemental pages enter this index only after a successful swap.
+            tag = ('document:' if namespace == 'documents' else 'desk_pages:') + slot
+            self.used.add(tag)
+            row = self.hashes.get(tag)
+            if (isinstance(row, list) and len(row) == 2 and isinstance(row[1], str)
+                    and content_digest(row[1].encode()) == row[0]):
+                value = json.loads(row[1])
+                if valid is None or valid(value):
+                    self.metrics[namespace + '_reused'] = self.metrics.get(namespace + '_reused', 0) + 1
+                    return value
+            raw = encode(produce())
+            self.hashes[tag] = [content_digest(raw), raw.decode()]
+            self.metrics[namespace + '_rebuilt'] = self.metrics.get(namespace + '_rebuilt', 0) + 1
+            return json.loads(raw)
         path = self.root / 'objects' / (slot + '.json')
         self.kept.add(path)
         try:
@@ -229,8 +304,13 @@ class _BuildCache:
                     self.hashes[stamp] = policy
                 self.used.add(stamp)
 
+        tag = 'rendition:' + key
+        self.used.add(tag)
+        prior = self.hashes.get(tag)
         try:
-            digest = index.read_bytes().decode('ascii')
+            stamp = _metadata(index)
+            digest = (prior[1] if isinstance(prior, list) and len(prior) == 2 and prior[0] == stamp
+                      and isinstance(prior[1], str) else index.read_bytes().decode('ascii'))
         except (OSError, UnicodeError):
             digest = ''
         if (re.fullmatch('[0-9a-f]{64}', digest) and (path := self.root / 'blobs' / digest).is_file()
@@ -247,8 +327,10 @@ class _BuildCache:
             # A build interrupted after rendering can reuse the finished pixels.
             index.parent.mkdir(parents=True, exist_ok=True)
             _replace_input(index, digest.encode('ascii'))
+            stamp = _metadata(index)
             self.metrics['scans_rebuilt'] = self.metrics.get('scans_rebuilt', 0) + 1
         self.kept.add(index)
+        self.hashes[tag] = [stamp, digest]
         return stored
 
     def put(self, path, data, digest, shared):
@@ -323,14 +405,68 @@ def cached(namespace, identity, dependencies, produce):
     return produce() if cache is None else cache.object(namespace, identity, dependencies, produce)
 
 
+def local_pages(instance, identity, dependencies, produce, valid):
+    """The desk also reads non-display inputs, e.g. correspondence originals and working cases."""
+    from .validation import applied_before
+    cache = _BUILD_CACHE.get()
+    package = Path(__file__).resolve().parents[1]
+    code = {p.name: input_digest(p) for p in (package / 'desk').glob('*.py')}
+
+    def render():
+        before = cache.kept.copy()
+        result = produce()
+        # A page hit still uses the checked subprojections. Keep them available
+        # for the next partial edit, with the same successful-build sweep.
+        result['objects'] = [p.name for p in cache.kept - before if p.parent == cache.root / 'objects']
+        return result
+
+    result = cache.object('desk_pages', identity, [
+        dependencies, code, cache.research_code, cache.page_inputs, sorted(applied_before(instance)),
+        instance.host_paths, sys.version,
+    ], render, valid=valid)
+    cache.kept.update(cache.root / 'objects' / name for name in result['objects'])
+
+
 def cached_rendition(kind, dependencies, produce, *, validate=None):
     cache = _BUILD_CACHE.get()
     if cache is not None:
         return cache.rendition(kind, dependencies, produce, validate)
+    scans = _SCAN_CACHE.get()
+    if scans is not None:
+        stored = scans.rendition(kind, dependencies, produce, validate)
+        # Public checks see the actual bytes, and exports never share a writable
+        # inode with a private desk or another output.
+        return payload_bytes(stored) if stored is not None else None
     raw = produce()
     if raw is not None and validate is not None:
         validate(raw)
     return raw
+
+
+@contextmanager
+def reader_scan_cache(instance):
+    """Share only verified renditions with the desk, without pruning its cache."""
+    from familiar.desk.model import source
+
+    desk = instance.config.get('desk')
+    if isinstance(desk, dict) and desk.get('source', '.') != '.':
+        try:
+            active = source(instance)
+        except (OSError, ValueError, KeyError, TypeError):
+            active = instance
+        if active.id == instance.id and (active.path('state') / 'build-cache' / 'scans').is_dir():
+            instance = active
+    cache = _BuildCache(instance)
+    with _desk_lock(cache.root / '.publish.lock', 'reader export', blocking=True):
+        cache.load()
+        previous = dict(cache.hashes)
+        token = _SCAN_CACHE.set(cache)
+        try:
+            yield
+            if cache.hashes != previous:
+                _replace_input(cache.index, encode(cache.hashes))
+        finally:
+            _SCAN_CACHE.reset(token)
 
 
 def payload_bytes(value):
@@ -350,11 +486,120 @@ def input_digest(path, info=None):
     memo = _FIXED.get()
     if memo is None:
         return hashlib.sha256(path.read_bytes()).hexdigest()
+    if raw := memo.get('proposed', {}).get(str(path)):
+        return hashlib.sha256(raw).hexdigest()
     # Within one checked call, like the build cache: unchanged metadata reuses the digest.
-    key = ('digest', str(path), *_metadata(path, info))
+    metadata = _metadata(path, info)
+    key = ('digest', str(path), *metadata)
     if key not in memo:
-        memo[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+        known, kept = memo.get('media-memory', ({}, {}))
+        if not isinstance(row := known.get(str(path)), list) or row[:-1] != metadata:
+            row = [*metadata, _file_digest(path)]
+        kept[str(path)] = row
+        memo[key] = row[-1]
     return memo[key]
+
+
+def read_family(instance, *, pack='family-reading.bin'):
+    """Hand a check the bytes of the family's thousands of small files.
+
+    The pack binds each file to its size, identity and both filesystem times. A changed
+    member is read from the family again. A damaged pack is disposable.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from .directory import directory
+    from .display import reference_paths
+    from .gate import _FIXED, files_under
+    paths = [p for p in [*reference_paths(instance), *(p for key in ('records', 'searches', 'asks', 'correspondence')
+                                                      for p in files_under(instance.path(key))),
+                        *files_under(instance.root / 'family/feedback/inbox')]
+             if p.suffix in {'.json', '.jsonl'}]
+    memo, store = _FIXED.get(), instance.path('state') / pack
+    known, body = {}, b''
+    try:
+        raw = store.read_bytes()
+        if hashlib.sha256(memoryview(raw)[:-32]).digest() != raw[-32:]:
+            raise ValueError('damaged family reading')
+        start = 8 + int.from_bytes(raw[:8], 'big')
+        index, body = json.loads(raw[8:start]), memoryview(raw)[start:-32]
+        if index['size'] == len(body):
+            known = index['files']
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # A damaged pack is only a slower check.
+
+    listings = {}
+    found = {}
+    changed = {}
+    for path in paths:
+        try:
+            if path.parent not in listings:
+                listings[path.parent] = directory(path.parent)
+            info = listings[path.parent].get(path.name)
+            if not info or not stat.S_ISREG(info[0]):
+                continue  # The consumer resolves links itself.
+            metadata = list(info[1:])
+            row = known.get(str(path))
+            if row and row[:-1] == metadata:
+                found[str(path)] = metadata, bytes(body[row[-1]:row[-1] + metadata[0]]), False
+            else:
+                changed[path] = metadata
+        except OSError:
+            continue
+
+    def read(path):
+        try:
+            return changed[path], path.read_bytes(), True
+        except OSError:
+            return None  # The consumer meets the same failure and owns its message.
+    with ThreadPoolExecutor(16) as pool:
+        found.update((str(path), row) for path, row in zip(changed, pool.map(read, changed)) if row is not None)
+    if cache := _BUILD_CACHE.get():
+        cache.changes.update((path, meta[-1]) for path, (meta, _, _) in found.items())
+    memo.update((('bytes', path), raw) for path, (_, raw, _) in found.items())
+    memo['packed-files'] = set(found)
+    fresh_files = [path for path, (_, _, new) in found.items() if new]
+    if fresh_files:
+        files, at = {}, 0
+        for path, (metadata, raw, _) in found.items():
+            if metadata[0] == len(raw):
+                files[path] = [*metadata, at]
+                at += len(raw)
+        head = json.dumps({'size': at, 'files': files}).encode()
+        try:
+            packed = b''.join([len(head).to_bytes(8, 'big'), head, *(found[path][1] for path in files)])
+            _replace_input(store, packed + hashlib.sha256(packed).digest())
+        except OSError:
+            pass  # Another check of the same family holds the pack open.
+
+
+@contextmanager
+def media_memory(instance):
+    """One check after another reads the same pictures: a file with unchanged metadata keeps its digest, and bytes
+    that passed publication_bytes pass again under the same code. The desk build keeps the same two facts itself."""
+    from .gate import _FIXED
+    name, memo = 'media-digests.json', _FIXED.get()
+    try:
+        known = json.loads((instance.path('state') / name).read_bytes())
+        known = known if isinstance(known, dict) else {}
+    except (OSError, ValueError):
+        known = {}
+    kept = {}
+    memo['media-memory'] = known, kept
+    yield
+    if (kept := known | kept) != known:
+        state_memory(instance, name, kept)
+
+
+def check_media(path, name):
+    """publication_bytes for a file a check only tests."""
+    from familiar.reader import assets
+    from .gate import _FIXED
+    known, kept = (_FIXED.get() or {}).get('media-memory', ({}, {}))
+    key = 'clean:' + input_digest(path) + Path(name).suffix
+    policy = input_digest(Path(assets.__file__))
+    if known.get(key) != policy:
+        assets.publication_bytes(path.read_bytes(), name)
+    kept[key] = policy
 
 
 def input_projection(path, context, produce):
@@ -362,6 +607,13 @@ def input_projection(path, context, produce):
     cache = _BUILD_CACHE.get()
     if cache is None:
         return produce()
+    # Packed JSON is immutable in this read scope. The desk watch checks its
+    # change time before staging and again at the swap.
+    if str(path) in cache.changes:
+        key = (str(path), context)
+        if key not in cache.projections:
+            cache.projections[key] = (None, produce())
+        return cache.projections[key][1]
     metadata = _metadata(path)
     key = (str(path), context)
     old = cache.projections.get(key)
@@ -454,7 +706,7 @@ def reap_snapshots(instance):
         print(f'Familiar snapshots: removed {removed} expired directories; retained {failed} unavailable.', file=sys.stderr)
 
 
-def _stage_input(source, target, digest, bulk_roots):
+def _stage_input(source, target, digest, bulk_roots, memo=None):
     """Copy mutable forms; link immutable archives, falling back to a verified copy."""
     target.parent.mkdir(parents=True, exist_ok=True)
     if digest.startswith(PRESENT):
@@ -469,11 +721,15 @@ def _stage_input(source, target, digest, bulk_roots):
             return
         except OSError:
             pass
-    content = source.read_bytes()
+    content = memo.get(('bytes', str(source))) if memo is not None else None
+    if content is None:
+        content = source.read_bytes()
     if hashlib.sha256(content).hexdigest() != digest:
         raise ValueError('family inputs changed while copying snapshot: ' + str(source))
     _put(target, content)
     shutil.copystat(source, target)  # Contribution ordering uses preserved source modification times.
+    if memo is not None and target.suffix in {'.json', '.jsonl'}:
+        memo['bytes', str(target)] = content
 
 
 def encode(value):
@@ -484,10 +740,11 @@ def fresh(instance):
     active = Instance(instance.root, host_paths={str(instance.root): instance.host_paths},
                       host_packs=instance._host_packs, legacy_rules=instance._legacy_rules)
     active._display_scope = getattr(instance, '_display_scope', False)
-    active._carry_over_asks = getattr(instance, '_carry_over_asks', False)
-    active._research_work_scope = getattr(instance, '_research_work_scope', False)
+    active._host_feedback = getattr(instance, '_host_feedback', False)
     if hasattr(instance, '_photo_choice_inbox'):
         active._photo_choice_inbox = instance._photo_choice_inbox
+    if hasattr(instance, '_paper_withdrawals'):
+        active._paper_withdrawals = instance._paper_withdrawals
     return active
 
 
@@ -498,35 +755,44 @@ def display_instance(instance):
     return active
 
 
+def host_instance(instance):
+    """Private host-text dependency policy; binds inbox feedback bytes for ask states."""
+    active = fresh(instance)
+    active._host_feedback = True
+    return active
+
+
 def _input_paths(instance):
     """Names, including absent and explicitly linked inputs, are dependencies."""
     return _inputs(instance)[0]
 
 
-def _inputs(instance, studio=None):
+def _inputs(instance, guest_scans=None):
     """(all paths, presence-only paths, record refs); see display.dependencies."""
     from familiar.rules.roles import method_root
     instance = fresh(instance)
     paths = {instance.root / 'familiar.toml', instance.root / 'exceptions.toml'}
+    from .paper_withdrawals import path
+    paths.add(path(instance))
     for key in DEFAULTS:
-        if studio is not None and key not in {'tree_snapshot', 'identity_decisions', 'evidence',
-                                               'contributions', 'privacy'}:
-            continue
         if key in {'build', 'state', 'export', 'access'} | _SELECTED_ROOTS:
             continue  # The access ledger is no output's input: a verdict never makes a reading stale.
-        if key == 'questions' and not getattr(instance, '_carry_over_asks', False):
+        if key == 'questions':
             continue  # The retired path is read only by the carry-over command.
         if instance._display_scope:
             from .display import EXCLUDED
             if key in EXCLUDED:
                 continue
         base = instance.path(key)
+        if guest_scans is not None and key == 'feeds':
+            paths.update(base.rglob('*.json'))
+            continue
         paths.update([base] if not base.is_dir() else (p for p in base.rglob('*') if p.is_file()))
-    if instance._research_work_scope and studio is None:
-        # Own-item transactions may adopt another working record in this edit.
-        # Output adapters never request this scope.
-        paths.update(p for key in ('records', 'searches')
-                     for p in instance.path(key).rglob('*') if p.is_file())
+    if guest_scans is not None:
+        from .validation import APPLIED
+        from familiar.desk.photo_choices import GUEST_MEDIA, choice_files
+        paths.update(choice_files(instance._inside('family/feedback/inbox'), kind=GUEST_MEDIA))
+        paths.add(instance.path('state') / APPLIED)
     paths.update(p for p in method_root().rglob('*') if p.is_file())
     for pack in [*instance.packs, *instance.language_pack_data.values()]:
         paths.update(p for p in pack['path'].parent.rglob('*') if p.is_file())
@@ -543,41 +809,23 @@ def _inputs(instance, studio=None):
     settings(instance.config)
     for pack in [*instance.packs, *instance.language_pack_data.values()]:
         settings(pack['data'])
-    if studio is not None:
-        folder, changes = studio
-        from .display import _references
-        refs, presence = set(), set()
-        paths.update(folder / name for name in ('feed.json', 'chapters.json', 'pictures.json', 'keepsakes.json', 'documents.json'))
-        for path in paths:
-            if not path.is_file() or path.suffix != '.json':
-                continue
-            found, _, local, _ = _references(path, False, set())
-            refs.update(found)
-            if path.is_relative_to(instance.path('contributions')):
-                for name, _ in local:
-                    target = (instance.root / name).resolve()
-                    if target.is_relative_to(instance.root):
-                        presence.add(target)
-        from .subjects import normalized
-        docs = changes.get(folder / 'documents.json')
-        if docs:
-            refs.update(normalized(doc['record']) for doc in json.loads(docs).values() if doc.get('record'))
-        paths.update(p for p in instance.path('records').rglob('*.json') if normalized(p.stem) in refs)
-        paths.update(changes)
-        return paths | presence, presence - paths, refs
-
     from familiar.tree.amendments import answer_files
     paths.update(answer_files(instance))
     if instance._display_scope:
         from familiar.desk.photo_choices import choice_files, choice_inbox
         paths.update(choice_files(choice_inbox(instance)))
+    if instance._host_feedback:
+        inbox = instance._inside('family/feedback/inbox')
+        if inbox.is_dir():
+            paths.update(p for p in inbox.rglob('*.json') if p.is_file())
     from .display import dependencies
     from .gate import shared
     # Shared within one checked call: a changed reference changes its own file's digest.
     public = not instance._display_scope
     if public:
         paths.update(instance.path('imports').rglob('*.json'))
-    files, refs, presence = shared(instance, ('dependencies', public), lambda: dependencies(instance, public=public))
+    files, refs, presence = shared(instance, ('dependencies', public, guest_scans),
+        lambda: dependencies(instance, public=public, guest_scans=guest_scans))
     paths.update(files)
     presence = presence - paths
     return paths | presence, presence, refs
@@ -586,27 +834,54 @@ def _inputs(instance, studio=None):
 PRESENT = 'present:'
 
 
-def fingerprints(instance, *, studio=None, present_inputs=()):
+def _regular_stat(path):
+    try:
+        info = path.stat()
+    except OSError:
+        if path.is_file():
+            raise
+        return None  # Preserve Path.is_file's invalid/missing-name policy.
+    return info if stat.S_ISREG(info.st_mode) else None
+
+
+def _presence_fingerprint(info):
+    return f'{PRESENT}{info.st_size}:{info.st_mtime_ns}'
+
+
+def fingerprints(instance, *, guest_scans=None):
     """Reload config and packs; names and bytes, including absence, are dependencies.
 
     A presence dependency of a private display binds name, size and time only:
     the reader tests that a research original exists and never reads it.
     """
-    paths, presence, _ = _inputs(instance, studio)
-    presence.update(set(present_inputs) - paths)
-    paths.update(present_inputs)
+    paths, presence, _ = _inputs(instance, guest_scans)
     def digest(p):
-        try:
-            info = p.stat()
-        except OSError:
-            if p.is_file():
-                raise
-            return None  # Preserve Path.is_file's invalid/missing-name policy.
-        if not stat.S_ISREG(info.st_mode):
+        if (info := _regular_stat(p)) is None:
             return None
         if p in presence:
-            return PRESENT if studio is not None else f'{PRESENT}{info.st_size}:{info.st_mtime_ns}'
+            return _presence_fingerprint(info)
         return input_digest(p, info)
+    if guest_scans is not None or (getattr(instance, '_display_scope', False) and len(paths) > 100):
+        # A working tree or guest reading can depend on hundreds of large originals.
+        # Hash them concurrently, sharing only this call's
+        # digest table. Subsequent comparisons always stat the paths again.
+        from concurrent.futures import ThreadPoolExecutor
+        from contextvars import copy_context
+        from .gate import _FIXED
+
+        memo = _FIXED.get()
+        cache = _BUILD_CACHE.get()
+        if cache is not None and cache.hashes:
+            # Warm checks mostly consult one directory listing per parent. Do
+            # not queue thousands of tiny futures or race to fill that listing.
+            return {str(p): digest(p) for p in sorted(paths)}
+        if memo is not None and not memo.get(('hashed', instance.root)):
+            memo['hashed', instance.root] = True
+            ordered = sorted(paths)
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                tasks = [pool.submit(copy_context().run, digest, p) for p in ordered if p not in presence]
+                results = iter(tasks)
+                return {str(p): digest(p) if p in presence else next(results).result() for p in ordered}
     return {str(p): digest(p) for p in sorted(paths)}
 
 
@@ -631,7 +906,9 @@ def desk_checked(instance, name, produce, *, inputs=None):
         for chapter in chapters:
             if not isinstance(chapter, dict):
                 continue
-            hide_text(chapter, ('text', 'text_kids', 'more'))
+            hide_text(chapter, ('text', 'text_kids', 'more', 'ask'))
+            if isinstance(kids := chapter.get('kids'), dict):
+                hide_text(kids, ('text', 'more', 'ask'))
             prose = chapter.get('prose')
             if not isinstance(prose, dict):
                 continue
@@ -657,13 +934,47 @@ def desk_checked(instance, name, produce, *, inputs=None):
                                          date.today().isoformat(), cache.research_code], produce)
 
 
+def build_held(instance, name, produce):
+    """Hold one large reading of the tree and the journals in memory from the cards of a build to its pages.
+
+    The two stages are separate checked calls. The stamp binds every family file such a reading opens, and the
+    records the tree adopts: a difference between the stages means a second reading, never a stale one.
+    """
+    cache = _BUILD_CACHE.get()
+    if cache is None:
+        return produce()
+    from datetime import date
+
+    from .display import reference_paths, research_inputs
+    letters = instance.path('correspondence')  # They matter only through the records they adopt.
+    paths = {p for p in reference_paths(instance) if not p.is_relative_to(letters)}
+    paths.update(instance.root / file for file in ('familiar.toml', 'exceptions.toml'))
+    paths.update((instance.path('associations'), instance.path('reader_names'), instance.path('name_table')))
+
+    def stamp(path):
+        try:
+            return _metadata(path)
+        except OSError:
+            return None
+    key = [str(instance.root), instance.host_paths, date.today(), coverage_inputs(instance),
+           {str(p) for p in research_inputs(instance)}, {str(p): stamp(p) for p in paths}]
+    held = cache.held.get(name)
+    if held is None or held[0] != key:
+        held = cache.held[name] = (key, produce())
+    return held[1]
+
+
 class InputWatch:
     """Cheap invalidation, not byte verification. Recreate only after a checked read."""
 
     def __init__(self, instance):
         from familiar.rules.roles import method_root
         instance = fresh(instance)
-        self.paths, _, refs = _inputs(instance)
+        self.paths, self.presence, refs = _inputs(instance)
+        self.desk = False
+        self.digests = {}
+        self.initial = {}
+        self.link_stamps = {}
         self.choice_inbox = None
         self.choice_listing = None
         self.choice_paths = ()
@@ -682,6 +993,7 @@ class InputWatch:
 
     def stamp(self):
         result = {}
+        listings = {}
 
         def visit(path, info=None, descend=True):
             name = str(path)
@@ -698,6 +1010,21 @@ class InputWatch:
                 result[name] = None
                 return
             result[name] = (info.st_size, info.st_mtime_ns, info.st_ino)
+            if self.desk and stat.S_ISREG(info.st_mode) and path not in self.presence:
+                change = _change(path, listings, list(result[name]))
+                if change is None:
+                    change = _file_digest(path)
+                # Creating a snapshot link can move the change time of *every*
+                # name for the same file. Accept that only for unchanged bytes.
+                prior = self.initial.get(name)
+                if (prior and prior[:3] == result[name] and prior[-1] != change
+                        and name in self.digests and path.suffix.lower() not in {'.json', '.jsonl', '.toml', '.md'}):
+                    if self.link_stamps.get(name) != change:
+                        if _file_digest(path) != self.digests[name]:
+                            raise ValueError('desk source changed during snapshot')
+                        self.link_stamps[name] = change
+                    change = prior[-1]
+                result[name] += (change,)
             if stat.S_ISDIR(info.st_mode) and descend:
                 with os.scandir(path) as entries:
                     for entry in entries:
@@ -708,7 +1035,7 @@ class InputWatch:
         if self.choice_inbox is not None:
             from familiar.desk.photo_choices import choice_files, inbox_stamp
             listing = inbox_stamp(self.choice_inbox)
-            if self.choice_listing != listing:
+            if self.desk or self.choice_listing != listing:
                 self.choice_listing = listing
                 self.choice_paths = tuple(choice_files(self.choice_inbox))
             for path in self.choice_paths:
@@ -738,7 +1065,8 @@ def checked_snapshot(instance, out):
 
 
 def _put(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.parent.is_dir():
+        path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(data, StoredFile):
         content_digest(data)
         try:
@@ -749,9 +1077,7 @@ def _put(path, data):
                 raise ValueError('cached payload changed during copy')
             content_digest(data)
             return False
-        if not path.samefile(data.path):
-            raise ValueError('cached payload changed during link')
-        content_digest(data)
+        content_digest(data)  # The same inode, size and time before and after: the link is to these bytes.
         return True
     else:
         path.write_bytes(data)
@@ -775,7 +1101,7 @@ def _mutation_target(instance, path):
         if key in {'build', 'export'}:
             continue
         base = instance.path(key)
-        if path == base or (not Path(default).suffix and path.is_relative_to(base)):
+        if path == base or ((not Path(default).suffix or key == 'edition' and base.is_dir()) and path.is_relative_to(base)):
             return
     # Explicit file-valued settings are authored family data too.
     def values(node):
@@ -812,16 +1138,20 @@ def _output_root(instance, out):
 
 
 @contextmanager
-def snapshot(instance, *, studio=None, present_inputs=()):
+def snapshot(instance, *, guest_scans=None):
     """Private input copy. Its fingerprint is checked before it is used and committed."""
     instance = fresh(instance)
-    before = fingerprints(instance, studio=studio, present_inputs=present_inputs)
+    before = fingerprints(instance, guest_scans=guest_scans)
     reap_snapshots(instance)
     scratch = instance.path('state') / 'snapshots'
     scratch.mkdir(parents=True, exist_ok=True)
     bulk_roots = [instance.path(k) for k in ('originals', 'captures', 'imports', 'media', 'media_archive', 'feeds')]
-    size = sum(Path(name).stat().st_size for name, digest in before.items()
-               if digest is not None and not digest.startswith(PRESENT))
+    size = 0
+    for name, digest in before.items():
+        if digest is None or digest.startswith(PRESENT):
+            continue
+        path = Path(name)
+        size += path.stat().st_size
     if size >= 256 * 1024 * 1024:
         print(f'Familiar snapshot: {size / 1024**2:.1f} MiB declared inputs; archive files use hard links where possible ({scratch}).', file=sys.stderr)
     with tempfile.TemporaryDirectory(prefix='familiar-gate-', dir=scratch) as directory:
@@ -831,11 +1161,22 @@ def snapshot(instance, *, studio=None, present_inputs=()):
         root.mkdir()
         # Only fingerprinted, declared inputs belong to the private family copy.
         # Host mappings remain read-only in place; the final fingerprint rejects races.
-        for name in before:
-            source = Path(name)
-            if source.is_relative_to(instance.root) and before[name] is not None:
-                target = root / source.relative_to(instance.root)
-                _stage_input(source, target, before[name], bulk_roots)
+        # A private display reads the JSON we just verified.
+        from .gate import _FIXED
+        private = instance._display_scope or _BUILD_CACHE.get() is not None
+        memo = _FIXED.get() if private else None
+        def copy_source(source):
+            target = root / source.relative_to(instance.root)
+            _stage_input(source, target, before[str(source)], bulk_roots, memo)
+        sources = [Path(name) for name, digest in before.items()
+                   if digest is not None and Path(name).is_relative_to(instance.root)]
+        if len(sources) > 100 and memo is not None and _BUILD_CACHE.get():
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                list(pool.map(copy_source, sources))
+        else:
+            for source in sources:
+                copy_source(source)
         state = instance.path('state') / 'attestations.json'
         if state.is_relative_to(instance.root) and state.is_file():
             _put(root / state.relative_to(instance.root), state.read_bytes())
@@ -848,11 +1189,17 @@ def snapshot(instance, *, studio=None, present_inputs=()):
             for name in before:
                 source = Path(name)
                 if source.is_relative_to(record_root) and before[name] is not None:
-                    _stage_input(source, root / ('__selected_' + key) / source.relative_to(record_root), before[name], [])
+                    _stage_input(source, root / ('__selected_' + key) / source.relative_to(record_root), before[name], [], memo)
             mapping[key] = str(root / ('__selected_' + key))
         active = Instance(root, host_paths={str(root): mapping}, host_packs=instance._host_packs,
                           legacy_rules=instance._legacy_rules)
         active._display_scope = instance._display_scope
+        active._host_feedback = instance._host_feedback
+        if hasattr(instance, '_paper_withdrawals'):
+            from .paper_withdrawals import PATH, path
+            ledger = path(instance)
+            if not ledger.is_relative_to(instance.root) and before.get(str(ledger)) is not None:
+                _stage_input(ledger, root / PATH, before[str(ledger)], [])
         if hasattr(instance, '_photo_choice_inbox'):
             from familiar.desk.photo_choices import choice_inbox
             inbox = choice_inbox(instance)
@@ -860,10 +1207,11 @@ def snapshot(instance, *, studio=None, present_inputs=()):
             for name, digest in before.items():
                 if Path(name).parent == inbox and not Path(name).is_relative_to(instance.root):
                     _stage_input(Path(name), active._photo_choice_inbox / Path(name).name, digest, [])
+        active._guest_scans = guest_scans
         active._immutable_snapshot = True
         active._snapshot_source_root = instance.root
         active._snapshot_state = instance.path('state')
-        if before != fingerprints(instance, studio=studio, present_inputs=present_inputs):
+        if before != fingerprints(instance, guest_scans=guest_scans):
             raise ValueError('family inputs changed while taking snapshot')
         if instance._display_scope:
             from .validation import _forms
@@ -880,21 +1228,14 @@ def snapshot(instance, *, studio=None, present_inputs=()):
         yield active, before
 
 
-@boundary('transaction')
-def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remove=None, expect=None,
-           studio=None, verify_inputs=None):
-    """Validate the changed items before touching a destination file.
+def _refuse_replacement(exclusive):
+    for path in exclusive:
+        if Path(path).exists():
+            raise ValueError(f'refusing to replace existing family data: {Path(path).name}')
 
-    working_journals: a carry-over of search journals, which are working research; the
-    files must stay inside paths.searches and existing form flaws of old rows do not stop it.
 
-    A failed in-process commit restores old bytes. Multi-file family edits are
-    serialized by the host; a process/OS crash during that edit is not a database transaction.
-    """
-    if not changes and not remove:
-        return
-    changes = {Path(p).resolve(): encode(v) if not isinstance(v, bytes) else v for p, v in (changes or {}).items()}
-    remove = {Path(p).resolve(): v for p, v in (remove or {}).items()}
+def _mutation_changes(instance, changes, remove, exclusive, working_journals):
+    changes = {Path(p).resolve(): encode(v) if not isinstance(v, bytes) else v for p, v in changes.items()}
     if changes.keys() & remove.keys():
         raise ValueError('Cannot write and remove the same family input')
     targets = changes.keys() | remove.keys()
@@ -904,8 +1245,7 @@ def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remo
         _mutation_target(instance, path)
         if working_journals and not path.is_relative_to(instance.path('searches')):
             raise ValueError('working journal carry-over may only change paths.searches')
-    if any(Path(p).exists() for p in exclusive):
-        raise ValueError('refusing to replace existing family data')
+    _refuse_replacement(exclusive)
     from .restorations import preserve
     for path, value in changes.items():
         if path.suffix == '.json' and path.is_file():
@@ -914,52 +1254,78 @@ def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remo
             except ValueError:
                 before_json = {}  # An invalid old JSON file may still be repaired.
             preserve(before_json, json.loads(value))
-    transaction = fresh(instance)
-    transaction._research_work_scope = True
-    transaction._carry_over_asks = any(p.is_relative_to(instance.path('questions')) for p in remove)
-    selection = (studio, changes) if studio is not None else None
-    from .research_forms import saved_result_path
-    saved_results = set()
-    for path, raw in changes.items():
-        if path.suffix == '.json' and path.is_relative_to(instance.path('records')):
-            row = json.loads(raw)
-            if isinstance(row, dict) and row.get('kind') == 'index-entry':
-                if result := saved_result_path(instance, row.get('saved_result')):
-                    saved_results.add(result)
-    with snapshot(transaction, studio=selection, present_inputs=saved_results) as (staged, before):
-        if any(Path(p).exists() for p in exclusive):
-            raise ValueError('refusing to replace existing family data')
+    return changes
+
+
+def _held(paths):
+    return {path: path.read_bytes() if path.is_file() else None for path in paths}
+
+
+def _replace_files(changes, before):
+    """Replace each file whole, in order; None removes. A failure puts the old bytes back."""
+    touched = []
+    try:
+        for path, raw in changes.items():
+            touched.append(path)
+            if raw is None:
+                path.unlink()
+            else:
+                _replace_input(path, raw)
+    except BaseException:
+        for path in reversed(touched):
+            if before[path] is None:
+                path.unlink(missing_ok=True)
+            else:
+                _replace_input(path, before[path])
+        raise
+
+
+@boundary('transaction')
+def mutate(instance, changes=None, *, exclusive=(), working_journals=False, remove=None, expect=None,
+           verify_inputs=None, prepare=None):
+    """Check what a change can reach, then replace its files. A family has one such writer at a time.
+
+    The proposed bytes lie over the live files while they are checked, so nothing else is
+    copied or hashed. prepare() runs under the lock and returns the final changes and exclusive paths.
+
+    working_journals: a carry-over of search journals, which are working research; the
+    files must stay inside paths.searches and existing form flaws of old rows do not stop it.
+
+    A failed in-process commit restores old bytes. Each file is replaced atomically, but a
+    process/OS crash between the files of one edit is not a database transaction.
+    """
+    if not changes and not remove:
+        return
+    from .gate import fixed_inputs
+    from .validation import validate_changes
+    remove = {Path(p).resolve(): v for p, v in (remove or {}).items()}
+    changes = _mutation_changes(instance, changes or {}, remove, exclusive, working_journals)
+    # Read before waiting: an edit another writer commits meanwhile is a conflict, never overwritten.
+    before = _held(changes.keys() | remove.keys())
+    with _desk_lock(instance.path('state') / 'family-write.lock', 'family write', blocking=True):
+        instance = fresh(instance)
+        instance._immutable_snapshot = True  # This view lives for one edit, under the lock.
+        if prepare is not None:
+            with fixed_inputs({}):
+                prepared, extra_exclusive = prepare()
+            exclusive = (*exclusive, *extra_exclusive)
+            changes = _mutation_changes(instance, prepared, remove, exclusive, working_journals)
+            before = _held(changes) | before
+        _refuse_replacement(exclusive)
         for path, expected in (dict(expect or {}) | remove).items():
-            target = _relative(staged.root, path.relative_to(instance.root))
-            raw = target.read_bytes() if target.is_file() else None
-            if raw is None or (raw if isinstance(expected, bytes) else json.loads(raw)) != expected:
+            raw = before[path] if path in before else _held([path])[path]
+            if (raw if raw is None or isinstance(expected, bytes) else json.loads(raw)) != expected:
                 raise ValueError('family input changed before mutation')
-            if path in remove:
-                target.unlink()
-        for path, value in changes.items():
-            target = _relative(staged.root, path.relative_to(instance.root))
-            target.unlink(missing_ok=True)  # Detach an archive hard link before a staged edit.
-            _put(target, value)
-        from .validation import validate_changes
-        candidates = [] if working_journals else validate_changes(
-            staged, [staged.root / p.relative_to(instance.root) for p in changes])
-        if fingerprints(transaction, studio=selection, present_inputs=saved_results) != before:
-            raise ValueError('family inputs changed before mutation')
+        proposed = changes | dict.fromkeys(remove)
+        candidates = []
+        if not working_journals:
+            with fixed_inputs(proposed):
+                candidates = validate_changes(instance, list(changes))
         if verify_inputs is not None:
             verify_inputs()
-        old = {p: p.read_bytes() if p.exists() else None for p in targets}
-        try:
-            for path, value in changes.items():
-                _put(path, value)
-            for path in remove:
-                path.unlink()
-        except BaseException:
-            for path, value in old.items():
-                if value is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    _put(path, value)
-            raise
+        if _held(before) != before:
+            raise ValueError('family input changed before mutation')
+        _replace_files(proposed, before)
         return candidates
 
 
@@ -1014,10 +1380,18 @@ def state_memory(instance, name, value, keep=None):
             path.is_relative_to(instance.path(key)) for key in DEFAULTS if key not in {'state', 'build', 'export'}
             and instance.path(key) != instance.root):
         raise ValueError('state memory must be a JSON file in the state location')
-    _put(path, encode(value))
+    _replace_input(path, encode(value))
     if keep and path.parent != base:
         for old in sorted(path.parent.glob('*.json'), key=lambda p: p.stat().st_mtime_ns, reverse=True)[keep:]:
             old.unlink(missing_ok=True)
+
+
+def state_reading(instance, name, raw):
+    """One large engine reading in the state location: disposable, and never family data or output."""
+    base = instance.path('state')
+    if Path(name).name != name or not name.endswith('.bin'):
+        raise ValueError('a kept reading must be a .bin file in the state location')
+    _replace_input(base / name, raw)
 
 
 def diagnostic(instance, name, value):
@@ -1051,14 +1425,14 @@ def _publisher(out, *, name='.publish.lock'):
 
 
 @boundary('writer')
-def write_studio(instance, changes, *, out=None, feed=None, verify_inputs=None):
+def write_studio(instance, changes, *, out=None, verify_inputs=None):
     """Save authored catalogs under the studio lock, or write a private draft."""
     if out is None:
         if verify_inputs is not None:
             verify_inputs()
         pending = {p: content for p, content in changes.items()
                    if not p.is_file() or p.read_bytes() != content}
-        mutate(instance, pending, studio=feed, verify_inputs=verify_inputs)
+        mutate(instance, pending, verify_inputs=verify_inputs)
         return list(pending)
     root = _output_root(instance, out)
     with _publisher(root), tempfile.TemporaryDirectory(prefix='studio-', dir=root) as tmp:
@@ -1142,12 +1516,16 @@ def _publish(instance, out, publication, *, build_cache=None):
         staged.mkdir()
         files = publication.files()
         shared = {}
-        for name, data in files.items():
-            path = _relative(staged, name)
-            if build_cache is None:
-                _put(path, data)
-            else:
-                build_cache.put(path, data, content_digest(data), shared)
+        if build_cache is None:
+            for name, data in files.items():
+                _put(_relative(staged, name), data)
+        else:
+            # A new empty directory containing only regular files, never caller-provided links.
+            from familiar.desk.model import relative
+            for name, data in files.items():
+                path = staged / relative(name)
+                if name.partition('/')[0] not in build_cache.reader_trees:
+                    build_cache.put(path, data, content_digest(data), shared)
         from importlib.metadata import version
 
         from familiar.rules.roles import method_root
@@ -1214,12 +1592,36 @@ def review_material(instance, out, publication):
         for name, content in publication.files().items():
             _put(_relative(out, name), content)
         _put(out / 'review-ticket.json', encode(review_ticket(publication)))
+        if publication.manifest['kind'] == 'guest':
+            # Private reasons and source ids stay beside the ticket, outside the delivered piece.
+            _put(out / 'omitted.json', encode(publication.verdict['omitted']))
         publication.check(instance)
     except BaseException:
         if out.exists():
             shutil.rmtree(out)
         raise
     return out / 'review-ticket.json'
+
+
+def stage_guest(instance, out, slug, material):
+    """Write only a reviewed cut. The inspection ticket and the family desk never enter this directory."""
+    from .publication import Publication
+    from .research_forms import CLEAN
+    if (type(material) is not Publication or material.working or material.host_private
+            or material.manifest.get('kind') != 'guest' or material.manifest.get('state') != CLEAN):
+        raise ValueError('A reviewed guest publication is required')
+    root = _output_root(instance, out)
+    directory = _relative(root, 'site/g/' + slug)
+    from familiar.reader.guest import verify_piece
+    verify_piece(material.files(), material.data(), material.manifest['review_units'])
+    material.check(instance)
+    root.mkdir(parents=True, exist_ok=False)
+    for name, raw in material.files().items():
+        if not name.startswith('piece/'):
+            raise ValueError('Unexpected guest asset')
+        _put(_relative(directory, name.removeprefix('piece/')), raw)
+    material.check(instance)
+    return directory
 
 
 def save_book(instance, out, publication, *, language, kids, page_size):
@@ -1455,7 +1857,16 @@ def _desk_lock(path, command, *, blocking=False):
         try:
             if os.name == 'nt':
                 import msvcrt
-                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
+                # LK_LOCK looks once a second and gives up after ten: too coarse for writes of a second or two.
+                deadline = time.monotonic() + 120 * blocking
+                while True:
+                    try:
+                        msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(.05)
             else:
                 import fcntl
                 fcntl.flock(stream, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
@@ -1486,6 +1897,13 @@ def studio_lock(instance):
 
 
 @boundary('writer')
+def write_edition(instance, path, data, before):
+    with _desk_lock(instance.path('state') / 'edition.lock', 'tree story set'):
+        return mutate(instance, {path: data}, exclusive=[path] if before is None else (),
+                      expect={path: before})
+
+
+@boundary('writer')
 def write_translation(instance, folder, key, change):
     """Read, merge and replace one translation table within the studio lock."""
     path = folder / 'translations.json'
@@ -1505,35 +1923,53 @@ def write_translation(instance, folder, key, change):
 
 
 def _replace_input(path, raw):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, suffix='.tmp', delete=False) as stream:
         temporary = Path(stream.name)
     try:
         _put(temporary, raw)
-        os.replace(temporary, path)
+        for wait in (.05,) * 40 + (None,):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:  # Windows: another process is reading the old file this instant.
+                if wait is None or os.name != 'nt':
+                    raise
+                time.sleep(wait)
     finally:
         temporary.unlink(missing_ok=True)
 
 
 @boundary('writer')
-def write_correspondence(instance, path, row, *, create=False):
-    """Validate and atomically replace one letter while its read-modify-write lock is held."""
+def write_correspondence(instance, path, row, *, create=False, original=None, receipt=None):
+    """Validate one letter with its reply original and feedback receipt, then replace them while the
+    read-modify-write lock is held. No other family file is copied: none of them rests on a letter.
+
+    original, receipt: (path, value) pairs; a refused mark has a receipt and no letter (row is None).
+    """
+    from .gate import fixed_inputs
     from .restorations import preserve
     from .validation import validate_changes
 
-    root = instance.path('correspondence')
-    if path.parent != root or path.resolve() != path or not path.is_relative_to(instance.root):
-        raise ValueError('family writer cannot modify this correspondence path')
-    _mutation_target(instance, path)
-    if path.exists():
-        if create:
-            raise ValueError('refusing to replace existing family data')
-        preserve(json.loads(path.read_bytes()), row)
-    elif not create:
-        raise ValueError('No such correspondence')
-    raw = encode(row)
-    validate_changes(instance, [path], pending_letter=(path, row))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _replace_input(path, raw)
+    root, pending = instance.path('correspondence'), {}
+    if row is not None:
+        if path.parent != root:
+            raise ValueError('family writer cannot modify this correspondence path')
+        if path.exists():
+            if create:
+                raise ValueError('refusing to replace existing family data')
+            preserve(json.loads(path.read_bytes()), row)
+        elif not create:
+            raise ValueError('No such correspondence')
+    # The letter names its original and the receipt closes the mark, so they land in this order.
+    for target, value in filter(None, (original, row is not None and (path, row), receipt)):
+        if target.resolve() != target or not target.is_relative_to(instance.root):
+            raise ValueError('family writer cannot modify this correspondence path')
+        _mutation_target(instance, target)
+        pending[target] = value if isinstance(value, bytes) else encode(value)
+    with fixed_inputs(pending):
+        validate_changes(instance, list(pending))
+    _replace_files(pending, _held(pending))
 
 
 def access_verdict(instance, change, printed, *, first=False, reconcile=None):
@@ -1602,44 +2038,158 @@ def desk_transition(instance, value):
         os.replace(temporary, path)
 
 
+def desk_published(instance, value=None):
+    """Local mirror of the last published S3 site manifest (bucket, etag, file SHA-256s)."""
+    path = instance._inside('.state/desk-published.json')
+    if value is None:
+        try:
+            data = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+    temporary = path.with_suffix('.tmp')
+    _put(temporary, encode(value))
+    os.replace(temporary, path)
+
+
+def _change(path, listings, metadata):
+    """A write can restore mtime. Only trust an ordinary file with the same identity."""
+    from .directory import directory
+    try:
+        if path.parent not in listings:
+            listings[path.parent] = directory(path.parent)
+        row = listings[path.parent].get(path.name)
+    except OSError:
+        return None
+    # Windows DirEntry.stat reports a zero inode, while the directory query supplies it.
+    if (row and stat.S_ISREG(row[0]) and list(row[1:3]) == metadata[:2]
+            and metadata[2] in (0, row[3])):
+        return row[4]
+    return None
+
+
 def coverage_inputs(instance):
-    """Name, size and time of every file the host-private coverage block reads."""
-    paths = set()
+    """One directory read supplies names, file identities and change times together."""
+    from .directory import directory
+    found = {}
+
+    def collect(folder, *, corpus=False):
+        for name, row in directory(folder).items():
+            path = os.path.join(folder, name)
+            if stat.S_ISDIR(row[0]) and not corpus:
+                collect(path)
+            elif name.endswith('.json' if corpus else ('.json', '.jsonl')):
+                found[path] = row if stat.S_ISREG(row[0]) else _file_digest(Path(path))
+
     for key in ('searches', 'records', 'versions'):
         base = instance.path(key)
         if base.is_dir():
-            paths.update(p for p in base.rglob('*') if p.suffix in {'.json', '.jsonl'})
-    paths.update((instance.root / 'research' / 'team').glob('**/corpus/records/*.json'))
-    paths.add(instance.path('variant_overrides'))
-    paths.add(instance.path('series'))
-    paths.add(instance.path('access'))
-    found = {}
-    for p in sorted(paths):
-        try:
-            info = p.stat()
-        except OSError:
+            collect(base)
+    for folder, dirs, _ in os.walk(instance.root / 'research' / 'team'):
+        if 'records' in dirs and os.path.basename(folder) == 'corpus':
+            collect(os.path.join(folder, 'records'), corpus=True)
+    for key in ('variant_overrides', 'series', 'access'):
+        path = instance.path(key)
+        if path.is_file():
+            found[str(path)] = _file_digest(path)
+    return dict(sorted(found.items()))
+
+
+def _trees(root, files, previous=None, prior_files=None):
+    """Whole unchanged directories can cross the swap as one unit. Bind both the complete
+    expected contents and the actual tree, including identities, write times and sizes."""
+    from .directory import regular_files
+    from concurrent.futures import ThreadPoolExecutor
+    cache = _BUILD_CACHE.get()
+    groups = {}
+    for name, digest in files.items():
+        top, sep, child = name.partition('/')
+        if sep:
+            groups.setdefault(top, {})[child] = digest
+
+    result = {}
+    for top, expected in groups.items():
+        if len(expected) < 32 or previous is not None and top not in previous:
             continue
-        found[str(p)] = _metadata(p, info)
-    return found
+        folder = root / top
+        try:
+            found = regular_files(folder)
+        except (OSError, ValueError):
+            continue
+        if found.keys() == expected.keys():
+            key = semantic_digest([expected, found])
+            if previous is not None and previous.get(top) != key:
+                # Retiring old hard links moves the change time of a sound delivery.
+                # Verify a changed directory against the requested bytes before moving it.
+                if not prior_files or any(prior_files.get(top + '/' + n) != d for n, d in expected.items()):
+                    continue
+                device = folder.stat().st_dev
+
+                def matches(name):
+                    entry = found[name]
+                    if cache is None:
+                        return _file_digest(folder / name) == expected[name]
+                    digest = cache.file_hash(folder / name, device, list(entry[1:4]), entry[4])
+                    return digest == expected[name]
+
+                with ThreadPoolExecutor(max_workers=12) as pool:
+                    if not all(pool.map(matches, found)):
+                        continue
+            result[top] = key
+    return result
 
 
 @contextmanager
-def desk_reader(instance, active, *, save=False):
+def _carry(previous, staged, trees):
+    """Only during the swap, while the old root is already set aside. Undo on any failed rename."""
+    with ExitStack() as rollback:
+        for name in trees:
+            source, target = previous / name, staged / name
+            source.rename(target)
+            rollback.callback(target.rename, source)
+        yield
+        rollback.pop_all()
+
+
+@contextmanager
+def desk_reader(instance, active, *, save=False, local=False):
     """Reuse a private seal only while all of its semantic dependencies still match."""
-    from .gate import publication
-    from familiar.rules.roles import method_root
+    from .gate import fixed_inputs, publication
+    full = active
     active = display_instance(active)
     if active.root != instance.root:
         from familiar.desk.photo_choices import choice_inbox
         active._photo_choice_inbox = choice_inbox(instance)
     cache = _BuildCache(active)
-    with _desk_lock(cache.root / '.publish.lock', 'desk build'):
+    with _desk_lock(cache.root / '.publish.lock', 'desk build'), fixed_inputs():
         cache.load()
         token = _BUILD_CACHE.set(cache)
         try:
+            coverage = coverage_inputs(active)
+            read_family(active, pack='desk-reading.bin')
             watch = InputWatch(active)
+            watch.desk = True
+            watch.coverage = coverage
+            if local:
+                # The supplemental pages also depend on working cases and letters.
+                other = InputWatch(full)
+                watch.presence = (watch.presence | other.presence) - (
+                    (watch.paths - watch.presence) | (other.paths - other.presence))
+                watch.paths.update(other.paths)
+                watch.roots.extend(root for root in other.roots if root not in watch.roots)
+                watch.import_root = other.import_root
+                watch.record_refs = watch.record_refs | other.record_refs
             stamp = watch.stamp()
+            watch.initial = stamp
+            if any(stamp[p] is None or stamp[p][-1] != change for p, change in cache.changes.items()
+                   if p in stamp and Path(p) not in watch.presence):
+                raise ValueError('desk inputs changed while reading family')
             inputs = fingerprints(active)
+            if local:
+                cache.page_inputs = fingerprints(full)
+                watch.digests.update(cache.page_inputs)
+            watch.digests.update((name, value) for name, value in inputs.items()
+                                 if value and not value.startswith(PRESENT))
             selected = dict(inputs)
             # Pack UI prose is not reader data. Pack rules and every other byte
             # remain dependencies; only the desk dictionary is separated here.
@@ -1650,10 +2200,11 @@ def desk_reader(instance, active, *, save=False):
             selected[str(active.root / 'familiar.toml')] = semantic_digest(config)
             # The coverage block reads the selected source's journals and records,
             # including those not copied to the private display snapshot.
-            selected['coverage'] = coverage_inputs(active)
+            selected['coverage'] = coverage
             from datetime import date
-            key = content_digest(encode([selected, cache.contract(), cache.research_code, date.today().isoformat(),
-                {str(p): input_digest(p) for p in method_root().rglob('*') if p.is_file()}]))
+            from .validation import applied_before
+            key = semantic_digest([selected, cache.contract(), cache.research_code, date.today().isoformat(),
+                                   sorted(applied_before(active)), active.host_paths, cache.decoders])
             record = cache.root / 'reader.json'
             try:
                 saved = json.loads(record.read_bytes())
@@ -1665,29 +2216,13 @@ def desk_reader(instance, active, *, save=False):
             secrets_root.mkdir(parents=True, exist_ok=True)
             out = secrets_root / 'desk-reader-cache'
 
-            def open_reader(path):
-                root, manifest = _generation_manifest(active, path)
-                if manifest.get('review', {}).get('state') != 'host-private':
-                    raise ValueError('desk cache is not a private reader seal')
-                _check_file_set(root, manifest)
-                files, sources = {}, {}
-                for name, digest in manifest['files'].items():
-                    path = _relative(root, name)
-                    value = cache.read(path)
-                    if value.digest != digest:
-                        raise ValueError('desk cache payload checksum mismatch: ' + name)
-                    sources[digest] = value
-                    files[name] = payload_bytes(value) if name.endswith(('.json', '.html', '.svg', '.js')) else value
-                cache.reader_sources = sources
-                return files
-
             # Keep the temporary generation shallower than its permanent cache.
             with tempfile.TemporaryDirectory(prefix='dr-', dir=secrets_root) as directory:
                 staged = Path(directory) / 'r'
                 files = None
                 if saved.get('key') == key:
                     try:
-                        files = open_reader(out)
+                        files = cache.open_reader(active, out, saved['generation'])
                     except (OSError, ValueError, KeyError, TypeError):
                         pass  # The private seal can always be regenerated from checked inputs.
                 if files is not None:
@@ -1695,23 +2230,44 @@ def desk_reader(instance, active, *, save=False):
                     cache.used.update(saved['keys'])
                     cache.metrics['reader_reused'] = 1
                 else:
-                    reader = publication(active, 'reader-private')
-                    save_private_reader(active, staged, reader, build_cache=cache)
-                    files = open_reader(staged)
-                    saved = {'key': key, 'files': sorted(p.relative_to(cache.root).as_posix() for p in cache.kept),
+                    reader = publication(active, 'reader-private', desk_notes=True)
+                    files = reader.files()
+                    digests = {name: content_digest(data) for name, data in files.items()}
+                    old_root = out
+                    if saved.get('trees'):
+                        try:
+                            old_root, old_manifest = _generation_manifest(active, out)
+                            cache.reader_trees = _trees(old_root, digests, saved['trees'], old_manifest['files'])
+                        except (OSError, ValueError, KeyError, TypeError):
+                            pass
+                    generation = save_private_reader(active, staged, reader, build_cache=cache)
+                    # The gate already sealed these bytes. Avoid reopening the entire new generation.
+                    files = {name: payload_bytes(value) if name.endswith(('.json', '.html', '.svg', '.js'))
+                             else value for name, value in files.items()}
+                    for name, digest in digests.items():
+                        root = old_root if name.partition('/')[0] in cache.reader_trees else generation
+                        path = root / name
+                        cache.reader_sources[digest] = StoredFile(path, digest, _metadata(path))
+                    saved = {'key': key, 'generation': generation.name,
+                             'files': sorted(p.relative_to(cache.root).as_posix() for p in cache.kept),
                              'keys': sorted(cache.used)}
                     cache.metrics['reader_rebuilt'] = 1
-                if watch.stamp() != stamp or fingerprints(active) != inputs or coverage_inputs(active) != selected['coverage']:
+                # Local builds check the combined watch in store_desk, including just before the swap.
+                if not local and (watch.stamp() != stamp or coverage_inputs(active) != coverage):
                     raise ValueError('desk reader inputs changed during build')
                 yield files, watch, stamp
                 if save:
                     old = Path(directory) / 'old'
+                    if staged.exists():
+                        saved['trees'] = cache.reader_trees | _trees(generation, digests)
+                        cache.metrics['reader_directories_reused'] = len(cache.reader_trees)
                     with cache.finish(record, None if cache.reader_unlinked else saved) as storage:
                         if (staged.exists() or cache.reader_unlinked) and out.exists():
                             out.rename(old)
                         try:
                             if staged.exists() and not cache.reader_unlinked:
-                                staged.rename(out)
+                                with _carry(old / old_root.relative_to(out), generation, cache.reader_trees):
+                                    staged.rename(out)
                         except BaseException:
                             if old.exists():
                                 old.rename(out)
@@ -1756,38 +2312,42 @@ def store_desk(instance, bundle):
         has_hidden = 'hiddenAnnouncements' in graph
         for_delivery(graph, out, old_manifest, instance.id)
         if has_hidden or graph.get('announcements', []) != previous_rows:
-            delivery['graph.json'] = encode(graph)
+            from familiar.reader.export import encode as compact
+            delivery['graph.json'] = compact(graph)
             reader_manifest = json.loads(delivery['reader-manifest.json'])
             reader_manifest['files']['graph.json'] = sha(delivery['graph.json'])
-            delivery['reader-manifest.json'] = encode(reader_manifest)
-        files, metadata = {}, {}
+            delivery['reader-manifest.json'] = compact(reader_manifest)
+        from familiar.reader.parts import with_parts
+        delivery = with_parts(delivery, payload_bytes)  # after the news: the last word of this graph
+        files = {relative(name): content_digest(value) for name, value in delivery.items()}
+        carry = _trees(out, files, old_manifest.get('trees', {}), old_manifest.get('files'))
         cache = _BUILD_CACHE.get()
         shared = {}
         for name, content in delivery.items():
-            path = relative(name)
-            digest = files[name] = content_digest(content)
-            if (not isinstance(content, StoredFile) and (cache is None or digest not in cache.reader_sources)
-                    and old_manifest.get('files', {}).get(name) == digest):
-                old = _relative(out, path)
-                if old.is_file() and old_manifest.get('metadata', {}).get(name) == (info := _metadata(old)):
-                    content = StoredFile(old, digest, info)
+            if name.partition('/')[0] in carry:
+                continue
+            path = name
+            digest = files[name]
             target = staged / path
             if cache is None:
                 _put(target, content)
             else:
                 cache.put(target, content, digest, shared)
-        metadata = {name: _metadata(staged / name) for name in files}
+        metadata = {name: _metadata((out if name.partition('/')[0] in carry else staged) / name) for name in files}
         if cache is not None:
             cache.site_size = sum(info[0] for info in metadata.values())
+            cache.metrics['site_directories_reused'] = len(carry)
         _, decision_bytes = decision(instance)
         from datetime import UTC, datetime
 
         from familiar import __version__
+        from .paper_withdrawals import stamp as withdrawal_stamp
         photo_choices = choice_state(choice_files(choice_inbox(instance)).values())
         manifest = {'schema_version': 1, 'family_id': instance.id,
                     'engine_version': __version__, 'built_at': datetime.now(UTC).isoformat(timespec='seconds'),
                     'decision_sha256': sha(decision_bytes), 'files': files, 'metadata': metadata,
-                    'photo_choices': photo_choices}
+                    'photo_choices': photo_choices, 'paper_withdrawals': withdrawal_stamp(instance),
+                    'trees': carry | _trees(staged, files)}
         prepared = Path(directory) / 'build.json'
         _put(prepared, encode(manifest))
         bundle.check(instance)
@@ -1795,8 +2355,13 @@ def store_desk(instance, bundle):
         if out.exists():
             out.rename(previous)
         try:
-            staged.rename(out)
-            os.replace(prepared, marker)
+            with _carry(previous, staged, carry):
+                staged.rename(out)
+                try:
+                    os.replace(prepared, marker)
+                except BaseException:
+                    out.rename(staged)
+                    raise
         except BaseException:
             if out.exists():
                 out.rename(staged)
@@ -1805,28 +2370,86 @@ def store_desk(instance, bundle):
             raise
 
 
+_S3_PART = 8 * 1024 * 1024
+
+
+def _s3_etag_matches(content, entry):
+    if not entry or len(content) != entry[0]:
+        return False
+    etag = entry[1]
+    if '-' not in etag:
+        return hashlib.md5(content, usedforsecurity=False).hexdigest() == etag
+    parts = [content[i:i + _S3_PART] for i in range(0, len(content), _S3_PART)]
+    digest = hashlib.md5(b''.join(hashlib.md5(part, usedforsecurity=False).digest() for part in parts),
+                         usedforsecurity=False).hexdigest()
+    return f'{digest}-{len(parts)}' == etag
+
+
 @contextmanager
-def desk_upload(instance, *, personal):
+def desk_upload(instance, *, personal, remote=None):
     """Stage only the verified hosted projection; local owner bytes stay intact."""
     from familiar.desk.build import CheckedDesk, hosted_files
     from familiar.desk.feedback import owner_only, research_feedback
     from familiar.desk.model import source
+    from familiar.reader.assets import home_media
     from .gallery import photographs
     checked = CheckedDesk(instance)
     active = source(instance)
+    graph = json.loads(checked.files['graph.json'])
+
+    def home_omissions():
+        names, digests = home_media(active, graph, films=True)
+        if active.root != instance.root:
+            current_names, current_digests = home_media(instance, graph, films=True)
+            names.update(current_names)
+            digests.update(current_digests)
+        scan_prefixes = {digest[:20] for digest in digests}
+        return names | {name for name, etag in checked.etags.items()
+                        if etag.strip('"') in digests
+                        or name.startswith('sources/scans/') and name.split('/')[2].partition('-')[0] in scan_prefixes
+                        or name.startswith('tree-icons/') and Path(name).stem in digests}
+
+    omitted = home_omissions()
     public_ids = {p.stem for p in active._inside('family/feedback/inbox').glob('*.json')
-                  if not owner_only(row := json.loads(p.read_bytes())) and not research_feedback(row)}
+                  if not owner_only(row := json.loads(p.read_bytes())) and not research_feedback(row)
+                  and (personal or not row.get('guest_cut'))}
     files = hosted_files(checked.files, personal=personal, feedback_ids=public_ids,
                          shared_person=instance.config.get('publication', {}).get('shared_person'),
-                         photos=photographs(active), allow_draft_frames=True)
+                         photos=photographs(active), allow_draft_frames=True, home_omissions=omitted)
     from .memory_visibility import check_delivery
     check_delivery(active, files)
+    manifest = {}
+    for name, content in files.items():
+        key = name.replace('\\', '/').lstrip('/')
+        if checked.files.get(name) is content and name in checked.etags:
+            manifest[key] = checked.etags[name].strip('"')
+        else:
+            manifest[key] = hashlib.sha256(content).hexdigest()
+    mode, remote_map = (remote if isinstance(remote, tuple) and len(remote) == 2
+                        else ('etag', remote) if isinstance(remote, dict) else (None, None))
     with tempfile.TemporaryDirectory(prefix='familiar-desk-upload-') as directory:
         root = Path(directory)
-        for name, content in files.items():
-            _put(_relative(root, name), content)
-        checked.check()
-        yield root, len(files)
+        if remote_map is None:
+            for name, content in files.items():
+                _put(_relative(root, name), content)
+            checked.check()
+            if home_omissions() != omitted:
+                raise ValueError('Home-only image rights changed during desk staging; retry')
+            yield root, len(files), len(files), [], manifest
+        else:
+            staged = 0
+            for name, content in files.items():
+                key = name.replace('\\', '/').lstrip('/')
+                same = (remote_map.get(key) == manifest[key] if mode == 'sha256'
+                        else _s3_etag_matches(content, remote_map.get(key)))
+                if not same:
+                    _put(_relative(root, name), content)
+                    staged += 1
+            stale = sorted(key for key in remote_map if key not in manifest)
+            checked.check()
+            if home_omissions() != omitted:
+                raise ValueError('Home-only image rights changed during desk staging; retry')
+            yield root, len(files), staged, stale, manifest
 
 
 @boundary('writer')

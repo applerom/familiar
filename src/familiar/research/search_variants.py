@@ -2,6 +2,7 @@
 # PURPOSE: Expand a name or a place into the shared and family search forms; mark forms proposed by the key apart.
 # PRD_REF: docs/PRD.md#SOURCE-SEARCH
 # INVARIANTS:
+# - unmarked expansions follow dictionary order, including for a repeated spelling [review: engine lead]
 # - forms by key are marked and stay out of the default expansion, so they never become a required search form [review: engine lead]
 # - legacy form annotations remain metadata; sex/person/episode applicability never changes identity [review: engine lead]
 # CHANGES_WITH:
@@ -12,14 +13,25 @@
 import json
 import re
 import unicodedata
+from functools import lru_cache
 
 from familiar.instance.packs import pack_file, read
 from familiar.instance.gate import boundary, shared
 
 
+class _Letters(dict):
+    """Code point → itself, or None for a combining mark; each is looked up once."""
+    def __missing__(self, code):
+        self[code] = None if unicodedata.combining(chr(code)) else code
+        return self[code]
+
+
+LETTERS = _Letters()
+
+
+@lru_cache(maxsize=131072)
 def norm(value):
-    return ''.join(c for c in unicodedata.normalize('NFKD', value.casefold().replace('ł', 'l'))
-                   if not unicodedata.combining(c)).strip()
+    return unicodedata.normalize('NFKD', value.casefold().replace('ł', 'l')).translate(LETTERS).strip()
 
 
 def form_data(value, kind=None):
@@ -74,6 +86,16 @@ def _expand(instance, word, kind, year=None, by_key=False):
     """Dictionary forms of every entry holding the word. With by_key: marked rows, plus forms the family already
     wrote whose key matches (via 'key'); those are suggestions, never required forms."""
     entries = _entries(instance)
+    if year is None and not by_key:
+        def index():
+            by_word = {}
+            for entry in entries:
+                forms = [f['text'] for f in entry['forms']]
+                for key in {norm(f) for f in forms}:
+                    by_word.setdefault((entry['kind'], key), []).extend(forms)
+            return by_word
+        groups = shared(instance, 'search-expansions', index)
+        return list(dict.fromkeys([word, *groups.get((kind, norm(word)), ())]))
     result, rows = [word], [{'text': word, 'via': 'word'}]
     for entry in entries:
         if entry['kind'] != kind:

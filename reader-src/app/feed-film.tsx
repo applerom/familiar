@@ -1,14 +1,16 @@
+import {locales} from './languages';
 import {useEffect, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import type {Language} from './i18n';
 import {inLanguage} from './reader-profile';
 import type {Row} from './tree/model';
 
-const words = {
+const words = locales('feed-film.words',{
   ru: {play: 'Смотреть фильм', close: 'Закрыть фильм', sound: 'Включить звук', mute: 'Выключить звук', share: 'Отправить', save: 'Сохранить MP4', frames: 'Кадры и музыка'},
   pl: {play: 'Odtwórz film', close: 'Zamknij film', sound: 'Włącz dźwięk', mute: 'Wyłącz dźwięk', share: 'Udostępnij', save: 'Zapisz MP4', frames: 'Ujęcia i muzyka'},
   en: {play: 'Play film', close: 'Close film', sound: 'Turn sound on', mute: 'Turn sound off', share: 'Share', save: 'Save MP4', frames: 'Frames and music'},
   sv: {play: 'Spela filmen', close: 'Stäng filmen', sound: 'Slå på ljudet', mute: 'Stäng av ljudet', share: 'Dela', save: 'Spara MP4', frames: 'Bilder och musik'},
-};
+});
 
 type Credit = {title: string; holder: string; license: string; note?: string; url?: string};
 export type FeedFilm = {asset: string; caption: Row; shareable?: boolean; shareTitle?: Row; shareText?: Row; frames: (Credit & {at: number})[]; music: Credit[]};
@@ -62,6 +64,17 @@ export function FilmPlayer({id, film, poster, title, language}: {id: string; fil
     return () => request.abort();
   }, [shareable, open, film.asset, fileName]);
 
+  // A tap on the poster asks for the film with its voice: start it with sound
+  // inside the tap, and fall back to silent playback where the browser refuses.
+  function start() {
+    flushSync(() => { setMuted(false); setOpen(true); });
+    const player = video.current;
+    player?.play().catch(() => {
+      player.muted = true;
+      player.play().catch(() => {});
+    });
+  }
+
   function close() {
     setOpen(false);
     setMuted(true);
@@ -85,7 +98,7 @@ export function FilmPlayer({id, film, poster, title, language}: {id: string; fil
   }
 
   if (!open) return <button ref={trigger} className="feed-poster-frame feed-film-play" type="button"
-    aria-label={`${label.play}: ${title}`} onClick={() => setOpen(true)}>
+    aria-label={`${label.play}: ${title}`} onClick={start}>
     <img src={poster} alt=""/>
     <span aria-hidden="true">▶</span>
   </button>;

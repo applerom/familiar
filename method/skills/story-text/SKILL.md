@@ -18,17 +18,16 @@ CHANGES_WITH:
 -->
 # Story text
 
-A family reads to learn how its people lived in a changing land. Start with
-`studio/canvas.md`, the keeper's frame and the scenario.
+A family reads to learn what happened to its people. Start from the
+scenarist's telling and keep its voice: here it gets its papers, its plate
+and its "More".
 
 ## The chapter
 
-- Use the surname alone for the feed. Page one explains it. Page two tells
-  who came together, where they came from and why they moved. Follow
-  generations and years. Give each chapter a turn in a named life. Work,
+- Use the surname alone for the feed. Each chapter is a turn in a life. Work,
   faith, weddings, school and trade give the reader room between hard pages.
-- Give the chapter a plain title that names its subject. A clause saying
-  what the subject did can give the turn away.
+- Use `story.titles`. Name the subject plainly or take a hook from a
+  turn in the text, leaving the ending for the reader.
 - A checked echo of the wider world belongs where it turns or frames a
   life on this page. A stray event takes the reader away from the family.
   Keep it in `studio/parallels.md` until a life gives it a place.
@@ -45,20 +44,11 @@ A family reads to learn how its people lived in a changing land. Start with
   price or object in the course of the story. Make the difference from today
   felt in plain words. Keep the claim within the card's place, years and
   people.
-- Say every old measure straight in the reader's own day, in things a
-  child of today knows and whose price is about one for everybody: an ice
-  cream, a pizza, a cinema ticket, a hamburger — counted for larger sums
-  ("as thirty cinema tickets") — or an ordinary pay of today ("a week's
-  pay"); an area as football fields, a road as the way to school, a term
-  of service as school years: "it was as if…". A bicycle, sneakers, a
-  phone or a car come cheap and dear and weigh nothing; nobody weighs
-  anything in loaves of bread. Where nothing fits, reckon for a middle
-  income in Poland and Belarus. Leave the old number out of the telling
-  unless the number itself is the story; keep it with the arithmetic in
-  "More". This holds for every number in the feed, not only for facts of
-  the bank. Use separate evidence for what an ancestor actually did. Put the
-  basis in "More" and use a period picture or object where one is available.
-  Take a change in the selection or balance back to the scenarist.
+- An old measure becomes a thing of the reader's day (a week's pay, the way
+  to school) once in a while, where the number itself carries the story.
+  Constant conversion throws the reader out of the time. The figure and the
+  arithmetic stay in "More". Evidence for what an ancestor did is separate
+  from what such people usually did.
 
 ## The paper
 
@@ -71,9 +61,9 @@ A family reads to learn how its people lived in a changing land. Start with
   can confirm the event without interrupting it with an introduction.
   Read the cut itself. Caption the person and moment, date a later
   publication by its own year and give an index its locator.
-- Aim for four to seven short paragraphs and about 1,200 characters. Put
-  a cut, picture or frame after one to three paragraphs. Follow it
-  with what the event meant for the life. Let the last sentence lead on.
+- About 1,200 characters. One paper, or none, is usually enough: a cut that
+  has to be explained belongs in "More" (`placement=more`). End where the
+  scene ends: no teaser, no "remember her", no question left hanging for effect.
 
 ## Both layers and hand-in
 
@@ -83,11 +73,12 @@ the main text carries the reading. Ask only what a witness could answer.
 Keep living people to name and kinship outside the family. Keep addresses
 and modern papers private.
 
-Import with `familiar feed chapters` and place people with `feed person`.
-Declare each prose block's `people` and record IDs in `sources`. A protected
-passage can have an `otherwise` with its own subjects. Restore source links
-after edits. Run `feed check` and read `feed rhythm` as advice. Read both
-layers and their joins. Check new claims and finish the rough feed with
+Name the cast on the strip's `people:` line and import with `familiar feed
+chapters`. The people and papers import gives each paragraph only decide what
+a stranger may see, no reader sees them as links. Split them by hand only
+where a page for strangers loses a passage it may keep, or give that passage
+an `otherwise`. Open the page with `feed look FEED CHAPTER`, run `feed check
+FEED` and read `feed rhythm` as advice. Read both layers and their joins. Check new claims and finish the rough feed with
 the keeper before art, restoration or games.
 
 The invented [Ferrolho chapters](../../../demo/feeds/ferrolho/studio/chapters/)

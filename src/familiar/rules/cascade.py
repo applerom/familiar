@@ -15,6 +15,7 @@
 # - docs/PRD.md#RULES-MODEL (layer tables, scope syntax)
 # - docs/PRD.md#ARCH (the names familiar.toml, pack.toml, exceptions.toml)
 # :END_MODULE_CONTRACT
+import tomllib
 from dataclasses import dataclass
 from datetime import date
 
@@ -46,9 +47,10 @@ class Registry:
             for index, pack in enumerate(self.instance.packs):
                 self._layer(f"region:{index}:{pack['id']}", 'region', pack['data'])
             self._layer('family', 'family', config)
+            from familiar.instance.gate import file_text, is_file
             path = self.root / 'exceptions.toml'
-            if path.exists():
-                self.exceptions = read(path).get('exception', [])
+            if is_file(path):
+                self.exceptions = tomllib.loads(file_text(path)).get('exception', [])
                 require(isinstance(self.exceptions, list), 'exception must be an array')
                 for entry in self.exceptions:
                     self.validate_exception(entry)

@@ -5,6 +5,7 @@ import hmac
 import base64
 import json
 import os
+import re
 import secrets
 import time
 import urllib.error
@@ -60,22 +61,63 @@ def client():
         ClientId=os.environ['USER_CLIENT'])['UserPoolClient']
 
 
+def desk_address(event):
+    host = event.get('headers', {}).get('x-familiar-host', '')
+    doors = json.loads(os.environ.get('DESK_DOORS', '{}'))
+    route = doors.get(host, {})
+    # CloudFormation can deploy configuration before code. The old runtime
+    # still accepts the CloudFront address when its DESK_HOST variable is absent.
+    cloudfront = os.environ.get('CLOUDFRONT_HOST')
+    default_host = host == cloudfront if cloudfront else re.fullmatch(r'[a-z0-9]+\.cloudfront\.net', host)
+    if not host or (not route and host != os.environ.get('CUSTOM_DESK_HOST') and not default_host):
+        raise ValueError('address')
+    return host, doors, route
+
+
+def one_cookie(event, name):
+    found = []
+    for header in event.get('cookies', []) or []:
+        for pair in re.split('[;,]', header):
+            key, _, value = pair.strip().partition('=')
+            if key.strip() == name:
+                found.append(value)
+    if len(found) != 1:
+        raise ValueError('cookie')
+    return found[0]
+
+
+def require_desk_role(role, slug, doors, route):
+    if role == 'guest':
+        if not slug or (route and route.get('guest') != slug) or (not route and any(
+                row.get('guest') == slug for row in doors.values())):
+            raise ValueError('wrong guest address')
+    elif 'guest' in route:
+        raise ValueError('guest only')
+
+
+def desk_session(event, address=None):
+    host, doors, route = address or desk_address(event)
+    claims = unsign(one_cookie(event, '__Host-familiar'))
+    if claims.get('host', '' if route else host) != host:
+        raise ValueError('address')
+    require_desk_role(claims.get('role'), claims.get('guest_cut'), doors, route)
+    return claims
+
+
 def auth(event):
     path = event.get('rawPath', '')
     headers = event.get('headers', {})
-    host = headers.get('x-familiar-host', '')
-    if not host.endswith('.cloudfront.net') or '/' in host:
+    try:
+        address = desk_address(event)
+    except (ValueError, KeyError, TypeError):
         return auth_reply(400, 'Invalid desk host')
+    host, doors, route = address
     origin = 'https://' + host
     domain = 'https://' + os.environ['COGNITO_DOMAIN']
     query = event.get('queryStringParameters') or {}
-    jar = {}
-    for line in event.get('cookies', []):
-        name, _, value = line.partition('=')
-        jar[name] = value
     if path == '/auth/session':
         try:
-            claims = unsign(jar.get('__Host-familiar', ''))
+            claims = desk_session(event, address)
             if claims['sub'] != headers.get('x-familiar-user'):
                 raise ValueError('principal')
         except (ValueError, KeyError, TypeError):
@@ -84,7 +126,7 @@ def auth(event):
             ('sub', 'username', 'role', 'person', 'login')}), content_type='application/json')
     if path == '/auth/logout':
         try:
-            files_end_session(unsign(jar.get('__Host-familiar', '')))
+            files_end_session(desk_session(event, address))
         except (ValueError, KeyError, TypeError):
             pass  # No live personal session to close.
         except (ClientError, BotoCoreError):
@@ -125,7 +167,7 @@ def auth(event):
     if path != '/auth/callback':
         return auth_reply(404, 'Not found')
     try:
-        flow = unsign(jar.get('__Host-familiar-flow', ''))
+        flow = unsign(one_cookie(event, '__Host-familiar-flow'))
         if (flow['origin'] != origin or not query.get('code') or
                 not hmac.compare_digest(query.get('state', ''), flow['state'])):
             raise ValueError('state')
@@ -142,12 +184,22 @@ def auth(event):
         user = cognito.admin_get_user(UserPoolId=os.environ['USER_POOL'], Username=verified['Username'])
         attrs = {a['Name']: a['Value'] for a in user['UserAttributes']}
         if (not user['Enabled'] or user.get('UserStatus') != 'CONFIRMED' or
-                attrs.get('custom:role') not in {'reader', 'owner'}):
+                attrs.get('custom:role') not in {'reader', 'owner', 'guest'}):
             raise ValueError('disabled')
-        claims = {'sub': attrs['sub'], 'username': user['Username'], 'role': attrs['custom:role'],
+        claims = {'sub': attrs['sub'], 'username': user['Username'], 'role': attrs['custom:role'], 'host': host,
             'person': attrs.get('custom:person', ''), 'session': attrs['custom:session'],
             'exp': int(time.time()) + SESSION_SECONDS, 'login': secrets.token_urlsafe(12)}
-        return auth_reply(302, location='/', cookies=[cookie('__Host-familiar', signed(claims), SESSION_SECONDS),
+        landing = '/#feed=' + route['feed'] if 'feed' in route else '/'
+        if claims['role'] == 'guest':
+            slug, correspondent, door = claims['person'].split(':')
+            if (not re.fullmatch('[a-z0-9][a-z0-9-]{0,62}', slug)
+                    or not re.fullmatch('[a-z0-9][a-z0-9-]{0,95}', correspondent)
+                    or not re.fullmatch('[0-9a-f]{32}', door)):
+                raise ValueError('guest binding')
+            claims.update(person='', guest_cut=slug, correspondent_id=correspondent, door=door)
+            landing = '/g/' + slug + '/'
+        require_desk_role(claims['role'], claims.get('guest_cut'), doors, route)
+        return auth_reply(302, location=landing, cookies=[cookie('__Host-familiar', signed(claims), SESSION_SECONDS),
             cookie('__Host-familiar-flow', '', 0)])
     except (ValueError, KeyError, TypeError, urllib.error.URLError, ClientError):
         # No tokens, callback codes, passwords or AWS exception text go to logs.

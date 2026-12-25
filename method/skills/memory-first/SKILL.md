@@ -74,7 +74,8 @@ alone; weight by fields (CRAFT-WEIGHT-BY-FIELDS).
    once the pack confirms the index covers this place and years (RP-3); a
    zero outside coverage means nothing.
 6. **Letters, last.** A letter to a registry, archive or cemetery only with
-   full name, year, place and kinship; the host or relatives send it (RP-4).
+   full name, year, place and kinship for the historical subject (RP-4). Limit living
+   or possibly living people to name and kinship. The owner sends.
    First: a living person can usually get a repeat certificate of their own
    birth or marriage, and that may be the very paper.
 7. **Bridge to the village, if evidenced.** Only a recorded rural birthplace
@@ -147,7 +148,7 @@ and why; what each answer decides; an addressee who can hold it; a state
 (`draft`, `asked`, `answered`, `not-presented`, `closed`). Never "everything
 you have" or surnames to choose from. Shape: `familiar research form
 request`; address, signature and paper guidance: `docs/PRD.md#INSTANCE`.
-`outcomes` and `fallback` are for the researcher, only `host_next` for the host.
+`outcomes` and `fallback` are for the researcher, only `host_next` for the owner.
 
 ## Case states and when to stop
 

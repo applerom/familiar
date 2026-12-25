@@ -1,0 +1,46 @@
+[
+  {
+    "name": "Legacy frame downloads have unknown depth",
+    "series": {"id": "register", "kind": "registers", "place": "Port", "years": "1895"},
+    "states": {"1895": "unknown"},
+    "basis": {},
+    "rows": [
+      {"id": "legacy-download", "query": {"mode": "frame"}, "family_basis": "output",
+       "coverage": {"series": "register", "years": 1895, "depth": "full", "read": 1}}
+    ]
+  },
+  {
+    "name": "An explicit download row stays acquisition-only",
+    "series": {"id": "register", "kind": "registers", "place": "Port", "years": "1895"},
+    "states": {"1895": "unknown"},
+    "basis": {},
+    "rows": [
+      {"id": "download", "query": {"mode": "frame"}, "family_basis": "output",
+       "coverage": {"series": "register", "years": 1895, "activity": "download", "requested_depth": "full", "read": 0, "reading_basis": "reading.md"}}
+    ]
+  },
+  {
+    "name": "The original scope stays visible and leaves a remainder",
+    "series": {"id": "register", "kind": "registers", "place": "Port", "years": "1895-1896"},
+    "states": {"1895": "named", "1896": "full"},
+    "basis": {"1895": [["partial", "surname", "10–30"]], "1896": [["whole", "full", null]]},
+    "rows": [
+      {"id": "partial", "query": {"mode": "frame"}, "family_basis": "output",
+       "coverage": {"series": "register", "years": 1895, "depth": "surname", "partial": true, "frames": "10–30", "reading_basis": "reading.md"}},
+      {"id": "whole", "query": {"mode": "frame"}, "family_basis": "output",
+       "coverage": {"series": "register", "years": 1896, "depth": "full", "reading_basis": "reading.md"}}
+    ]
+  },
+  {
+    "name": "One direct reading per year, even when a summary claims more",
+    "series": {"id": "register", "kind": "baptisms", "place": "Port", "years": "1895-1897"},
+    "states": {"1895": "surname", "1896": "surname", "1897": "surname"},
+    "basis": {"1895": [["pass-1895", "surname", null]], "1896": [["pass-1896", "surname", null]], "1897": [["pass-1897", "surname", null]]},
+    "rows": [
+      {"id": "summary", "query": {"report": "research/reading.md"}, "coverage": {"series": "register", "years": "1895-1897", "depth": "full"}},
+      {"id": "pass-1895", "query": {"report": "research/reading.md", "mode": "book-reading"}, "coverage": {"series": "register", "years": 1895, "depth": "surname", "read": 12}},
+      {"id": "pass-1896", "query": {"report": "research/reading.md", "mode": "book-reading"}, "coverage": {"series": "register", "years": 1896, "depth": "surname", "read": 15}},
+      {"id": "pass-1897", "query": {"report": "research/reading.md", "mode": "book-reading"}, "coverage": {"series": "register", "years": 1897, "depth": "surname", "read": 8}}
+    ]
+  }
+]

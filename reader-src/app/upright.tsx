@@ -8,15 +8,27 @@ import {useEffect,useState,type ImgHTMLAttributes} from 'react';
  * A picture with no recorded turn is shown as it is.
  */
 const turns=new Map<string,number>();
+let pending:unknown;
+// The tree need not walk every page and every paper before showing a name.
+export function registerTurns(data:any){
+ turns.clear();
+ // A family that comes in parts brings them listed: not every part is here yet.
+ if(data?.parts)for(const [asset,deg] of Object.entries<number>(data.parts.turns))turns.set(asset,deg);
+ else pending=data;
+}
 /** Every original whose recipe records a turn, wherever in the family's data the recipe stands. */
-export function registerTurns(data:unknown){
- turns.clear();const seen=new Set<object>();
+function readTurns(data:unknown){
+ const seen=new Set<object>();
  const walk=(o:any)=>{if(!o||typeof o!=='object'||seen.has(o))return;seen.add(o);if(Array.isArray(o)){o.forEach(walk);return}
   const r=o.recipe,deg=Number(r?.straighten_deg);if(typeof r?.original_asset==='string'&&deg&&Number.isFinite(deg))turns.set(r.original_asset,deg);
   for(const v of Object.values(o))walk(v)};
  walk(data);
 }
-export const turnOf=(src?:string)=>src?turns.get(src)||0:0;
+export function turnOf(src?:string){
+ if(!src)return 0;
+ if(pending){readTurns(pending);pending=undefined}
+ return turns.get(src)||0;
+}
 const made=new Map<string,Promise<string>>();
 function turned(src:string,deg:number){
  const key=deg+'|'+src;let p=made.get(key);if(p)return p;

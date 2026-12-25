@@ -64,31 +64,6 @@ help = "neutral: the text does not depend on who reads it (no 'our', 'your'; kin
 serves = "UC-READ"
 scopes = ["family", "feed"]
 
-# ---------- voice ----------
-
-[setting."voice.doubt_placement"]
-type = "string"
-choices = ["more_only", "inline"]
-default = "more_only"
-help = "Doubt display preference. In a feed the narrator tells the leading story, with doubt, weights and reasoning in 'More'."
-serves = "UC-READ"
-scopes = ["family", "feed"]
-
-[setting."voice.name_the_teller"]
-type = "boolean"
-default = false
-help = "Whether the text names which relative told a memory ('as grandmother recalls'). The teller is always kept in internal files."
-serves = "UC-READ"
-scopes = ["family", "feed"]
-
-[setting."voice.parallel_versions"]
-type = "string"
-choices = ["when_equal", "never", "free"]
-default = "when_equal"
-help = "When a chapter may tell two supported courses: when_equal - only when both are alive and neither is stronger; never; free."
-serves = "UC-STORY"
-scopes = ["family", "feed"]
-
 # ---------- story ----------
 
 [setting."story.chapter_unit"]
@@ -250,7 +225,7 @@ scopes = ["family", "feed"]
 [setting."lang.lexicon"]
 type = "string"
 default = ""
-help = "Word lists per language for the voice, plain-language and statistics checks (investigator words, dated words, preferred terms). Empty: the checks run on structure only. Value is a path relative to the family root."
+help = "Language-pack wording cues for editorial reading, including investigator words, dated words and preferred terms."
 serves = "UC-TUNE"
 scopes = ["region", "family"]
 
@@ -456,7 +431,7 @@ scopes = ["family"]
 
 [setting."research.search_strength"]
 type = "table"
-default = {"haiku:*" = 1, "terra:low" = 1, "terra:medium" = 1, "sonnet:low" = 1, "sonnet:medium" = 1, "sol:low" = 1, "terra:high" = 2, "sonnet:high" = 2, "sol:medium" = 2, "opus:medium" = 2, "sol:high" = 3, "opus:high" = 3, "*:xhigh" = 4, "*:max" = 4, "human:*" = 4}
+default = {"haiku:*" = 1, "terra:low" = 1, "terra:medium" = 1, "sonnet:low" = 1, "sonnet:medium" = 1, "astra:low" = 1, "sol:low" = 1, "terra:high" = 2, "sonnet:high" = 2, "astra:medium" = 2, "sol:medium" = 2, "opus:medium" = 2, "astra:high" = 3, "sol:high" = 3, "opus:high" = 3, "*:xhigh" = 4, "*:max" = 4, "human:*" = 4}
 help = "How hard a pass looked, 1-4, from who ran it: keys are model:effort, either side may be * (model is matched as a word inside the model name; human is the host or a family member reading it themselves). The most specific matching key wins; a model or effort that no key names has no known strength. A layer's keys are added to these and replace the same key."
 serves = "UC-RESEARCH"
 scopes = ["region", "family"]

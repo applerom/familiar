@@ -2,13 +2,18 @@
 # PURPOSE: Show, per family line, how much of the open record was read: record series year by year, name bases by form and place, and the empty cells ranked as the plan.
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
+# - only a recorded hit or zero opens a base. Refusals and missing outcomes stay distinct [review: engine lead]
 # - the map reads existing ledger, series and journal scopes; it writes nothing and adds no step to a collector [review: engine lead]
 # - a year read while looking for one name, or only in another's index, never counts as a read year [review: engine lead]
 # - where the data cannot tell, the map says unknown, never a guess [review: engine lead]
+# - downloading frames cannot establish depth, and a partial reading cannot close a year [test: tests/research/test_coverage_ledger.py::test_search_map_uses_reported_reading_evidence]
+# - one reported pass contributes one basis per series, year and section, even when a later row summarizes it [review: engine lead]
 # CHANGES_WITH:
 # - MOD-RESEARCH-PLAN (open record in the frontier window keeps a line from its ceiling)
 # - MOD-SEARCH-LEDGER (coverage.series and coverage.depth on a row)
 # - MOD-DESK-SEARCH-MAP (the host's page)
+# - MOD-JOINT-QUESTIONS (research next)
+# - MOD-NEXT-INDEX (terminal questions)
 # :END_MODULE_CONTRACT
 """The search map: what of the open record has been read for a line, and what has not."""
 import json
@@ -28,6 +33,8 @@ KINDS = (('birth', r'bapt|birth|christ|рожд|крещ|chrzt|urodz|nasc'),
          ('marriage', r'marri|banns|wedd|брак|венч|оглаш|ślub|slub|małż|malz|casam'),
          ('death', r'death|burial|buri|смерт|погреб|умер|zgon|pogrz|óbit|obit'))
 LOGIN = {'host-login', 'login', 'paid', 'request'}
+# A copy the series itself calls paid or on request is ordered, not opened.
+ORDERED = {'paid': 'copy', 'request': 'letter'}
 # What a person's own records say of their community: a faith, a rite, a parish or a baptism. A catalogue base
 # that declares `communities` holds only those; it fits a line whose people are recorded in one of them.
 COMMUNITIES = {
@@ -97,6 +104,8 @@ def validate(data):
                 problems.append((where, f'{key}: nonempty text'))
         if not years_of(row.get('years')):
             problems.append((where, 'years: which years exist, e.g. "1850-1900" or [[1850, 1876], 1880]'))
+        if 'access' in row and not (isinstance(row['access'], list) and all(isinstance(v, str) for v in row['access'])):
+            problems.append((where, 'access: list of access-ledger row ids'))
         if 'missing' in row and not years_of(row['missing']) and row['missing'] not in ([], '', None):
             problems.append((where, 'missing: years absent from the copy'))
         if not isinstance(row.get('lines', []), list) or not all(isinstance(v, str) for v in row.get('lines', [])):
@@ -109,6 +118,10 @@ def validate(data):
             for item in online:
                 if item.get('access') not in (None, 'open', 'login', 'paid', 'request', 'host-login'):
                     problems.append((where, f"online {item['source']}: access is open, login, paid or request"))
+    gaps = data.get('unknown_by_place', [])
+    if not isinstance(gaps, list) or not all(isinstance(g, dict) and all(isinstance(g.get(k), str) and g[k].strip() for k in ('place', 'note'))
+                                             and isinstance(g.get('lines', []), list) for g in gaps):
+        problems.append(('unknown_by_place', 'list of {place, lines, note}: books whose existence is not established'))
     return problems
 
 
@@ -129,6 +142,7 @@ def read_series(instance):
 def row_readings(row):
     """(series id, years, depth, entries) a journal row names; depth is None when the row does not say."""
     coverage = row.get('coverage') if isinstance(row.get('coverage'), dict) else {}
+    download = download_only(row, coverage)
     named = coverage.get('series')
     items = named if isinstance(named, list) else [named] if named else []
     out = []
@@ -137,10 +151,25 @@ def row_readings(row):
             item = {'id': item}
         if not isinstance(item, dict) or not isinstance(sid := item.get('id') or item.get('series'), str):
             continue
-        depth = item.get('depth', coverage.get('depth'))
+        depth = None if download else item.get('depth', coverage.get('depth'))
         out.append((sid, years_of(item.get('years', coverage.get('years'))),
                     depth if depth in DEPTHS else None, item.get('entries', coverage.get('entries'))))
     return out
+
+
+def download_only(row, coverage):
+    query = row.get('query')
+    # Older machine-written frame rows assigned the requested depth when all requested frames arrived.
+    return coverage.get('activity') == 'download' or (
+        isinstance(query, dict) and query.get('mode') == 'frame' and bool(row.get('family_basis'))
+        and not coverage.get('reading_basis'))
+
+
+def readings(obs):
+    """The same, once per observation: every line and every series asks it again."""
+    if 'readings' not in obs:
+        obs['readings'] = row_readings(obs['row'])
+    return obs['readings']
 
 
 def series_sources(series, resolver):
@@ -189,6 +218,58 @@ def ledger_scopes(series, ledger, language):
                 yield row, years_of(row.get('years'))
 
 
+# How a year that is not online is reached, the easiest first. `part`: it opens from home, but not whole.
+REACH = ('part', 'copy', 'letter', 'room', 'unknown')
+WAY = {'home': 'part', 'read': 'part', 'copy': 'copy', 'letter': 'letter', 'room': 'room', 'known': 'unknown', 'unknown': 'unknown'}
+
+
+def cited_rows(series, ledger):
+    """The access-ledger rows a series stands on: named in `access`, by id in its note, or else by one call number."""
+    named = series.get('access')
+    wanted = {*(named if isinstance(named, list) else []), *re.findall(r'\b[a-z]\d+\b', str(series.get('note') or ''))}
+    rows = [row for place in ledger for row in place['books']]
+    if cited := [row for row in rows if row.get('id') in wanted]:
+        return cited
+    from .access_ledger import say
+
+    def numbers(text):
+        return set(re.findall(r'\d+/\d+/\d+', text))
+    held = numbers(str(series.get('holder') or ''))
+    return [row for row in rows if held & numbers(say(row.get('reference')))]
+
+
+def ways(series, grid, ledger, online=()):
+    """Year → {way, row, holder} for the years that are not online: what the ledger knows of reaching them."""
+    out, rows = {}, [(row, years_of(row.get('years'))) for row in cited_rows(series, ledger) if row['state'] in WAY]
+    for item in series.get('online', []):
+        if item.get('access') in ORDERED:
+            for year in years_of(item.get('years') or series['years']):
+                out[year] = {'way': ORDERED[item['access']], 'holder': item['source']}
+    for year, state in grid.items():
+        if state == 'full' or year in online:
+            out.pop(year, None)
+            continue
+        # A row that names this year speaks before a row without years.
+        near = [r for r, years in rows if year in years] or [r for r, years in rows if not years]
+        if near:
+            row = min(near, key=lambda r: REACH.index(WAY[r['state']]))
+            if year not in out or REACH.index(WAY[row['state']]) < REACH.index(out[year]['way']):
+                out[year] = {'way': WAY[row['state']], 'row': row['id'], 'holder': row.get('holder')}
+    return out
+
+
+def unknown_books(instance):
+    """Places whose books nobody has established: [{place, lines, note}], kept beside the series."""
+    path = instance.path('series')
+    try:
+        data = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (ValueError, OSError):
+        return []
+    rows = data.get('unknown_by_place') if isinstance(data, dict) else None
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get('place'), str) and isinstance(r.get('note'), str)
+            ] if isinstance(rows, list) else []
+
+
 def film_numbers(value):
     """Full film numbers, including a short end as in 1234567–569."""
     for first, short in re.findall(r'\b(\d{7,10})(?:\s*[-–—]\s*(\d{1,10}))?', str(value)):
@@ -207,13 +288,15 @@ def year_grid(series, observations, resolver, ledger=(), language=''):
     for item in series.get('online', []):
         years = years_of(item.get('years')) & exists if item.get('years') else set(exists)
         access = item.get('access')
+        if access in ORDERED:
+            continue
         if access is None and resolver is not None:
             access = resolver.catalog.sources.get(resolver.row_source({'source': item['source']}) or '', {}).get('access')
         for year in years - missing:
             if online.get(year, ('', 'login'))[1] != 'open':
                 online[year] = (item['source'], 'login' if access in LOGIN else 'open')
     sources = series_sources(series, resolver)
-    best, basis, blocked = {}, {}, set()
+    best, basis, blocked, passes = {}, {}, set(), {}
     from .access_ledger import fully_read, say
     film_years = {}
     for row, years in ledger_scopes(series, ledger, language):
@@ -232,8 +315,8 @@ def year_grid(series, observations, resolver, ledger=(), language=''):
             basis.setdefault(year, []).append({'id': row['id'], 'depth': depth, 'at': row.get('at')})
     for obs in observations:
         row = obs['row']
-        named = [r for r in row_readings(row) if r[0] == series['id']]
-        if not named and obs['source'] in sources and not row_readings(row):
+        named = [r for r in readings(obs) if r[0] == series['id']]
+        if not named and obs['source'] in sources and not readings(obs):
             # A row that does not name its series still touched this place in this source: depth unknown.
             query = row.get('query') if isinstance(row.get('query'), dict) else {}
             places = [v for k, v in query.items() if isinstance(v, str) and re.search(r'place|parish|village|town|loc', k)]
@@ -245,7 +328,8 @@ def year_grid(series, observations, resolver, ledger=(), language=''):
             film_scope = set().union(*(film_years.get(film, ()) for film in films)) if same_kind else set()
             if any(place_match(p, series['place']) for p in places) or film_scope:
                 depth = None
-                if same_kind and type(coverage.get('read')) is int and coverage['read'] > 0 and coverage.get('forms'):
+                if (same_kind and not download_only(row, coverage) and type(coverage.get('read')) is int
+                        and coverage['read'] > 0 and coverage.get('forms')):
                     depth = 'surname' if coverage.get('complete') is True else 'named'
                 if film_scope and not places:
                     years &= film_scope
@@ -255,12 +339,29 @@ def year_grid(series, observations, resolver, ledger=(), language=''):
             if obs['kind'] == 'gap':
                 blocked |= years
                 continue
-            state = depth or 'unknown'
+            scope = row.get('coverage') or {}
+            state = 'named' if scope.get('partial') is True and depth in {'full', 'surname'} else depth or 'unknown'
+            query = row.get('query') if isinstance(row.get('query'), dict) else {}
+            report = scope.get('reading_basis') or query.get('report')
+            section = scope.get('section') or query.get('section')
+            pass_key = (obs['source'], report, section if isinstance(section, str) else None)
+            if not isinstance(report, str) or not report:
+                pass_key = row['id'] if isinstance(row.get('id'), str) else id(row)
+            direct = query.get('mode') == 'book-reading' or type(scope.get('read')) is int and scope['read'] > 0
+            priority = direct, RANK[state]
             for year in years:
-                if RANK[state] > RANK.get(best.get(year), 0):
-                    best[year] = state
-                basis.setdefault(year, []).append({'id': row.get('id'), 'depth': state, 'entries': entries,
-                                                   'at': str(row.get('at') or '')[:10]})
+                if download_only(row, scope):
+                    best.setdefault(year, 'unknown')
+                    continue
+                key = year, pass_key
+                if key not in passes or priority > passes[key][0]:
+                    passes[key] = (priority, state, {'id': row.get('id'), 'depth': depth or 'unknown',
+                        'entries': entries, 'at': str(row.get('at') or '')[:10],
+                        **{field: scope[field] for field in ('partial', 'section', 'frames', 'reading_basis') if field in scope}})
+    for (year, _), (_, state, evidence) in passes.items():
+        if RANK[state] > RANK.get(best.get(year), 0):
+            best[year] = state
+        basis.setdefault(year, []).append(evidence)
     grid = {}
     for year in sorted(exists):
         if year in best:
@@ -361,7 +462,7 @@ def series_for_line(series, line, data, places):
     return any(place_match(series['place'], place) for place in places)
 
 
-def empty_cells(series, grid, online, windows, leading):
+def empty_cells(series, grid, online, windows, leading, reached=None):
     kind = kind_class(series['kind'])
     lead = any(place_match(series['place'], place) for place in leading)
     cells = []
@@ -380,7 +481,8 @@ def empty_cells(series, grid, online, windows, leading):
         cells.append({'series': series['id'], 'year': year, 'state': state, 'value': value, 'cost': cost, 'gap': gap,
                       'in_window': weight >= ABOUT_FRONTIER,
                       'near': near,
-                      'where': online[year][0] if year in online else series.get('holder')})
+                      'where': online[year][0] if year in online else series.get('holder'),
+                      **{k: v for k, v in (reached or {}).get(year, {}).items() if k != 'holder' and cost == 2}})
     return cells
 
 
@@ -388,7 +490,7 @@ def ranked(cells, limit=10):
     """Runs of neighbouring empty years of one series and state, by value, then cost, then how unread."""
     groups = {}
     for cell in sorted(cells, key=lambda c: (c['series'], c['state'], c['value'], c['cost'], c['year'])):
-        key = (cell['series'], cell['state'], cell['value'], cell['cost'])
+        key = (cell['series'], cell['state'], cell['value'], cell['cost'], cell.get('way'), cell.get('row'))
         bucket = groups.setdefault(key, [])
         if bucket and cell['year'] == bucket[-1]['years'][1] + 1:
             bucket[-1]['years'][1] = cell['year']
@@ -397,9 +499,9 @@ def ranked(cells, limit=10):
             bucket.append({'series': cell['series'], 'state': cell['state'], 'value': cell['value'],
                            'in_window': cell['in_window'],
                            'cost': cell['cost'], 'gap': cell['gap'], 'where': cell['where'], 'near': cell['near'],
-                           'years': [cell['year'], cell['year']]})
+                           'years': [cell['year'], cell['year']], **{k: cell[k] for k in ('way', 'row') if k in cell}})
     flat = [run for bucket in groups.values() for run in bucket]
-    flat.sort(key=lambda r: (-r['value'], r['cost'], r['near'], -r['gap'], -(r['years'][1] - r['years'][0]), r['years'][0]))
+    flat.sort(key=lambda r: (-r['value'], r['cost'], REACH.index(r.get('way', 'unknown')) if r['cost'] == 2 else 0, r['near'], -r['gap'], -(r['years'][1] - r['years'][0]), r['years'][0]))
     return flat[:limit] if limit else flat
 
 
@@ -424,42 +526,57 @@ def name_bases(data, line, observations, people_places, communities=frozenset())
 
     A base that holds one community's records fits only a line recorded in it; where nobody's community is
     recorded, its fit is unknown (None), never a hole."""
-    from .coverage import applicability
+    from .coverage import applicability, planning_context
     from .research_plan import recorded_places
+    from .search_cells import SOUND, asked, asking, fitting_forms, form_states, line_forms
     from .search_plays import query_places
-    from .search_variants import _expand, norm
+    from .search_variants import norm
     catalogue = data['resolver'].catalog.sources
     graph = data['tree'].graph['people']
-    instance = data['instance']
-    dead = [pid for pid in line.chain if pid not in data.get('living', ()) and recorded_places(graph[pid])]
-    known = []
-    # The line's name may be a plural ("the Smiths"); the forms come from the surname its people were born with.
-    for name in [line.surname, *(n for pid in line.chain for n in data['tree'].people[pid]['surnames'])] if line.surname else []:
-        if len(forms := list(dict.fromkeys(_expand(instance, name, 'surname')))) > len(known):
-            known = forms
-        if len(known) > 1:
-            break
-    rows = {}
-    for obs in observations:
-        sid = obs['source']
-        if not sid or row_readings(obs['row']):
-            continue  # a row that reads a record series is a reading of frames, not a name-base search
+    departed = [pid for pid in line.chain if pid not in data.get('living', ())]
+    dead = [pid for pid in departed if recorded_places(graph[pid])]
+    # Without a recorded place the period and the community still tell which bases can hold the line.
+    dead = dead or [pid for pid in departed if (data['contexts'].get(pid) or planning_context(data, pid))[0][0][0] is not None]
+    forms = line_forms(data, line)
+    folded = [norm(f) for f in forms]
+    linked, named = {id(obs['row']) for obs in observations}, asking(data, folded)
+    by_source, rows = {}, {}
+    for ask in asked(data):
+        # A question belongs to the line through its people or through the surname it asked.
+        if id(ask) not in named and id(ask['obs']['row']) not in linked:
+            continue
+        obs, row = ask['obs'], ask['obs']['row']
+        sid = ask['source']
+        by_source.setdefault(sid, []).append(ask)
         entry = rows.setdefault(sid, {'rows': 0, 'read': 0, 'hits': 0, 'unknown_counts': 0, 'gaps': 0,
                                       'forms': set(), 'places': set(), 'last': ''})
-        row = obs['row']
         coverage = row.get('coverage') if isinstance(row.get('coverage'), dict) else {}
         entry['rows'] += 1
         entry['gaps'] += obs['kind'] == 'gap'
+        if obs['kind'] not in SOUND:
+            reason = 'refused' if obs['kind'] == 'gap' else 'unrecorded' if obs['kind'] == 'unrecorded' else 'dubious'
+            entry[reason] = max(entry.get(reason, ''), ask['at'])
+        else:
+            entry['opened'] = True
         read, hits = coverage.get('read'), row.get('hits')
-        if type(read) in (int, float) and type(hits) in (int, float):
+        if obs['kind'] in SOUND and type(read) in (int, float) and type(hits) in (int, float):
             entry['read'] += read
             entry['hits'] += hits
         else:
             entry['unknown_counts'] += obs['kind'] != 'gap'
-        forms = coverage.get('forms')
-        entry['forms'].update(f.strip() for f in (forms if isinstance(forms, list) else [forms]) if isinstance(f, str) and f.strip())
-        entry['places'].update(query_places(row))
-        entry['last'] = max(entry['last'], str(row.get('at') or '')[:10])
+        if obs['kind'] in SOUND:
+            words = coverage.get('forms')
+            entry['forms'].update(f.strip() for f in (words if isinstance(words, list) else [words]) if isinstance(f, str) and f.strip())
+            entry['places'].update(query_places(row))
+        entry['last'] = max(entry['last'], ask['at'])
+
+    def spelled(sid):
+        known = fitting_forms(data, sid, forms)
+        states = form_states(by_source.get(sid, ()), known)
+        return {'forms_known': known, 'form_states': states,
+                'forms_missing': [f for f in known if states[f]['state'] not in ('found', 'zero')],
+                'forms_read': [f for f in known if states[f]['state'] in ('found', 'zero')],
+                'again': [c for f in known for c in states[f]['again']]}
     out = []
     for sid, source in catalogue.items():
         if source.get('kind') in {'archive', 'finding-aid', 'registry'}:
@@ -469,35 +586,24 @@ def name_bases(data, line, observations, people_places, communities=frozenset())
         doubt = bool(dead and fits is not False and held and not communities)
         if held and fits is not False:
             fits = None if doubt else fits if held & communities else False
-        opened = rows.get(sid)
-        if not fits and not opened and not doubt:
+        if sid not in rows and (source.get('kind') != 'index' or not (fits or doubt)):
             continue
-        if source.get('kind') != 'index' and not opened:
-            continue
-        read_forms = {norm(f) for f in (opened or {}).get('forms', ())}
-        item = {'source': sid, 'title': source.get('title') or sid, 'fits': fits, 'access': source.get('access'),
-                'catalogued': True, 'communities': sorted(held), 'community_unknown': doubt,
-                'opened': bool(opened), 'forms_known': known,
-                'forms_missing': [f for f in known if norm(f) not in read_forms]}
-        if opened:
-            item.update({k: opened[k] for k in ('rows', 'read', 'hits', 'unknown_counts', 'gaps', 'last')},
-                        forms_read=[f for f in known if norm(f) in read_forms], words_read=len(opened['forms']),
-                        places=sorted(opened['places']),
-                        places_missing=[p for p in people_places if not any(place_match(p, q) for q in opened['places'])])
-        out.append(item)
-    for sid, opened in rows.items():
+        out.append({'source': sid, 'title': source.get('title') or sid, 'fits': fits, 'access': source.get('access'),
+                    'catalogued': True, 'communities': sorted(held), 'community_unknown': doubt})
+    for sid in rows:
         if sid in catalogue:
             continue
-        # A site outside the catalogue: opened, its fit is unknown.
-        read_forms = {norm(f) for f in opened['forms']}
-        out.append({'source': sid, 'title': data['titles'].get(sid, sid.lstrip('~')), 'fits': None, 'access': None,
-                    'opened': True, 'forms_known': known, 'forms_missing': [f for f in known if norm(f) not in read_forms],
-                    **{k: opened[k] for k in ('rows', 'read', 'hits', 'unknown_counts', 'gaps', 'last')},
-                    'forms_read': [f for f in known if norm(f) in read_forms], 'words_read': len(opened['forms']),
-                    'places': sorted(opened['places']),
-                    'places_missing': [p for p in people_places if not any(place_match(p, q) for q in opened['places'])]})
+        out.append({'source': sid, 'title': data['titles'].get(sid, sid.lstrip('~')), 'fits': None, 'access': None})
+    for item in out:
+        sid = item['source']
+        tried = rows.get(sid, {})
+        item.update(spelled(sid), opened=bool(tried.get('opened')))
+        if tried:
+            item.update({k: v for k, v in tried.items() if k not in ('places', 'forms')},
+                        words_read=len(tried['forms']), places=sorted(tried['places']),
+                        places_missing=[p for p in people_places if not any(place_match(p, q) for q in tried['places'])])
     out.sort(key=lambda b: (b['fits'] is not True, b['opened'], -b.get('rows', 0), b['title']))
-    return out, len(dead)
+    return out, len(dead), [pid for pid in departed if not recorded_places(graph[pid])]
 
 
 def map_line(data, group, series_rows, *, ledger=None):
@@ -540,7 +646,7 @@ def map_line(data, group, series_rows, *, ledger=None):
     ids = {s['id'] for s in mine}
     seen = {id(obs['row']) for obs in observations}
     observations += [obs for obs in data['observations'] if id(obs['row']) not in seen
-                     and any(r[0] in ids for r in row_readings(obs['row']))]
+                     and any(r[0] in ids for r in readings(obs))]
     windows = {}
     for one in group:
         for window in line_windows(data, one, members):
@@ -550,6 +656,7 @@ def map_line(data, group, series_rows, *, ledger=None):
     view_series, cells = [], []
     for series in mine:
         grid, basis, online = year_grid(series, observations, data['resolver'], ledger, data['language'])
+        reached = ways(series, grid, data['access'], online)
         counts = {}
         for state in grid.values():
             counts[state] = counts.get(state, 0) + 1
@@ -559,20 +666,26 @@ def map_line(data, group, series_rows, *, ledger=None):
                             'online': [item['source'] for item in series.get('online', [])],
                             'years': {str(y): s for y, s in grid.items()}, 'counts': counts,
                             'window': sorted(y for y in grid if window_weight(y, kind, windows) >= ABOUT_FRONTIER),
-                            'read_by': {str(y): rows for y, rows in basis.items()}, 'note': series.get('note')})
-        cells += empty_cells(series, grid, online, windows, leading)
+                            'read_by': {str(y): rows for y, rows in basis.items()}, 'note': series.get('note'),
+                            'ways': {str(y): way for y, way in reached.items()}})
+        cells += empty_cells(series, grid, online, windows, leading, reached)
     communities = line_communities(data, members)
-    bases, fit_people = name_bases(data, line, observations, places, communities)
+    bases, fit_people, placeless = name_bases(data, line, observations, places, communities)
     # Online with the host's login is online: FamilySearch years count.
     window_open = [c for c in cells if c['in_window'] and c['cost'] <= 1
                    and c['state'] in {'online', 'login', 'unknown', 'index', 'named'}]
     questions = {q.get('id') or n for one in group for n, q in enumerate(line_questions(data, one, members))}
     return {'surname': line.surname, 'start': line.chain[0], 'frontier': group[0].chain[-1],
+            'who': next((data['tree'].people[pid]['name'] for pid in line.chain if pid not in data.get('living', ())
+                         and data['tree'].people[pid]['name'] != pid), ''),
             'chains': len(group), 'main': not line.secondary, 'order': (line.focus_order, line.main_order),
             'questions': len(questions), 'last': max((str(o['row'].get('at') or '')[:10] for o in observations), default=''),
             'access': ledger,
             'communities': sorted(communities), 'windows': windows,
-            'leading_places': leading, 'series': view_series, 'bases': bases, 'fit_people': fit_people,
+            'leading_places': leading, 'series': view_series,
+            'unknown_books': [g for g in unknown_books(data['instance']) if series_for_line(g, line, data, known_places)], 'bases': bases, 'fit_people': fit_people,
+            'departed': [{'id': pid} for pid in line.chain if pid not in data.get('living', ())],
+            'placeless': [{'id': pid, 'name': data['tree'].people[pid]['name']} for pid in placeless],
             'open_online_in_window': len(window_open), 'next_online': ranked(window_open, 3), 'next': ranked(cells),
             'totals': {state: sum(s['counts'].get(state, 0) for s in view_series)
                        for state in (*RANK, *EMPTY_STATES)}}
@@ -593,11 +706,11 @@ def working_first(lines):
 
 
 def prepare(instance, data=None):
-    from .coverage import collect
+    from .coverage import planning_coverage
     from .research_plan import place_entries
     from .search_plays import links_to_living
     if data is None:
-        data = collect(instance, for_plan=True)
+        data = planning_coverage(instance).copy()
         data['living'], data['linked'] = links_to_living(data['tree'].graph)
     data['instance'] = instance
     if 'place_entries' not in data:
@@ -608,23 +721,64 @@ def prepare(instance, data=None):
     return data
 
 
+def masked(instance, text):
+    """The text without names of people still protected; a terminal report remembers their patterns with the tree."""
+    from familiar.instance.diagnostics import journal_memory
+    from familiar.instance.subjects import _any_name, _protected_patterns
+    memory = journal_memory(instance)
+    patterns = memory.get('protected') if memory is not None else None
+    if patterns is None:
+        patterns = [[pattern, first] for pattern, first, _ in _protected_patterns(instance)]
+        if memory is not None:
+            memory['protected'] = patterns
+    folded = text.casefold()  # a pattern whose first word is not in the text cannot match it
+    return _any_name({pattern for pattern, first in patterns if first in folded}).sub('…', text)
+
+
 @boundary('diagnostic')
 def search_map(instance, *, line=None):
     view = build(instance, line=line)
-    from familiar.instance.subjects import protected_names
-    return view, protected_names(instance).sub('…', markdown_map(view, 'ru' if instance.source_language == 'ru' else 'en'))
+    return view, masked(instance, markdown_map(view, 'ru' if instance.source_language == 'ru' else 'en'))
 
 
-def build(instance, *, line=None):
+def build(instance, *, line=None, data=None):
     """The map view itself; the desk page and the plan read it inside their own gate."""
     from .coverage import selected_lines
     path, series_rows, problems = read_series(instance)
-    data = prepare(instance)
+    data = data or prepare(instance)
     lines = working_first([map_line(data, group, series_rows) for group in line_groups(selected_lines(data, line))])
     view = {'schema': 1, 'series_file': path.relative_to(instance.root).as_posix() if path.is_relative_to(instance.root) else str(path),
             'series_list': series_rows is not None, 'access': data['access'], 'problems': [{'series': w, 'message': m} for w, m in problems],
             'lines': lines}
     return view
+
+
+@boundary('diagnostic')
+def next_steps(instance, *, line=None, limit=5, voided=False):
+    """What to ask next: questions about the people at the open joint of one line, or of every main line."""
+    from .coverage import selected_lines
+    from .joint_questions import markdown, questions
+    from .search_cells import again
+    from familiar.instance.diagnostics import journal_memory
+    from . import next_index
+    memory = journal_memory(instance)
+    lang = 'ru' if instance.source_language == 'ru' else 'en'
+    data = next_index.prepare(instance, memory) if memory is not None else prepare(instance)
+    if voided:
+        cells = again(data)
+        text = '\n'.join('\t'.join((c['source'], c['forms'], c['with'], c['at'], c['why'])) for c in cells)
+        return cells, masked(instance, text)
+    result, blocks = [], []
+    for group in line_groups(selected_lines(data, line)):
+        one = group[0]
+        if not line and (all(g.secondary for g in group) or not one.surname):
+            continue
+        cells = questions(data, group)
+        if not line and not cells:
+            continue
+        result.append({'line': one.surname, 'start': one.chain[0], 'questions': cells})
+        blocks.append(markdown(one.surname or one.chain[0], cells, limit, lang))
+    return result, masked(instance, '\n'.join(blocks))
 
 
 def base_groups(line):
@@ -640,7 +794,7 @@ def base_groups(line):
 
 
 def line_name(line, w):
-    return line['surname'] or w['no_surname']
+    return line['surname'] or w['no_surname'] + (f": {line['who']}" if line.get('who') else '')
 
 
 def line_counts(line):
@@ -662,13 +816,18 @@ WORDS = {
                       'archive': 'archive only', 'missing': 'missing from the copy', 'blocked': 'did not open'},
            'window': 'window', 'opened': 'opened', 'never': 'fits, never opened', 'rows': 'returned {hits} · read {read}',
            'forms': 'forms', 'missing_forms': 'not read', 'open_online': 'Open online years in the window, unread: {n}',
-           'fit_unknown': 'Which bases fit is unknown: no person of the line has a recorded place.',
-           'field': 'fit and opened {opened} of {fit}', 'holes': 'never opened', 'partial': 'not every form',
+           'fit_unknown': 'Which bases fit is unknown: no place and no years are recorded for {who}.',
+           'by_time': 'No place is recorded for {who}; the bases are chosen by period alone.', 'again': 'ask again',
+           'field': 'fit and opened {opened} of {fit}', 'holes': 'never opened', 'refused': 'asked, did not answer',
+           'unrecorded': 'outcome not recorded', 'dubious': 'query needs review', 'partial': 'not every form',
            'rest': 'also opened, outside the catalogue or not for this line: {n}',
            'community': 'only if the line was {c}: {names}', 'no_surname': 'Line without a surname',
            'others': 'Other lines', 'questions': 'open questions', 'last': 'last search',
            'one_row': 'bases opened {opened} · years read {read} of {years}',
-           'cost': {0: 'online now', 1: 'needs the host login', 2: 'needs a letter to the archive'}},
+           'cost': {0: 'online now', 1: 'needs the host login', 2: 'how to reach it is not recorded'},
+           'ways': {'part': 'opens from home, not whole', 'copy': 'a paid copy is ordered from home', 'letter': 'by letter or on request',
+                    'room': 'only in a reading room', 'unknown': 'how to reach it is not established'},
+           'unknown_books': 'Books not established'},
     'ru': {'title': 'Карта поиска', 'no_list': 'Списка рядов книг ещё нет ({file}): что существует — неизвестно; составить: `research form series`.',
            'series': 'Ряды книг', 'bases': 'Базы имён', 'next': 'Что читать дальше', 'none': 'ничего',
            'states': {'full': 'целиком', 'surname': 'графа фамилий', 'named': 'по именам', 'index': 'только индекс',
@@ -676,35 +835,57 @@ WORDS = {
                       'archive': 'только в архиве', 'missing': 'нет в копии', 'blocked': 'не открылось'},
            'window': 'окно', 'opened': 'открыта', 'never': 'подходит, не открывали', 'rows': 'выдано {hits} · прочитано {read}',
            'forms': 'формы', 'missing_forms': 'не читали', 'open_online': 'Открытых онлайн-лет в окне не прочитано: {n}',
-           'fit_unknown': 'Какие базы подходят, неизвестно: ни у кого в линии не записано место.',
-           'field': 'подходят и открыты {opened} из {fit}', 'holes': 'не открывали', 'partial': 'не все формы',
+           'fit_unknown': 'Какие базы подходят, неизвестно: ни места, ни лет не записано у {who}.',
+           'by_time': 'Место не записано: {who}. Базы подобраны только по времени.', 'again': 'спросить заново',
+           'field': 'подходят и открыты {opened} из {fit}', 'holes': 'не открывали', 'refused': 'спрашивали, сайт не ответил',
+           'unrecorded': 'итог не записан', 'dubious': 'запрос требует проверки', 'partial': 'не все формы',
            'rest': 'ещё открывали, вне каталога или не для этой линии: {n}',
            'community': 'только если линия — {c}: {names}', 'no_surname': 'Линия без фамилии',
            'others': 'Другие линии', 'questions': 'открытых вопросов', 'last': 'последний поиск',
            'one_row': 'баз открыто {opened} · лет прочитано {read} из {years}',
-           'cost': {0: 'онлайн сейчас', 1: 'нужен вход хозяина', 2: 'нужно письмо в архив'}},
+           'cost': {0: 'онлайн сейчас', 1: 'нужен вход хозяина', 2: 'как добраться, не записано'},
+           'ways': {'part': 'дома открывается, но не целиком', 'copy': 'платную копию заказывают из дома', 'letter': 'письмом или по запросу',
+                    'room': 'только в читальном зале', 'unknown': 'как добраться, не установлено'},
+           'unknown_books': 'Каких книг не установили'},
 }
 COMMUNITY_WORDS = {'en': {'jewish': 'Jewish', 'christian': 'Christian'},
                    'ru': {'jewish': 'еврейская', 'christian': 'христианская'}}
 
 
-def cell_words(run, series, w):
+def cell_words(run, series, w, books=None, lang='', rows=None):
     title = series.get('title') or f"{series['kind']} · {series['place']}"
+    if run.get('way'):
+        from .access_ledger import state_words
+        row = (rows or {}).get(run.get('row'))
+        told = state_words(row, books, lang) if row else ''
+        how = [(told if len(told) <= 240 else told[:240].rstrip() + '…') + f" [{row['id']}]"] if row else [str(run.get('where') or '')]
+        if not row or run['way'] == 'part':
+            how.insert(0, w['ways'][run['way']])
+        if run['state'] != 'archive':  # read by an index or by names, or absent from the copy: say so before the way
+            how.insert(0, w['states'][run['state']])
+        return f"{title} {run_label(run['years'])}: {' · '.join(filter(None, how))}"
     return f"{title} {run_label(run['years'])}: {w['states'][run['state']]} · {w['cost'][run['cost']]}" + (
         f" ({run['where']})" if run.get('where') else '')
 
 
-def strip_text(grid):
+def strip_text(grid, reached=None):
     """One row per series: the first decade, then ten marks a decade, decades apart."""
+    by_way = {'part': 'p', 'copy': 'c', 'letter': 'l', 'room': 'r'}
     marks = {'full': '█', 'surname': '▓', 'named': '▒', 'index': '░', 'unknown': '?', 'online': '·', 'login': ':',
              'archive': 'a', 'missing': 'x', 'blocked': '!'}
     decades = sorted({int(y) // 10 * 10 for y in grid})
-    return f'{decades[0]} ' + ' '.join(''.join(marks[grid[str(y)]] if str(y) in grid else ' ' for y in range(d, d + 10))
+
+    def mark(year):
+        way = (reached or {}).get(year, {}).get('way')
+        return by_way.get(way, 'a') if grid[year] == 'archive' else marks[grid[year]]
+    return f'{decades[0]} ' + ' '.join(''.join(mark(str(y)) if str(y) in grid else ' ' for y in range(d, d + 10))
                                       for d in range(decades[0], decades[-1] + 10, 10)) if decades else ''
 
 
 def markdown_map(view, lang):
-    w = WORDS[lang]
+    from familiar.desk.model import bundled_words
+    w, books = WORDS[lang], bundled_words(lang)['search_map']['books']
+    rows = {row['id']: row for place in view['access'] for row in place['books'] if row.get('id')}
     out = [f"# {w['title']}", '']
     if not view['series_list']:
         out += [w['no_list'].format(file=view['series_file']), '']
@@ -721,20 +902,29 @@ def markdown_map(view, lang):
             for series in line['series']:
                 read = sum(series['counts'].get(k, 0) for k in ('full', 'surname'))
                 out += [f"{series.get('title') or series['kind'] + ' · ' + series['place']} · {read}/{sum(series['counts'].values())}",
-                        strip_text(series['years'])]
+                        strip_text(series['years'], series['ways'])]
             out.append('```')
             out += [' · '.join(f'{m} {w["states"][k]}' for k, m in (
                 ('full', '█'), ('surname', '▓'), ('named', '▒'), ('index', '░'), ('unknown', '?'), ('online', '·'),
-                ('login', ':'), ('archive', 'a'), ('missing', 'x'), ('blocked', '!'))), '']
+                ('login', ':'), ('archive', 'a'), ('missing', 'x'), ('blocked', '!')))
+                    + ' · ' + ' · '.join(f'{m} {w["ways"][k]}' for k, m in (('part', 'p'), ('copy', 'c'), ('letter', 'l'), ('room', 'r'))), '']
+        for gap in line.get('unknown_books', ()):
+            out += [f"{w['unknown_books']} · {gap['place']}: {gap['note']}", '']
         field, rest = base_groups(line)
-        if not line['fit_people']:
-            out.append(w['fit_unknown'])
+        if line['placeless'] and not any(p['id'] not in {x['id'] for x in line['placeless']} for p in line['departed']):
+            out.append(w['by_time' if line['fit_people'] else 'fit_unknown'].format(
+                who=', '.join(p['name'] for p in line['placeless'])))
         out.append(f"{w['bases']}: {w['field'].format(opened=sum(b['opened'] for b in field), fit=len(field))}")
-        if holes := [b['title'] for b in field if not b['opened']]:
+        if holes := [b['title'] for b in field if 'rows' not in b]:
             out.append(f"- {w['holes']}: {', '.join(holes)}")
+        for reason in ('refused', 'unrecorded', 'dubious'):
+            if pending := [b['title'] + (f" ({b[reason]})" if b[reason] else '') for b in field if reason in b and not b['opened']]:
+                out.append(f"- {w[reason]}: {', '.join(pending)}")
         if partial := [f"{b['title']} {len(b.get('forms_read', []))}/{len(b['forms_known'])}" for b in field
                        if b['opened'] and b['forms_missing']]:
             out.append(f"- {w['partial']}: {', '.join(partial)}")
+        if void := [f"{b['title']} ({', '.join(dict.fromkeys(c['form'] for c in b['again']))})" for b in line['bases'] if b['again']]:
+            out.append(f"- {w['again']}: {', '.join(void)}")
         doubt = {}
         for b in rest:
             if b.get('community_unknown') and not b['opened']:
@@ -747,7 +937,7 @@ def markdown_map(view, lang):
         by_id = {s['id']: s for s in line['series']}
         if line['next']:
             out += ['', f"### {w['next']}", '']
-            out += [f"{n}. {cell_words(run, by_id[run['series']], w)}" for n, run in enumerate(line['next'], 1)]
+            out += [f"{n}. {cell_words(run, by_id[run['series']], w, books, lang, rows)}" for n, run in enumerate(line['next'], 1)]
         if line['open_online_in_window']:
             out += ['', w['open_online'].format(n=line['open_online_in_window'])]
         out.append('')

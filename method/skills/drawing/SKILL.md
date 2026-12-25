@@ -7,7 +7,7 @@ START_MODULE_CONTRACT: MOD-SKILL-DRAWING
 PURPOSE: Let an artist of any family turn a shot card into a picture with a host's image model, so that nothing private reaches the model and nothing drawn passes for a portrait or a record.
 PRD_REF: docs/PRD.md#PIPELINE
 INVARIANTS:
-- only family-held photographs go to the generator; a living or unknown person's frame may be improved for the family with the original retained and their choice respected [review: cold reviewer]
+- only family-held photographs go to the generator as a source of a person; a public-domain photograph of a work, uniform or machine may guide posture and physics when nobody in it can be recognised in the result; a living or unknown person's frame may be improved for the family with the original retained and their choice respected [review: cold reviewer]
 - attempts are bounded, and a gross error that repeats sends the card back instead of another attempt [review: cold reviewer]
 - the stored picture carries the fields the engine's reconstruction and living checks read, and never a portrait or document role [review: cold reviewer]
 - the drawing reaches a mark only after a blind check by another hand [review: cold reviewer]
@@ -183,6 +183,9 @@ it, and say which in your report.
    For each image that shows a person, run `familiar tree person` and write
    their life status and age at the time of the photograph. Only a family
    photograph that the card names as a face source can inform a drawn scene.
+   Study a public-domain work reference locally for posture and physics.
+   Log its holder and licence. Describe the mechanics to the generator
+   without sending the outside photograph or reproducing a bystander's face.
    Use the restoration procedure above to improve a living or unknown
    person's own frame. Write the cleared list into the log first.
 3. **Choose the way.** New shot or new staging: draw anew from the prompt; an

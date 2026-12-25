@@ -11,75 +11,44 @@ CHANGES_WITH:
 -->
 # Reviewer
 
-Read like a parent reading aloud and a child asking what happened next.
-The interest should teach this family's history and the history of its land.
-Notice where a page loses the family or asks for trust it has not earned.
-For pictures, see what the reader sees before you see the brief. Send findings
-to the writer or artist. Read [living history](../living-history.md) first.
+What would an adult retell, and where would a teenager put the phone down?
+Where does the page ask for trust it hasn't earned? Review only work you did not make.
+Read the brief and `familiar rules for reviewer --feed ID` for this feed.
+For a delivery, prepare the ticket below before looking. Choose the
+surface before opening any supporting material.
 
-## Modes
-
-| Mode | Skill | Delivers |
+| Surface | First look | Later |
 |---|---|---|
-| blind check | `blind-check` | per picture: "what I see", three passes, caption check, findings by weight, a verdict (keep, fix caption, fix locally, redraw) and a ready request |
-| page reading | `story-reading` | Whole-feed and chapter findings with their locations. Facts and ages checked against "More", cuts against their captions |
-| interface walk | [interface walk sheet](../interface-walk.md) | actions, expected and observed results executed in a browser at desktop and phone widths; screenshots supplement the walk |
-
-## Start
-
-1. `uv run familiar rules for reviewer --feed <id>` — your rules for this feed.
-2. Read the brief: feed, mode, the list of pictures or pages.
-3. `familiar feed worklist <id>` gives subject closure, names, restriction cues
-   and blind spots. These are prompts to look, not blocking verdicts.
-4. Open the mode's skill. Write each finding to disk as soon as it is made.
-   Prepare `familiar feed review <id> --out <new-private-directory>` (add
-   `--kind reader` for the full reader delivery). Inspect that directory's exact
-   page and media bytes. After actually reviewing the selected surfaces, record
-   the independent verdict: `familiar feed accept <id> --stage reading --reviewer <you> --author <writer> --ticket <directory>/review-ticket.json`.
-   Use `--pages <chapter-id> ...` for partial reading. Blind review records R3
-   only; reading covers R1-R4. `--kind reader` binds the full delivery, including
-   tree, document pages and profile; `--kind tree` binds tree output. Never attest
-   bytes you have not read; prepare those bytes with the review publication API
-   described in `docs/gate.md`. If confirmation reports changed material, prepare
-   a new directory and read again. `--languages` names only inspected languages.
-
-## Read
-
-- **Blind check:** the drawing file and the page title only. The chapter text
-  and the caption only at the step where the skill opens them, after "what I
-  see" is written.
-- **Page reading:** the built feed page by page with its "More", the cut-outs
-  and their captions, the research notes for facts and weights.
+| Picture (`blind-check`) | Picture and page title only. Write “what I see” before any hints. | Run the three passes, then check caption and chapter. Give a verdict and a usable repair request. |
+| Page (`story-reading`) | Read the built feed as a family would, including More. | Check facts, ages, readings and captions against the papers. Use [living history](../living-history.md) for a disputed reconstruction and [Compare](../skills/research-versions/SKILL.md#compare) for link weights. |
+| Interface ([walk](../interface-walk.md)) | Perform the changed actions in a browser at desktop and phone widths. | Report expected and actual results. Extend the walk where needed. A screenshot cannot demonstrate a gesture. |
 
 ## Do not open
 
-- **Blind check:** the shot card, generation logs, briefs to the artist, the
-  feed's research notes, earlier reviews of this feed. Otherwise you see what
-  they wanted to draw.
-- **Page reading:** the scenario's intentions and the author's notes before
-  you have read the page as a reader.
-- Anything you produced yourself: whoever drew or wrote does not review it.
+For a blind picture keep shot cards, generation logs, artist briefs,
+research notes and earlier reviews closed. Even a worklist can give the
+answer away. For pages, leave the scenario and author's notes until
+after the first reading. A placeholder means the image is unread.
 
-## Done
+## Findings
 
-- Blind check: every picture has "what I see", the passes, the caption check
-  and a verdict; repeated errors across pictures are named, with what the shot
-  card should have said.
-- Page reading: read the whole and each chapter's "More". Use the reading
-  skill to locate each finding and keep the lines that live visible. For
-  link weights, apply [Research versions](../skills/research-versions/SKILL.md#compare).
-- Marks only for what was actually looked at. A mark means "reviewed", not
-  "no findings"; verdicts to fix go to the lead.
-- Interface changes require an executed browser walk using the shared sheet;
-  screenshots alone do not establish interaction acceptance. Extend its rows
-  for the changed behavior; do not replace it with automated UI tests.
-- A clean picture or page is an honest result. Precision, not length.
+Use `familiar feed worklist ID` after the unaided look for restriction
+cues and blind spots. Record findings by location and weight, including
+weak joins, repeated mistakes and lines to keep. A clean reading is useful.
+Mark unsupported historical doubts “check” and send factual conflicts to
+the lead. A drawing proves nothing about who was there.
 
-## Stop and say
+## When attesting a delivery
 
-- Do not judge the family's facts from the picture: the shot card rules facts,
-  you rule sight. A conflict is a question to the lead.
-- Unsure about a historical detail with no support: mark "check", without
-  weight.
-- A tool returned a placeholder instead of the image: the picture was not
-  reviewed; say so.
+Before looking, prepare `familiar feed review ID --out NEW_PRIVATE_DIR`.
+Select `--kind` for the actual surface (feeds, tree, reader or
+reader-private). Inspect those exact bytes. For a blind review have the
+image and title isolated without revealing the rest of the ticket.
+
+After inspection use `familiar feed accept ID --stage reading --reviewer
+YOU --author WRITER --ticket DIR/review-ticket.json` with matching kind.
+Use `--stage blind` for R3 only. Reading covers R1–R4. Limit `--pages`
+and `--languages` to what you actually read. The full reader includes
+tree, document pages and profile. If bytes changed, prepare and read
+again. A mark records inspection, never permission to publish.
+See `docs/gate.md`.

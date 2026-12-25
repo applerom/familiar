@@ -88,7 +88,8 @@ def review_links(instance, row):
         if path.suffix != '.json':
             continue
         try:
-            report = json.loads(path.read_text(encoding='utf-8-sig'))
+            from familiar.instance.gate import file_text
+            report = json.loads(file_text(path, 'utf-8-sig'))
         except (OSError, ValueError):
             continue
         fields = report.get('fields', {}) if isinstance(report, dict) else {}

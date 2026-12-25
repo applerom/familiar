@@ -7,14 +7,13 @@ third-party archive images have their own rights; they are not relicensed here.
 
 Runtime JavaScript
 ------------------
-React 19.2.6, react-dom 19.2.6 and scheduler 0.27.0.
-Upstream: https://github.com/facebook/react
-Versions are pinned in reader-src/package.json and reader-src/bun.lock.
-The following complete upstream LICENSE is identical for all three packages:
+Preact 10.29.1 (including compat and hooks).
+Upstream: https://github.com/preactjs/preact
+The runtime is pinned in reader-src/package.json and reader-src/bun.lock.
 
-MIT License
+The MIT License (MIT)
 
-Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) 2015-present Jason Miller
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

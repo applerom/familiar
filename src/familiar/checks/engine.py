@@ -27,9 +27,12 @@ import tomllib
 
 def load(path, default=None):
     from familiar.instance.research_forms import require_container
-    from familiar.instance.subjects import normalized
+    from familiar.instance.gate import file_text
+    from familiar.instance.subjects import normalized_json
     try:
-        return require_container(path, normalized(json.loads(path.read_text(encoding='utf-8')))) if path.exists() else default
+        return require_container(path, normalized_json(file_text(path)))
+    except FileNotFoundError:
+        return default
     except json.JSONDecodeError as exc:
         raise ValueError(f'{path}:{exc.lineno}:{exc.colno}: {exc.msg}') from exc
 
@@ -62,10 +65,10 @@ def generated(pic):
 
 
 def record_paths(instance):
-    from familiar.instance.gate import shared
+    from familiar.instance.gate import files_under, shared
     from familiar.instance.subjects import normalized
     def records():
-        return {normalized(p.stem): p for p in instance.path('records').rglob('*.json')}
+        return {normalized(p.stem): p for p in files_under(instance.path('records')) if p.suffix.lower() == '.json'}
     return shared(instance, 'record-paths', records)
 
 
@@ -88,14 +91,17 @@ def life_status(person, privacy):
         return 'living'
     if person.get('life_assessment'):
         return person['life_assessment']['status']
-    from familiar.tree.life import decision_scope, explicit_alive, recorded
-    if explicit_alive(person):
+    from familiar.tree.life import decision_scope, explicit_alive, living_flag_conflict, recorded
+    stale = living_flag_conflict(person)
+    if explicit_alive(person) and not stale:
         return 'living'
     decision = next((row for row in reversed(privacy.get('life_decisions', []))
                      if row.get('person') == ident and not row.get('revoked')
                      and decision_scope(row) == 'everywhere'), None)
     if decision:
         return decision['status']
+    if stale:
+        return 'dead'
     if person.get('living') is False and person.get('life_origin') != 'gedcom':
         return 'dead'
     events = person.get('events', [])
@@ -110,6 +116,8 @@ def _known_people(instance, *, family_display=False):
     from familiar.tree.builder import people_index, read_graph
     immutable = getattr(instance, '_immutable_snapshot', False)
     cached = getattr(instance, '_known_cache', {}) if immutable else {}
+    if immutable and hasattr(instance, '_guest_people'):
+        return instance._guest_people
     if family_display in cached:
         return cached[family_display]
     from familiar.instance.gate import shared
@@ -135,6 +143,12 @@ def _inspect(ctx, chapter, documents, pictures, instance, people):
     refs = list(chapter.get('records') or [])
     for extra in chapter.get('extras') or []:
         refs.extend(extra.get('records') or [])
+    from familiar.instance.gate import shared
+    from familiar.instance.paper_withdrawals import Withdrawals
+    withdrawals = shared(instance, 'paper-withdrawals', lambda: Withdrawals(instance))
+    if withdrawals:
+        refs = [ref for ref in refs if not (removed := withdrawals.linked(
+            (documents.get(ref.get('doc')) or {}).get('record'))) or not removed.get('erased')]
     pics = []
     for key in [chapter.get('picture'), *(chapter.get('figures') or [])]:
         if isinstance(key, dict):
@@ -257,7 +271,7 @@ def inspect_text(registry, chapter, scope, *, shape='chapter', coverage=None):
     return []
 
 
-def _inspect_family(registry, feed_ids=None):
+def _inspect_family(registry, feed_ids=None, *, chapter_id=None):
     instance = registry.instance
     known = _known_people(instance)
     findings, coverage = [], []
@@ -285,6 +299,8 @@ def _inspect_family(registry, feed_ids=None):
                                     'text': feed.get('lead', ''), 'picture': image,
                                     'people': feed.get('people', []) if cover_id == '__cover__' else [], 'more': 'Cover'}]
         for i, chapter in enumerate(chapters):
+            if chapter_id is not None and chapter.get('id') != chapter_id:
+                continue  # Preserve original scope numbers for a guest chapter.
             scope = f'feed:{folder.name}/chapter:{i}'
             for rule in registry.rules.values():
                 if not isinstance(rule['check'], str) or rule['check'].removeprefix('check:') not in CHECKS:
@@ -329,9 +345,9 @@ from familiar.instance.gate import boundary
 
 @boundary('diagnostic')
 def run(registry, feed_ids=None):
+    """All feeds with the family's own forms, or the chosen feeds alone. Building still asks the whole family."""
     from familiar.instance.gate import evaluate
-    # Validation is family-wide even when the caller selects one output feed.
     instance = getattr(registry, 'instance', registry)
     if feed_ids and any(not (instance.path('feeds') / f / 'feed.json').is_file() for f in feed_ids):
         raise ValueError('Requested feed does not exist')
-    return evaluate(instance, registry)
+    return evaluate(instance, registry, feeds=feed_ids)

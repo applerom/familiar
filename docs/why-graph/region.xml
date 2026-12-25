@@ -49,10 +49,12 @@
 
   <MODULE_REGION_BP_PACK ID="MOD-REGION-BP-PACK" FILE="regions/belarus-podlasie/pack.toml" STATE="IMPLEMENTED">
     <REL TYPE="DEPENDS_ON" TARGET="MOD-REGION-CONTRACT"/>
+    <INVARIANT REVIEW="pack keeper">The pack names source coverage gaps even for working searches.</INVARIANT>
   </MODULE_REGION_BP_PACK>
 
   <MODULE_REGION_BP_SOURCES ID="MOD-REGION-BP-SOURCES" FILE="regions/belarus-podlasie/sources.toml" STATE="IMPLEMENTED">
     <REL TYPE="DEPENDS_ON" TARGET="MOD-REGION-CONTRACT"/>
+    <INVARIANT REVIEW="pack keeper">A shared domain leaves the map and restricted burial index distinct. Search instructions distinguish visual inspection, limited extracts and missing access.</INVARIANT>
   </MODULE_REGION_BP_SOURCES>
 
   <MODULE_REGION_BP_CUSTODY ID="MOD-REGION-BP-CUSTODY" FILE="regions/belarus-podlasie/custody.toml" STATE="IMPLEMENTED">

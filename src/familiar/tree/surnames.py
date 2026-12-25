@@ -14,6 +14,7 @@
 # - docs/reader-export.md (minimal tree cards)
 # :END_MODULE_CONTRACT
 from collections import Counter
+from functools import lru_cache
 
 from familiar.instance.gate import boundary
 
@@ -32,6 +33,7 @@ GENDER_PAIRS = {'cyrillic': [('ский', 'ская'), ('цкий', 'цкая'),
 MAIDEN_SUFFIXES = ('ówna', 'owna', 'увна')
 
 
+@lru_cache(maxsize=32768)
 def gender_form(form, sex, language=''):
     """Only regular, gendered endings; invariant surnames stay intact."""
     female = str(sex).lower() == 'f'

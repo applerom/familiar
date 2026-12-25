@@ -99,7 +99,7 @@ Private archives/captures/imports enter the snapshot only by file reference;
 media comes from the permanent manifest (or explicit legacy asset references).
 Snapshots use `paths.state/snapshots`, not the system drive's temporary folder.
 Forms are copied; immutable archives are hard-linked where possible, with a
-verified-copy fallback and detachment before staged mutation. Inputs totaling
+verified-copy fallback. Inputs totaling
 256 MiB or more emit a size notice to stderr. At CLI startup, and before an API
 snapshot, Familiar reaps only its new lease-marked directories older than one
 day whose owner PID is confirmed gone; it emits one cleanup line. Unmarked
@@ -215,7 +215,7 @@ and desk assembly copies it into the static site. The shell manifest also seals 
 engine `LICENSE`, stored once in this repository and bundled as `_licenses/LICENSE`.
 Reader serving and desk assembly deliver it at `/LICENSE`; a damaged licence
 refuses delivery just like damaged shell assets. Data-only `reader export`
-generations contain graph/profile/media, not the shell, React or engine fonts;
+generations contain graph/profile/media, not the shell, Preact or engine fonts;
 when supplying a shell with them, keep the complete shell and its notices.
 Family media rights remain separate. The wheel also includes root LICENSE and
 THIRD_PARTY_NOTICES.txt in dist-info/licenses through PEP 639 metadata.
@@ -240,8 +240,9 @@ named family root in Python build processes; denial probes must fail as expected
 It checks required packaged method/forms/region/shell files and sealed shell and
 licence bytes, then prints the wheel's commit and SHA-256. Node/Bun are unnecessary
 for this check. Optional `--rebuild-shell` rebuilds a separate scratch copy under
-Node permissions and only prints reproducibility advice; it never changes the
-wheel's committed source. This is an accidental-dependency check, not a sandbox
+Node permissions. The linter and bundler run separately with the same file
+limits and child processes disabled. This prints reproducibility advice.
+The wheel always uses the committed source. This is an accidental-dependency check, not a sandbox
 for hostile build code. Pass each local family root with its own `--deny-root`.
 
 Build the demo in an empty directory at the release tip:
@@ -269,6 +270,15 @@ changes since the last public tag, including any changed demo pages. When approv
   associations, root and card statuses. Existing claim statuses and array order
   are retained. Canonical attributed names/events get the reader's display keys.
   Dates supplied only by tentative facts cannot replace ordinary card dates.
+- In a desk or the demo we divide `graph/` by the moment a page needs each part. The profile's `opening`
+  points to `graph/start.json` with the names, dates and links for the first drawing. Separate branches
+  follow in `others.json` when needed. The complete `tree.json` replaces that drawing in place before
+  the desk receives the graph. We fill the cards, papers and search from `cards.json` and `sources.json`.
+  Each `feed-N.json` holds the pages of one feed. The profile's `data` names `graph/tree.json`.
+  Every part carries the digest
+  of the graph it was made from, so a page never joins two builds. `reader/parts.py` divides the finished
+  `graph.json` at each exit (home desk, cloud upload, demo), after everything withheld has left it; the whole
+  file stays beside the parts for the desk's own side. A plain reader export keeps one `graph.json`.
 - Permanent media keeps its registered names. A canonical record has a local
   document page with its title and escaped reading. When the record names a
   preserved image, the page shows the image before the reading and opens it
@@ -347,6 +357,124 @@ cannot establish a clean-export comparison. Copy-only preservation and a
 preview delivery replay can test byte/order preservation without bypassing the
 gate, but are explicitly weaker evidence. A switch needs full projection
 parity and a clean gate first.
+
+## A branch for a guest
+
+Keep a UTF-8 TOML file in `family/cuts/`. The demo has a working example.
+To read one locally, choose a new output directory and run
+
+```sh
+familiar --root demo reader guest demo/family/cuts/down.toml --output guest-preview
+```
+
+Serve the `piece` directory alone on loopback. For example, run
+`python -m http.server 8768 --bind 127.0.0.1 --directory guest-preview/piece`
+and visit `http://127.0.0.1:8768/`. The tree, cards, papers and stories use
+the same reader as the family desk. Research links versions, coverage and
+local history to the people's cards. The menu offers the map where historical
+stops remain. A path across a hidden stop is left out in full. The local form has no inbox behind it.
+Keep the neighbouring `review-ticket.json` at home with the exact bytes for inspection.
+This command only makes a local preview. It cannot grant access or publish it.
+
+```toml
+from = ["p-amaro", "p-rosa"]
+ancestor = "p-helena"
+guest_generations = 2
+representative = "p-amaro"
+title = "The March crossing"
+
+[[nest]]
+root = "p-amaro"
+surnames = ["Ferrolho"]
+villages = ["Quarry Bend"]
+```
+
+- Name the earliest known people of the clans in `from`. The reader follows
+  their descendants, then adds partners and co-parents. A shared child does
+  not prove a marriage. The tree opens at the optional `ancestor` or where the
+  clans meet. Each partner keeps their own colour. Children of two clans
+  follow their father's line.
+- With both an ancestor and a representative, the opening page traces both
+  lines to their nearest common ancestor. It is also available from the menu.
+  Set `guest_generations` to the number of generations from the named ancestor
+  to the guest. Omit it to describe the relation to that ancestor alone.
+  Each step opens a card or a matching research entry. A percentage belongs
+  to one link only.
+- Each optional `[[nest]]` adds households with a matching name
+  form and an event in a listed village. A parent with the same surname can
+  join through a child's record. They stay separate until the tree
+  connects them. The map outlines each household using parent and couple
+  links together. A match supplies no kinship evidence.
+- Guests must sign in. The reader shows detail for people born at least
+  75 years ago, using its own estimate when needed. Living people, those
+  below the age line and those of unknown age keep a grey place in the
+  tree. A private place has a local key, neutral kinship links and at most
+  one year. An estimated year carries an approximation mark. The key is
+  assigned from the shape of the tree and does not encode a family id.
+  These cards accept remarks and stay out of searches and lists. An optional
+  `representative` may appear by name with the year and kinship links.
+  The public reader still uses the public horizon.
+- The normal reader supplies the cards, documents and clan feeds. A chapter
+  needs a bounded period ending by the age line and a historical cast. Older
+  people from other lines may appear in the text without acquiring a card.
+  Both readings and their activities use the same material checks. Personal
+  notes stay home. The builder checks copied phrases, dates and references
+  to shared descendants. Review paraphrases and unnamed relatives by hand.
+  The notes below a chapter mark omitted passages with […]. The command
+  reports exclusions to the builder, outside the branch.
+- Set `whole_feeds = ["feed-id"]` at the top level of the cut for feeds
+  written and reviewed for this guest. Citations may include older acts whose
+  subjects have no tree card. Publication and research dates can stay in the
+  reading. Private subjects and withdrawn papers are still withheld, and
+  scans and crops follow the permissions of their originals.
+- The owner's guest image switch covers both family photographs and scans.
+  It defaults to on for eligible historical material. It is independent of
+  permission to share research in public. The guest sees a reading and a
+  safe catalogue link where available if the record's source or the media
+  rights set `redistribution = false`. Declare home use in a record as
+  `"source": {"rights": {"redistribution": false}}`. This withholds the
+  image, copies and declared treatments from cloud delivery, including the
+  signed-in desk. The local reader can still show them. Where only the entry may be shared,
+  set `"guest_scan": "crops-only"` inside the record's `source.rights`.
+  A chapter can then show an explicitly selected `crop` registered to that
+  record. The document page keeps the reading without the whole sheet or a
+  direct link to it. Private and withdrawn material stays home. The reading
+  ticket binds each delivered file.
+
+The demo's [downward cut](../demo/family/cuts/down.toml) also shows three
+optional sections. Write a `[[version]]` with `question`, `hypothesis`, `weight`
+(a probability from 0 to 1 or a written assessment), `status` and `note`.
+Give a `[[coverage]]` entry a readable `source`, `years` such as `"1920–1921"`,
+`outcome` and `note` giving the extent of the search. A `[[fact]]` records a
+`year`, `title` and `text` from local history. Add `people` wherever a block
+concerns individuals. They must belong to this cut. The reader uses only
+local numbers. All dates must fit the cut, including years in free text.
+Keep internal references, addresses and links out of these fields. A separate
+`citations` array may link numbered references to their direct public forum
+or channel posts. The displayed number must match the destination.
+
+Review the actual words, link destinations and every approved scan before
+sharing is considered. Declared people and checks for known protected names
+cannot identify every reference in free prose or every face on a sheet.
+Check dates written in words against the cut, look for shortened names that
+identify someone outside it, and remove contact details written in disguise.
+
+After an independent reader has approved the preview, record the reading
+against its ticket. Use the actual author and reader names. The following
+example prepares the exact files for inspection in a new local directory.
+
+```sh
+familiar --root FAMILY reader guest CUT.toml --attest guest-preview/review-ticket.json --author AUTHOR --reviewer REVIEWER
+familiar --root FAMILY desk guest stage harbour CUT.toml --output guest-stage
+```
+
+Only the reader, sliced data and approved sheets go to `guest-stage/site/g/harbour/`.
+For a repeated local preview without scans we recheck the inputs, compose the
+files again from the last reading and compare them with its ticket. Attestation,
+staging and publication always build from the sources.
+Staging and [personal guest delivery](family-desk.md#гостевой-вход) rebuild
+from the family and the TOML. Both require the current files and permissions
+to match the independent reading. Neither trusts a directory of edited HTML.
 
 ## Offline print book
 

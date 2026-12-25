@@ -78,6 +78,43 @@ ordered list of stops with `year` and a localized `label`. A stop may name
 a `picture` key from the picture catalogue. The drawing remains the
 fallback when the list is missing or incomplete.
 
+## Read a paper together
+
+We can let the reader look at a line before we read it aloud. Ask about
+something visible on the paper and save what it changes for `after=`.
+
+```text
+R: file=register.png | record=entry-14 | caption=The April register | reading=**12 April**, baptism
+D: kind=choice | inspect=entry-14 | ask=Which came first? | options=Baptism / Marriage | answers=The first line gives the baptism. / The wedding came six days later. | after=By the wedding day the child had already been baptised.
+```
+
+`inspect=` names the corpus record of exactly one earlier inline `R:` in
+this chapter. It needs one local scan with a reading. For a catalogue
+paper use `pick=` to select one crop. Keep that crop unique among the
+chapter's `R:` lines. The question replaces the ordinary
+cut in the reader. A tap enlarges it. A choice opens the reading, caption,
+matching answer and closing line. In child mode, inline questions get first
+pick of the four available crops. A mode that hides the cut skips the question.
+
+## A playable day
+
+An optional `episode` in the chapter's main `games` entry in `play.json`
+opens from Stories, the chapter, or the hero's card. It survives importing
+the same activity key. The link adds `&play=1` to the chapter address.
+Choose a `hero` from the chapter's people, an integer `year` and the
+`paper` asset of a visible inline record. Removing that record or person
+removes the episode. Write localized `title`, `intro` and `end`.
+Introduce the imagined task in the opening. End with a detail a child
+can find on the paper. Keep family decisions and losses outside the score.
+
+Both boards use two `roles` with localized `name` and `to` (the short
+line under the name). For `kind: tailor`, the two people need a coat.
+For `kind: crossing`, give each passenger a `street`, a passenger list
+`row` number and optionally the vertical centre of that row in the scan
+as `line` (percent from the top). The crossing uses localized `port` and
+`arrival`, and ISO dates `depart` and `land` ten days apart. Weather,
+paths and cloth layouts are game pieces. The original scan stays intact.
+
 ## Assembly games
 
 Put `D: kind=assembly | key=loom` where the reader should assemble the
@@ -134,6 +171,18 @@ phone-width reading page with the strips. Run from the family root or put
   the equivalent heading in Russian. Use `--host-paths FILE` for originals
   outside the family when the host wrapper has not set the map.
 
+`feed look ID [CHAPTER]` opens the installed feed in the family's last built
+desk, on this machine only and without writing. Reload the page after an
+import. The tree, cards and other feeds are as of the last build, and a new
+cut has no full marked sheet until the desk is built.
+
+`feed check ID` reads this feed alone. `feed check --all` reads every feed and
+the family files, and building still asks the whole family.
+
+Chapter words live in `studio/chapters`. Import keeps a digest of what it wrote
+in `state.json`. When words were added to `chapters.json` past the studio, it
+stops and prints them. Carry them into the chapter file or pass `--discard-edits`.
+
 `feed pages ID --preview` gives the host working pages as JSON, including
 when the public projection is refused. The JSON is marked `preview`.
 
@@ -147,11 +196,22 @@ and `feed read` to verify a saved generation.
 
 Follow the [chapter file format in the scenario skill](../method/skills/story-scenario/SKILL.md#the-chapter-file).
 
-Import keeps the people and sources of a literal passage when it moves
-between pages. When a passage is rewritten, split or joined, import names
-the change and keeps the scope of its destination and possible source pages.
+Add `people: <space-separated tree IDs>` to name the people the page is about.
+New chapters and edits to a chapter's prose or paper attachments can pick up
+people from its papers. A re-import of unchanged prose and attachments keeps
+the installed cast. It keeps the finer boundaries of installed passages
+where the wording still lines up, including their people, papers and alternate
+wording. A paragraph or whole sentence carried from an identifiable passage
+keeps its people and papers. A small correction keeps its local attribution.
+A full personal name adds a person to an undeclared page only when the feed
+already knows them. For anyone else import names the bearer in the tree and
+leaves the link to the writer: the tree may hold only a namesake. On a declared page an already attributed person can affect
+the disclosure of the passage that names them. A surname on its own never
+adds anyone. Import retains the installed cast of a legacy page without a
+declaration or configured mentions.
+Import reports a new page with no people or papers once.
 
-Use the `feed-author` role for scenario work. `scenarist` resolves to the same rules
+Use the `scenarist` role for the telling: one page and the trust rules. `feed-author` pins the papers with its own rules
 and role sheet.
 
 Import can use the corpus link already held in the media registry.
@@ -190,8 +250,9 @@ Optional `studio/import.json` sets:
 - `cuts`: corpus record id to registered media export (the researcher adds
   it when a kept frame becomes a cut);
 - `exports`: studio file to registered media export;
-- `mentions`: person id to `[chapter numbers or ids, pattern]`. A matching
-  passage puts the person's chip under the chapter, and the reader's
+- `mentions`: person id to `[chapter numbers or ids, pattern]`. Use patterns
+  for individual people. A match in new wording on a strip without `people:`
+  puts the person's chip under the chapter, and the reader's
   "For whom?" choice shows the kinship of that person to whoever reads.
 
 The import counts the numbered files in the selected studio. Before replacing
@@ -254,7 +315,8 @@ Run `familiar --root FAMILY instance check`, then open the local reader with
 
 ## The reader's pass
 
-A reader who wrote none of the feed opens `feed storyboard` at phone width.
+A reader who wrote none of the feed opens `feed look`, or `feed storyboard` for a
+feed not yet imported, at phone width.
 Read the adult and children's versions whole before looking at the plan
 or the writer's notes. Run `feed check` for data findings. The storyboard and
 `feed rhythm` count paragraphs between media, chapter size and speech marks.

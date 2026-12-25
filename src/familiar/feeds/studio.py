@@ -165,7 +165,9 @@ def picture(value, where, *, part=None):
 
 def activity(value, where):
     common = ('kind', 'ask', 'options', 'after')
-    item = fields(value, [common + ('answer',), common + ('answers',), ('kind', 'key')], where)
+    item = fields(value, [common + ('answer',), common + ('answers',), ('kind', 'key')], where, extra={'inspect'})
+    if 'inspect' in item and (item['kind'] != 'choice' or ' / ' not in item.get('options', '')):
+        raise ValueError(f'{where}: inspect requires kind=choice and at least two options')
     if item['kind'] == 'assembly' and 'key' in item:
         return item
     if 'key' in item:
@@ -262,6 +264,8 @@ def header(chapter, tag, rest, where):
     """The chapter's page furniture above the telling: facts, links, places, the small tree, the clan."""
     if tag == 'kind' and ID.fullmatch(rest):
         chapter['kind'] = rest
+    elif tag == 'people':
+        chapter['people'] = rest.split()
     elif tag == 'fact':
         text, _, people = rest.partition(' | people=')
         chapter.setdefault('facts', []).append({'text': text.strip(), 'people': people.split()} if people else text)
@@ -723,12 +727,29 @@ class Importer:
             result['orig'] = '/' + self.export(item['orig'])
         return result
 
+    def absent(self, source, rel, row):
+        """Why a picture cannot be shown yet, and the one step that lets it in."""
+        if row:
+            return f'media/manifest.json names {row["file"]} for {source}, and the file is not there. Restore it'
+        if not (self.media / rel).is_file() and not self.instance._inside(source).is_file():
+            return f'no such picture: {source}'
+        return (f'{source} is on disk but not in media/manifest.json, so the page shows a frame. '
+                'A cut of a paper: make it with feed doc, or name its file on an R: line. '
+                'A period picture: give kind=period-picture, credit=, holder=, license= and url= on this line. '
+                'A drawing or a treated photograph: add {"id", "kind", "file", "export", "sha256", "origin"} to the manifest')
+
     def figure(self, item, where, raw, previous_key=None, *, chapter_cut=None):
         from familiar.checks.engine import record_path
 
         rel, rid = chapter_cut or (self.export(item['file']), None)
         asset = '/' + rel
         credit = self.credits.get(item['file'])
+        said = item.get('metadata', {})
+        if not credit and rel not in self.assets and said.get('kind') == 'period-picture' and all(
+                said.get(key) for key in ('credit', 'license', 'url')):
+            # The strip itself carries what an image list would say.
+            credit = {'Что на изображении': item['caption'], 'Хранитель': said.get('holder') or said['credit'],
+                      'Страница': said['url']}
         photo = self.gallery.get(rel)
         if rel.startswith('family-photos/'):
             if not photo or photo.get('show') == 'private':
@@ -738,7 +759,7 @@ class Importer:
             self.period_asset(rel, item['file'], credit, where)
         row = self.assets.get(rel, {})
         if not photo and not self.media_file(rel) and self.media / row.get('file', rel) not in self.new_media:
-            self.notes.append(f'{where}: picture is missing or unregistered: {item["file"]}')
+            self.notes.append(f'{where}: ' + self.absent(item['file'], rel, row))
             return frame('period-picture', [3, 2], item['caption'])
 
         aliases = self.config.get('picture_ids', {})
@@ -812,6 +833,8 @@ class Importer:
             matches = named
         if matches:
             rel, = matches
+            if self.media / rel in self.new_media:
+                return rel
             if local := self.media_file(rel):
                 self.sources.data(local)
                 return rel
@@ -965,7 +988,44 @@ class Importer:
         self.documents[key] = doc
         return {'doc': key, 'title': caption, **({} if index_only else {'pick': [1]})}
 
-    def game(self, item, key, preceding_picture):
+    def inspection(self, rid, cuts, flow, position, where):
+        """Bind the question to the very cut selected by an earlier R: on this page."""
+        docs = {n: self.documents.get(beat.get('doc'), {}) for n, beat in cuts.items()}
+        matches = [n for n, doc in docs.items() if n < position and
+                   (doc.get('record') or flow[n][1].get('record')) == rid]
+        if len(matches) != 1:
+            raise ValueError(f'{where}: inspect={rid} needs exactly one preceding R: for this record '
+                             f'in the same chapter, found {len(matches)}')
+
+        def selected(n):
+            doc = docs[n]
+            snippets = doc.get('snippets', [])
+            pick = cuts[n].get('pick')
+            if pick is None:
+                return snippets
+            base = doc.get('index_base', 1)
+            if base not in (0, 1) or any(not 0 <= i - base < len(snippets) for i in pick):
+                return []
+            return [snippets[i - base] for i in pick]
+
+        index, = matches
+        error = f'{where}: inspect={rid} needs one local scan with a reading on an inline R:'
+        snippets = selected(index)
+        if (len(snippets) != 1 or flow[index][1].get('placement') == 'more'
+                or docs[index].get('kind') in {DERIVED_PAPER, 'index', 'family-photograph', 'period-picture'}):
+            raise ValueError(error)
+        asset = snippets[0].get('asset')
+        if not isinstance(asset, str) or not snippets[0].get('read') or not asset.startswith('/') or asset.startswith('//'):
+            raise ValueError(error)
+        rel = relative(asset[1:])
+        if (PurePosixPath(rel).suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'}
+                or self.media / rel not in self.new_media and not self.media_file(rel)):
+            raise ValueError(error)
+        if any(s.get('asset') == asset for n in docs if n != index for s in selected(n)):
+            raise ValueError(f'{where}: inspect={rid} is ambiguous, another R: uses the same scan')
+        return asset
+
+    def game(self, item, key, preceding_picture, inspection=None):
         if item['kind'] == 'assembly':
             from .assembly import picture_keys
 
@@ -1004,6 +1064,13 @@ class Importer:
                                       {'text': {self.lang: opt}, 'outcome': {self.lang: reply}}
                                       for opt, reply in zip(options, answers)]}],
                                   'truth': {'text': {self.lang: item['after']}}}
+        # A separately authored playable scene follows the same stable activity key.
+        if episode := self.old_play.get('games', {}).get(key, {}).get('episode'):
+            self.play['games'][key]['episode'] = episode
+        if inspection:
+            game = self.play['games'][key]
+            game['inspect'] = True
+            game['truth']['record'] = inspection
         return {'do': {'kind': 'game', 'key': key}}
 
     def furniture(self, raw, chapter, previous, figure):
@@ -1043,9 +1110,11 @@ class Importer:
                 self.play[kind][key] = self.old_play[kind][key]
 
     def chapter(self, raw, part, previous):
+        from .strip_attribution import _literal, refine_passages
+
         chapter = {'id': raw['id'], 'year': retain_text(previous.get('year'), raw['year'], self.lang),
                    'part': part, 'title': retain_text(previous.get('title'), raw['title'], self.lang),
-                   'people': [], 'prose': {}, 'flow': [], 'figures': [], 'records': []}
+                   'people': list(raw.get('people', [])), 'prose': {}, 'flow': [], 'figures': [], 'records': []}
         for field in ('reason_to_tell', 'fates'):
             if field in raw:
                 chapter[field] = raw[field]
@@ -1075,7 +1144,6 @@ class Importer:
             subjects = self.people(raw, passage)
             if unchanged and not subjects:
                 subjects = old.get('people', [])
-            chapter['people'].extend(subjects)
             return {**(old if unchanged else {}), 'text': said if unchanged else passage, 'people': subjects}
 
         def old_block(key, index):
@@ -1139,11 +1207,12 @@ class Importer:
                     key = prefix if games == 1 else f'{prefix}-{games}'
                     if key in self.play['games']:
                         raise ValueError(f'{where}: activity id collision: {key}')
-                place(self.game(item, key, preceding_picture))
-            if isinstance(item, dict):
+                inspection = self.inspection(item['inspect'], cuts, raw['flow'], n, where) if 'inspect' in item else None
+                place(self.game(item, key, preceding_picture, inspection))
+            if not raw.get('people') and isinstance(item, dict):
                 for field in ('caption', 'says', 'cut', 'reading', 'ask', 'options', 'answer', 'answers', 'after'):
                     chapter['people'].extend(self.people(raw, item.get(field, '')))
-        if lead_item is not None:
+        if lead_item is not None and not raw.get('people'):
             chapter['people'].extend(self.people(raw, lead_item.get('caption') or lead_item.get('says', '')))
         if 'kids' in raw:
             kids = previous.get('kids', {})
@@ -1153,15 +1222,31 @@ class Importer:
                    'ask': [block(raw['ask'], old_block('ask', 0))]}
         if raw['more']:
             written['more'] = [block(raw['more'], old_block('more', 0))]
-        chapter['prose'] = written
         for key, blocks in written.items():
-            passage = '\n\n'.join(p['text'].get(self.lang) if isinstance(p['text'], dict) else p['text']
-                                    for p in blocks)
-            chapter[key] = retain_text(previous.get(key), passage, self.lang)
+            passage = '\n\n'.join(_literal(p['text'], self.lang) for p in blocks)
+            old = previous.get(key)
+            chapter[key] = old if old and _literal(old, self.lang).split() == passage.split() else passage
+            written[key], after = refine_passages(blocks, previous_blocks.get(key, []), self.lang, block)
+            if key == 'text':
+                for beat in chapter['flow']:
+                    if beat['after'] >= 0:
+                        beat['after'] = after[beat['after']]
+        old_kids = _literal(previous.get('kids', {}).get('text'), self.lang)
+        new_kids = raw.get('kids', '')
+        if old_kids.split() == new_kids.split():
+            if layers := previous_blocks.get('text_kids'):
+                written['text_kids'] = [dict(layer) for layer in layers]
+            if 'text_kids' in previous:
+                chapter['text_kids'] = previous['text_kids']
+        elif new_kids and (layers := previous_blocks.get('text_kids')):
+            written['text_kids'], _ = refine_passages([block(new_kids)], layers, self.lang, block)
+            if 'text_kids' in previous:
+                chapter['text_kids'] = new_kids
+        chapter['prose'] = written
         self.furniture(raw, chapter, previous, figure)
-        if 'mentions' not in self.config and previous.get('people'):
-            # Without mentions the page keeps the people already attributed to it, in their order.
-            chapter['people'] = previous['people']
+        if 'mentions' not in self.config and not raw.get('people') and previous.get('people'):
+            # An undeclared page keeps its previous cast when there are no mention rules.
+            chapter['people'] = list(previous['people'])
         else:
             chapter['people'] = sorted(set(chapter['people']))
         if 'sources' in previous:
@@ -1173,6 +1258,7 @@ def translations(old, meta, chapters, pictures, play, instance):
     from familiar.checks.engine import _known_people
 
     from .builder import generation_name
+    from .translations import snapshots, source_of
 
     language, languages = instance.source_language, instance.languages
     sources = {f'feed:{key}': meta[key] for key in ('title', 'lead')}
@@ -1216,9 +1302,8 @@ def translations(old, meta, chapters, pictures, play, instance):
                 key = 'catalog:' + '/'.join(quote(str(x), safe='') for x in path)
                 sources[key] = node[language]
                 saved = old.get(key, {})
-                if saved.get('_source') == node[language]:
-                    node.update({lang: saved[lang] for lang in languages
-                                 if lang != language and saved.get(lang)})
+                node.update({lang: saved[lang] for lang in languages if lang != language
+                             and saved.get(lang) and source_of(saved, lang) == node[language]})
             else:
                 for key, value in node.items():
                     catalog(value, [*path, key])
@@ -1236,12 +1321,13 @@ def translations(old, meta, chapters, pictures, play, instance):
     said = {}
     for key, row in old.items():
         if not key.startswith('_') and isinstance(row, dict):
-            said.setdefault((key.split(':', 1)[0], row.get('_source')), row)
+            for source in snapshots(row):
+                said.setdefault((key.split(':', 1)[0], source), row)
     result = {key: row for key, row in old.items() if key.startswith('_')}
     for key, value in sources.items():
         source = value.get(language) if isinstance(value, dict) else value
         row = old.get(key)
-        if not row or row.get('_source') != source:
+        if not row or source not in snapshots(row):
             row = said.get((key.split(':', 1)[0], source), row)
         if row:
             result[key] = row
@@ -1295,8 +1381,29 @@ def retain_pictures(instance, folder, importer, meta, chapters):
     return sorted(importer.old_pictures.keys() - importer.pictures.keys())
 
 
-def compile_chapters(instance, folder, sources, config, raw, meta, *, allow_removal=False):
-    from .strip_attribution import carry_attribution
+def chapter_words(chapter, language):
+    """The paragraphs a chapter file owns, each under the digest state.json keeps of the last import."""
+    values = {key: chapter.get(key) for key in ('title', 'year', 'text', 'ask', 'more')}
+    values['kids'] = (chapter.get('kids') or {}).get('text')
+    for key, value in values.items():
+        said = value.get(language) if isinstance(value, dict) else value
+        for line in str(said or '').splitlines():
+            if words := ' '.join(line.split()):
+                yield sha256(f'{key}:{words}'.encode()).hexdigest()[:12], key, words
+
+
+def edited_past_studio(old, chapters, imported, language):
+    """Installed words no import wrote and the chapter files do not hold: this import would erase them."""
+    new = {chapter['id']: {digest for digest, _, _ in chapter_words(chapter, language)} for chapter in chapters}
+    return [f'{cid} {key}: {words}' for cid, chapter in old.items()
+            if cid in imported and cid in new for digest, key, words in chapter_words(chapter, language)
+            if digest not in imported[cid] and digest not in new[cid]]
+
+
+def compile_chapters(instance, folder, sources, config, raw, meta, *, allow_removal=False, discard_edits=False):
+    from familiar.checks.engine import _known_people, record_path, record_paths
+
+    from .strip_attribution import _page_scope, _passages, carry_attribution, refuse_prose_ids
 
     catalogue = folder / 'chapters.json'
     old = {ch['id']: ch for ch in sources.json(catalogue, [])}
@@ -1305,6 +1412,18 @@ def compile_chapters(instance, folder, sources, config, raw, meta, *, allow_remo
                          '--out DIR to compare and --allow-remove-chapters to confirm the replacement')
     if not raw:
         raise ValueError(f'{catalogue}: no numbered studio chapters to import')
+    documents = sources.json(folder / 'documents.json', {})
+    record_ids = set(record_paths(instance)) | {item.get('record') for item in documents.values() if isinstance(item, dict)}
+    for chapter in raw:
+        for tag, item, _ in chapter['flow']:
+            if tag == 'R':
+                record_ids.add(item.get('record'))
+        for box in chapter.get('extras', []) + chapter.get('variants', []):
+            record_ids.update(item.get('record') for item, _ in box.get('records', []))
+    for page in old.values():
+        _, cited = _page_scope(page, _passages(page, instance.source_language, installed=True), documents)
+        record_ids.update(cited)
+    refuse_prose_ids(folder.name, raw, record_ids)
     importer = Importer(instance, sources, folder, config)
     starts = part_starts(config, meta, raw, old, instance.source_language)
     part = 0
@@ -1316,7 +1435,22 @@ def compile_chapters(instance, folder, sources, config, raw, meta, *, allow_remo
         chapters.append(importer.chapter(ch, part if every or ch['n'] in starts else 0, old.get(ch['id'], {})))
         if not every and not chapters[-1]['part']:
             del chapters[-1]['part']
-    carry_attribution(old, chapters, importer.old_documents, importer.documents, importer.lang, importer.notes)
+
+    def people_with_symbols():
+        known = _known_people(instance)
+        return known | {symbol: known[pid] for symbol, pid in meta.get('persons', {}).items() if pid in known}
+
+    carry_attribution(old, chapters, importer.old_documents, importer.documents, importer.lang, importer.notes,
+                      declared={chapter['id']: chapter['people'] for chapter in raw if chapter.get('people')},
+                      read_record=lambda rid: sources.json(record_path(instance, rid), {}),
+                      known_people=people_with_symbols)
+    state = sources.json(folder / 'state.json', {})
+    if edits := edited_past_studio(old, chapters, state.get('imported', {}), importer.lang):
+        report = (f'{catalogue}: these words were written here after the last import and are in no chapter file:\n'
+                  + '\n'.join(edits) + '\nPut them into studio/chapters and import again, or drop them with --discard-edits')
+        if not discard_edits:
+            raise ValueError(report)
+        print(report)
     if config.get('cover_from_first', True) and 'picture' in chapters[0]:
         meta['cover'] = chapters[0]['picture']
     removed = retain_pictures(instance, folder, importer, meta, chapters)
@@ -1325,7 +1459,10 @@ def compile_chapters(instance, folder, sources, config, raw, meta, *, allow_remo
         persons.setdefault(pid, pid)
     result = {folder / 'feed.json': meta, folder / 'chapters.json': chapters,
               folder / 'pictures.json': importer.pictures, folder / 'documents.json': importer.documents,
-              folder / 'play.json': importer.play}
+              folder / 'play.json': importer.play,
+              folder / 'state.json': {**state, 'imported': {
+                  chapter['id']: [digest for digest, _, _ in chapter_words(chapter, importer.lang)]
+                  for chapter in chapters}}}
     if importer.manifest_path.is_file() or importer.manifest['assets']:
         result[importer.manifest_path] = importer.manifest
     localized = folder / 'translations.json'
@@ -1380,7 +1517,8 @@ def _run(instance, args):
         print(notes)
         print(out)
         return
-    changes, removed = compile_chapters(instance, *loaded, allow_removal=bool(args.out or args.allow_remove_chapters))
+    changes, removed = compile_chapters(instance, *loaded, allow_removal=bool(args.out or args.allow_remove_chapters),
+                                        discard_edits=bool(args.out or args.discard_edits))
     changes = {path: data if isinstance(data, bytes) else (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
                for path, data in changes.items()}
     if args.out:
@@ -1388,12 +1526,20 @@ def _run(instance, args):
         changes = {args.out / ('media' / path.relative_to(media) if path.is_relative_to(media)
                                and path.name != 'manifest.json' else path.name): content
                    for path, content in changes.items()}
-    written = write_studio(instance, changes, out=args.out, feed=folder, verify_inputs=sources.verify)
+    written = write_studio(instance, changes, out=args.out, verify_inputs=sources.verify)
     print(f'{folder.name}: {len(chapters)} chapters')
     if removed:
         action = 'Would remove' if args.out else 'Removed'
         print(f'{action} unreferenced pictures: {", ".join(removed)}')
+    here = {chapter['id'] for chapter in chapters}
+    lost = [(place['id'], place['chapter']['id'])
+            for key in ('places', 'homes') for place in (sources.json(instance.path('world_map'), {}).get(key) or [])
+            if (place.get('chapter') or {}).get('feed') == folder.name and place['chapter']['id'] not in here]
+    if lost:
+        print('The world map leads to chapters that are gone, and the site will not build until they lead to new ones:')
+        print('\n'.join(f'  {place} -> {chapter}' for place, chapter in lost))
     if not args.out:
+        print(f'Commit the whole folder feeds/{folder.name}, state.json with it: it knows what this import wrote.')
         outside_feed = sorted(path.relative_to(instance.root).as_posix() for path in written
                               if not path.is_relative_to(folder))
         if outside_feed:

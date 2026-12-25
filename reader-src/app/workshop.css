@@ -1,0 +1,54 @@
+.workshop{--deep:#173e44;--light:#fff4d9;--rust:#a23f29;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:auto;overscroll-behavior:contain;border:0;padding:0;margin:0;background:radial-gradient(ellipse at 30% 0,#345e5e,transparent 65%),#102e36;color:var(--deep);font:500 16px/1.45 var(--font-ui);text-align:left}
+.workshop.sewing{background:radial-gradient(ellipse at 30% 0,#754734,transparent 65%),#362b29}
+.workshop[open]{display:flex}
+.workshop article{width:min(100%,520px);margin:auto;padding:6px clamp(8px,2.4vw,16px) max(20px,env(safe-area-inset-bottom))}
+.workshop article>header{display:flex;align-items:center;justify-content:space-between;color:#fff4dd;font:600 14px/1.25 var(--font-ui);padding:0 2px 6px}
+.workshop header a,.workshop header button{min-height:44px;display:flex;align-items:center;color:inherit;text-decoration:none}
+.workshop header button{font-size:26px;justify-content:center;width:44px}
+.workshop header span{letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+.workshop article button,.workshop article a{touch-action:manipulation}
+.workshop article button:focus-visible,.workshop article a:focus-visible{outline:3px solid #ef9c34;outline-offset:1px}
+.workshop .ticket{color:var(--deep);border-radius:16px;box-shadow:0 22px 65px #0e191d63;overflow:hidden;background:linear-gradient(120deg,#fff8e6 12%,#f6ead0)}
+.workshop .voyage-print{display:block;width:100%;border-bottom:5px solid #f4c379}
+.workshop .ticket section{padding:clamp(14px,4.1vw,25px)}
+.work-ribbon{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#8e3b27;border-bottom:1px dashed #bda780;padding:0 0 10px;margin-bottom:12px;font:800 12px/1.25 var(--font-ui);text-transform:uppercase;letter-spacing:.09em}
+.work-ribbon span:last-child{text-align:right}
+.workshop h2{color:inherit;font:650 clamp(25px,6.6vw,35px)/1.14 var(--font-story);margin:0 0 12px;letter-spacing:-.03em;outline:none}
+.workshop section p{font:500 clamp(16px,3.8vw,19px)/1.48 var(--font-story);margin:9px 0 15px}
+.workshop .ticket small{display:block;font:600 13px/1.5 var(--font-ui)}
+.workshop section>small{color:#65533a;margin:12px 0 0}
+.work-actions,.work-roles,.patterns{display:flex;gap:10px;justify-content:space-between;align-items:stretch}
+.work-roles button,.work-next{flex:1;display:block;padding:15px 12px;border-radius:10px;background:var(--deep);color:var(--light);text-decoration:none;text-align:left}
+.work-roles button:last-child{background:var(--rust)}
+.work-roles strong,.work-next strong{display:block;font:600 clamp(18px,4.6vw,23px)/1.28 var(--font-story)}
+.work-roles button small{margin-top:5px}
+.work-actions{margin-top:15px;flex-wrap:wrap}
+.work-actions button,.work-actions a{padding:10px 12px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--deep);font:750 14px/1.3 var(--font-ui);border-radius:24px;border:1px solid #bba888}
+.work-actions .work-primary{background:var(--deep);color:var(--light);border-color:transparent}
+.work-actions button:disabled,.patterns button:disabled{opacity:.42;cursor:default}
+.work-next{font-size:13px;margin:12px 0 0}
+.patterns{gap:5px}
+.patterns button{flex:1;border:1.5px solid #b09d7c;border-radius:8px;padding:7px 2px;color:var(--deep);font:650 12px/1.1 var(--font-ui)}
+.patterns button[aria-pressed=true]{background:var(--deep);color:#fff3dc;border-color:transparent}
+.patterns svg{display:block;margin:0 auto 6px;height:44px;width:58px}
+.baize{display:grid;grid-template-columns:repeat(5,1fr);margin:15px auto 0;width:min(100%,330px);aspect-ratio:5/4;background:repeating-linear-gradient(45deg,#fff2dd09 0 2px,transparent 2px 5px),#84432f;box-shadow:0 0 0 4px #c38a62}
+.baize button{display:grid;place-items:center;min-height:0;min-width:0;border:1px dashed #ffebc688;font:800 19px/1 var(--font-ui);color:#fff2d6}
+.baize button:disabled{color:#4d351d}
+.baize i{width:60%;height:50%;border:2px dashed #daa982;background:#352626;border-radius:40% 54% 37% 49%;transform:rotate(-30deg)}
+@media(hover:hover){.work-roles button:hover,.work-primary:hover,.work-next:hover{filter:brightness(1.18)}.baize button:enabled:hover{background:#ffdfa135}}
+@media(max-width:360px){.workshop .ticket section{padding:12px}.work-actions button,.work-actions a{padding:8px;font-size:13px}.work-actions{gap:5px}.work-roles button{padding:12px 10px}.workshop .ticket small{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.workshop .ticket{animation:land .28s ease-out}}
+@keyframes land{from{opacity:.5;translate:0 10px}}
+.workshop.meadow{background:radial-gradient(ellipse at 30% 0,#547a6a,transparent 65%),#153f39}
+.workshop.meadow article{width:min(100%,582px)}
+.workshop header div{display:flex}
+.workshop section:focus{outline:none}
+.workshop .ready-cut{font:650 13px/1.3 var(--font-ui);text-decoration:underline;text-underline-offset:4px;display:block;margin:6px auto 0;color:#745531;min-height:44px}
+.seam,.winter{display:block;width:100%;user-select:none}
+.seam{touch-action:none;border-radius:12px;cursor:crosshair;margin:0 auto 15px}
+.seam+.work-actions{align-items:center}
+.seam+.work-roles [aria-pressed=true]{outline:3px solid #ca923a;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){.hide-treasure{animation:hide-treasure .74s ease-out both}.ice-step{animation:snow-step .85s ease-in-out infinite alternate}.flurry{animation:light-snow 3.2s linear infinite}}
+@keyframes hide-treasure{from{transform:translateY(-32px) rotate(25deg)}to{transform:translateY(17px) rotate(-8deg)}}
+@keyframes snow-step{to{translate:1px -5px;rotate:1deg}}
+@keyframes light-snow{to{translate:-8px 45px}}

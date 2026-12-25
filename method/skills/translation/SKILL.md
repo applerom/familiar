@@ -7,12 +7,12 @@ START_MODULE_CONTRACT: MOD-SKILL-TRANSLATION
 PURPOSE: Carry a reviewed unit across family languages without certifying an outdated or only partly checked translation row.
 PRD_REF: docs/PRD.md#PIPELINE
 INVARIANTS:
-- advancing a shared source snapshot requires rechecking every populated target in that row [review: cold reviewer]
+- each language carries the source wording it was translated from [review: cold reviewer]
 - literal readings and source name forms have a different translation disposition from explanatory prose [review: cold reviewer]
 - source agreement, target-language judgement and pipeline acceptance are separate checks [review: cold reviewer]
 CHANGES_WITH:
 - MOD-ROLES-TRANSLATOR (unit and language brief)
-- MOD-FEED-TRANSLATIONS (unit keys and shared _source snapshot)
+- MOD-FEED-TRANSLATIONS (unit keys and source snapshots)
 - MOD-FEED-CLI (translation stage acceptance)
 - MOD-INSTANCE-PACKS (language-tag keyed packs)
 - regions/questions.json (RP-60)
@@ -55,16 +55,14 @@ review results, and separate lists of missing and stale units.
    establish historical identity or strengthen a version.
 5. Save a proposal with `familiar feed translate ID LANG UNIT TEXT --source SOURCE`.
    Use the exact key from `feed status`, including catalog JSON-pointer keys
-   for captions and games. The engine stores one `_source` per unit row,
-   shared by all targets. Advance it only after every populated target has been
-   checked against that same current source. If one target is still old, keep
-   the old snapshot and report the whole row stale; a fresh target may then be
-   conservatively reported stale too. Do not clear another language's warning.
+   for captions and games. The engine remembers the source each language was
+   translated from: `_source` for the row, `_from` for a language that has moved
+   ahead of the others. Saving one language never clears another's warning.
 6. Re-read the source immediately before committing. A changed source makes the
    proposal stale until compared again. Keep a usable old translation with its
    stale mark; a missing translation stays missing, not fresh by fallback.
-   When refreshing a shared snapshot, use `--checked-other-languages` after
-   checking every other populated target against the same source.
+   Use `--checked-other-languages` only after checking every other populated
+   target against the same source and finding it still right.
    Inspect status and build output. Record remaining gaps and reviewers; only
    then may the responsible role accept the translation stage. Acceptance
    records a review, while a snapshot records dependency freshness.

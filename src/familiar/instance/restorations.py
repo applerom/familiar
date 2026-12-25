@@ -11,7 +11,6 @@
 # - MOD-FAMILY-WRITER
 # :END_MODULE_CONTRACT
 import copy
-import hashlib
 import json
 import math
 import re
@@ -46,15 +45,16 @@ def historical_frame(instance, record):
 
 
 def restorations(value):
-    if isinstance(value, dict):
-        if value.get('kind') == 'photo-restoration':
-            yield value
-        for key, child in value.items():
-            if key != 'orig':
-                yield from restorations(child)
-    elif isinstance(value, list):
-        for child in value:
-            yield from restorations(child)
+    waiting = [value]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, dict):
+            if node.get('kind') == 'photo-restoration':
+                yield node
+            waiting.extend([child for key, child in node.items()
+                            if key != 'orig' and isinstance(child, (dict, list))][::-1])
+        elif isinstance(node, list):
+            waiting.extend(node[::-1])
 
 
 def bind(instance, original, restored):
@@ -62,8 +62,16 @@ def bind(instance, original, restored):
     from familiar.checks.engine import _known_people, generated, life_status, load, record_path
     from .archive import photograph_rights
     from .gallery import PREFIX, photograph
+    from .gate import shared
     from .subjects import closure, protected_record
+    from .writer import input_digest
     fail = 'TRUST-08: photo restoration '
+
+    def frame_size(path):
+        def size():
+            with Image.open(path) as frame:
+                return frame.size
+        return shared(instance, ('frame-size', path), size)
     source = {k: copy.deepcopy(v) for k, v in original.items() if k not in {'ours', 'portraits'}}
     reference = restored.get('orig')
     if reference is not None and (not isinstance(reference, dict) or reference.get('asset') != source.get('asset')):
@@ -110,8 +118,7 @@ def bind(instance, original, restored):
     original_path = instance.media_file(source.get('asset', ''))
     if not original_path:
         raise ValueError(fail + 'original file is missing')
-    with Image.open(original_path) as frame:
-        width, height = frame.size
+    width, height = frame_size(original_path)
     ids, assets = set(), set()
     for version in versions:
         if not isinstance(version, dict):
@@ -165,11 +172,11 @@ def bind(instance, original, restored):
         if not path:
             raise ValueError(fail + 'version file is missing')
         for field, file in [('original_sha256', original_path), ('sha256', path)]:
-            if recipe.get(field) != hashlib.sha256(file.read_bytes()).hexdigest():
+            if recipe.get(field) != input_digest(file):
                 raise ValueError(fail + 'recipe hash differs from original or version bytes')
-        with Image.open(path) as edited:
-            if framing != 'portrait' and abs((edited.width / edited.height) / (w / h) - 1) > .02:
-                raise ValueError(fail + 'aspect ratio differs from the original crop by over 2%')
+        wide, high = frame_size(path)
+        if framing != 'portrait' and abs((wide / high) / (w / h) - 1) > .02:
+            raise ValueError(fail + 'aspect ratio differs from the original crop by over 2%')
     selected = next((v for v in versions if v['id'] == restored.get('primary')), None)
     if selected is None:
         raise ValueError(fail + 'primary must name a saved version')

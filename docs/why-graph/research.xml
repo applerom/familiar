@@ -15,18 +15,35 @@
     <INTENT>Researchers and checkers recover primary testimony and auditable case decisions from instance data; malformed data arguments report their file and field; editorial completeness is judged by a reader; positive saved searches may support a weak argument without new records. Unknown numeric metadata is allowed; nonfinite values and invalid probabilities are refused. Editorial completeness and drawing-layout domains are not publication requirements.</INTENT>
     <PRD_REF>docs/PRD.md#FORMS</PRD_REF>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-PACKET"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-KIN"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CLI"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-DELIVERY"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-INSTANCE-RESEARCH-FORMS"/>
   </FEATURE_LINE_PACKET>
   <MODULE_RESEARCH_PACKET ID="MOD-RESEARCH-PACKET" FILE="src/familiar/research/packet.py" STATE="IMPLEMENTED">
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-RESEARCH-KIN"/>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves">Working context and version excerpts survive oversized records and remain closed in blind evidence.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Research packet selections resolve applied working people and identity successors.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves">Linked records precede wider context. Budget omissions report counts by collection.</INVARIANT>
     <INVARIANT REVIEW="engine lead">The serialized research packet declares its internal audience.</INVARIANT>
   </MODULE_RESEARCH_PACKET>
-  <MODULE_RESEARCH_CLI ID="MOD-RESEARCH-CLI" FILE="src/familiar/research/cli.py" STATE="IMPLEMENTED"/>
+  <MODULE_RESEARCH_KIN ID="MOD-RESEARCH-KIN" FILE="src/familiar/research/kin.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves">Sibling paths include proposed parents. Independent links imply no union.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Only names and kinship appear for protected people in household excerpts.</INVARIANT>
+  </MODULE_RESEARCH_KIN>
+  <MODULE_RESEARCH_CLI ID="MOD-RESEARCH-CLI" FILE="src/familiar/research/cli.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The short household report declares the absence of a full verdict.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Workshop filing and restoration enter the family through the contribution writer.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Registering a read import identifies its original entry and preserves the literal reading.</INVARIANT>
+  </MODULE_RESEARCH_CLI>
   <MODULE_RESEARCH_DELIVERY ID="MOD-RESEARCH-DELIVERY" FILE="src/familiar/research/delivery.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves">A refused batch leaves no papers or media changes. An accepted batch registers every cut in one manifest.</INVARIANT>
+    <INVARIANT TEST="tests/gate/test_data_guarantees.py::test_f1_shown_reference_resolves">An overly long document ID reports the field and maximum length.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Documents attach to working people and resolve merged ids before saving media.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Registered cuts retain their corpus record for use in chapter headers.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Restoring a workshop note preserves its original filing and records who restored it and why.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A record made from an identified read import retains the existing source's disclosure and is citable without adding a card claim.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-FAMILY-WRITER"/>
   </MODULE_RESEARCH_DELIVERY>
   <MODULE_RESEARCH_FORMS ID="MOD-INSTANCE-RESEARCH-FORMS" FILE="src/familiar/instance/research_forms.py" STATE="IMPLEMENTED"/>
   <FEATURE_PERSON_CARD ID="FEAT-PERSON-CARD" STATE="IMPLEMENTED">
@@ -39,12 +56,19 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-PERSON-CARD-RELATIONS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CLI"/>
   </FEATURE_PERSON_CARD>
+  <MODULE_FAMILY_WORDS ID="MOD-FAMILY-WORDS" FILE="src/familiar/research/family_words.py" STATE="IMPLEMENTED">
+    <PRD_REF>docs/PRD.md#PERSON-CARD</PRD_REF>
+    <INVARIANT REVIEW="engine lead">A living or unknown person gets no list, and search-only tellings carry their mark.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-PERSON-CARD"/>
+  </MODULE_FAMILY_WORDS>
   <MODULE_PERSON_CARD ID="MOD-PERSON-CARD" FILE="src/familiar/research/person_card.py" STATE="IMPLEMENTED">
     <!-- Discovery invariants are reviewer-owned; the single installed journey stays on memory-to-reader delivery. -->
   </MODULE_PERSON_CARD>
   <MODULE_CARD_SOURCES ID="MOD-PERSON-CARD-SOURCES" FILE="src/familiar/research/card_sources.py" STATE="IMPLEMENTED"/>
   <MODULE_CARD_CONTEXT ID="MOD-PERSON-CARD-CONTEXT" FILE="src/familiar/research/card_context.py" STATE="IMPLEMENTED"/>
-  <MODULE_CARD_OVERVIEW ID="MOD-PERSON-CARD-OVERVIEW" FILE="src/familiar/research/card_overview.py" STATE="IMPLEMENTED"/>
+  <MODULE_CARD_OVERVIEW ID="MOD-PERSON-CARD-OVERVIEW" FILE="src/familiar/research/card_overview.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Short cards and kin rows recover a recorded event date only when the display permits it. Protected people keep only name and kinship.</INVARIANT>
+  </MODULE_CARD_OVERVIEW>
   <MODULE_CARD_RELATIONS ID="MOD-PERSON-CARD-RELATIONS" FILE="src/familiar/research/card_relations.py" STATE="IMPLEMENTED"/>
   <FEATURE_SOURCE_SEARCH ID="FEAT-SOURCE-SEARCH" STATE="IMPLEMENTED">
     <INTENT>One host-authorized source query records actual index coverage and keeps unavailable answers distinct from zero. The main research replay command and complete request/capture forms expose the same offline path with actionable refusals.</INTENT>
@@ -54,7 +78,9 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-SEARCH-HOST"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-SEARCH-VARIANTS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-NAME-KEY"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-HOLDINGS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-MATCH-SCORE"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CIRCLE"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CLI"/>
   </FEATURE_SOURCE_SEARCH>
   <MODULE_SEARCH ID="MOD-SOURCE-SEARCH" FILE="src/familiar/research/source_search.py" STATE="IMPLEMENTED"/>
@@ -62,9 +88,15 @@
     <!-- Only an explicit valid zero count and empty row list establish a loaded zero. -->
   </MODULE_SEARCH>
   <MODULE_SEARCH ID="MOD-SEARCH-HOST" FILE="src/familiar/research/search_host.py" STATE="IMPLEMENTED"/>
-  <MODULE_SEARCH ID="MOD-SEARCH-VARIANTS" FILE="src/familiar/research/search_variants.py" STATE="IMPLEMENTED"/>
+  <MODULE_SEARCH ID="MOD-SEARCH-VARIANTS" FILE="src/familiar/research/search_variants.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Repeated spellings expand in dictionary order.</INVARIANT>
+  </MODULE_SEARCH>
   <MODULE_SEARCH ID="MOD-NAME-KEY" FILE="src/familiar/research/name_key.py" STATE="IMPLEMENTED"/>
+  <MODULE_SEARCH ID="MOD-HOLDINGS" FILE="src/familiar/research/holdings.py" STATE="IMPLEMENTED"/>
   <MODULE_SEARCH ID="MOD-MATCH-SCORE" FILE="src/familiar/research/match_score.py" STATE="IMPLEMENTED"/>
+  <MODULE_SEARCH ID="MOD-RESEARCH-CIRCLE" FILE="src/familiar/research/circle.py" STATE="IMPLEMENTED"/>
+  <MODULE_SEARCH ID="MOD-ACT-NAMES" FILE="src/familiar/research/act_names.py" STATE="IMPLEMENTED"/>
+  <MODULE_SEARCH ID="MOD-ACT-RATES" FILE="src/familiar/research/act_rates.py" STATE="IMPLEMENTED"/>
   <FEATURE_SEARCH_COVERAGE ID="FEAT-SEARCH-COVERAGE" STATE="IMPLEMENTED">
     <INTENT>Existing journals and read records describe individual and surname-place visits, result rows and explicitly established identity separately. Explicit people survive dictionary mismatch; principal identity work precedes repeated searches, while contrary dates and other matches remain visible. Latest source refusal and dubious query semantics stay separate from best outcome. Form annotations, sex and episode, source writing and dated family memory orient planning without changing evidence or life status. Controlled zeros support only against arguments. Repeatable carry-over preserves archives and provenance; FamilySearch channels remain independent.</INTENT>
     <PRD_REF>docs/PRD.md#SOURCE-SEARCH</PRD_REF>
@@ -85,9 +117,10 @@
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-CLI"/>
   </FEATURE_RESEARCH_PLAYS>
   <FEATURE_SEARCH_MAP ID="FEAT-SEARCH-MAP" STATE="IMPLEMENTED">
-    <INTENT>A line is exhausted only on the map: record series list what exists year by year, journal rows name the series, years and depth they read, and the map ranks unread years by the open question's window, the leading place and the cost of reaching them. A year read for one name or in someone's index is not a read year; where data cannot tell, the map says unknown. The access ledger adds what leaves no journal rows: books of a place that exist and do not open from home stand apart from books not tried and from records not found, so a closed road leads to a reading-room order or a letter.</INTENT>
+    <INTENT>A line is exhausted only on the map: record series list what exists year by year, journal rows name the series, years and depth they read, and the map ranks unread years by the open question's window, the leading place and the cost of reaching them. A year read for one name or in someone's index is not a read year; a spelling counts as asked where a query held it, and a zero stops counting when its source is mended; where data cannot tell, the map says unknown. The access ledger adds what leaves no journal rows: books of a place that exist and do not open from home stand apart from books not tried and from records not found, so a closed road leads to a reading-room order or a letter.</INTENT>
     <PRD_REF>docs/PRD.md#SOURCE-SEARCH</PRD_REF>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-SEARCH-MAP"/>
+    <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-SEARCH-CELLS"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-RESEARCH-PLAN"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-DESK-SEARCH-MAP"/>
     <REL TYPE="IMPLEMENTED_BY" TARGET="MOD-ACCESS-LEDGER"/>
@@ -95,13 +128,38 @@
   </FEATURE_SEARCH_MAP>
   <MODULE_ACCESS_LEDGER ID="MOD-ACCESS-LEDGER" FILE="src/familiar/research/access_ledger.py" STATE="IMPLEMENTED">
     <INVARIANT REVIEW="engine lead">The plan and home coverage share one test for an accessible remainder. Index totals describe the index.</INVARIANT>
+    <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check">A known unread book carries no access verdict. Changing the author preserves the date of the verdict.</INVARIANT>
     <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check">A ledger update refuses to replace a Markdown print with edits absent from the ledger.</INVARIANT>
     <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check">Reconciliation carries the edited rows into the ledger before renewing the generated lists.</INVARIANT>
   </MODULE_ACCESS_LEDGER>
   <MODULE_SEARCH_MAP ID="MOD-SEARCH-MAP" FILE="src/familiar/research/search_map.py" STATE="IMPLEMENTED">
+    <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_search_map_uses_reported_reading_evidence">One reported reading supplies one basis per series, year and section. A summary of that reading does not outrank the direct evidence.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">Only a recorded hit or zero opens a name base. Missing outcomes and refusals stay distinct.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Ledger verdicts close only aligned whole-year scopes. A count spanning several years cannot locate the unread years on its own.</INVARIANT>
+    <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_search_map_uses_reported_reading_evidence">Downloading frames cannot establish reading depth, and a partial reading cannot close a year.</INVARIANT>
     <REL TYPE="DEPENDS_ON" TARGET="MOD-ACCESS-LEDGER"/>
   </MODULE_SEARCH_MAP>
+  <MODULE_RESEARCH_TOUCHES ID="MOD-RESEARCH-TOUCHES" FILE="src/familiar/research/touches.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The answer to a save shows the earlier records of the yard, the open questions and the namesakes it touches. It never merges people or moves a weight.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-MATCH-SCORE"/>
+  </MODULE_RESEARCH_TOUCHES>
+  <MODULE_SEARCH_CELLS ID="MOD-SEARCH-CELLS" FILE="src/familiar/research/search_cells.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Word, mask and prefix lookups keep the order of the journals.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A zero older than a dated mend of its source, asked in the way that was mended, is to be asked again; only a later or wider sound answer settles it.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The spellings of a line are those of its own surname, never the married name of someone on the chain.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-SEARCH-LEDGER"/>
+  </MODULE_SEARCH_CELLS>
+  <MODULE_NEXT_INDEX ID="MOD-NEXT-INDEX" FILE="src/familiar/research/next_index.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Edited records replace their dated events and journals replace their observations in file order. The same line selection, spelling, outcome and privacy rules apply to every question.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-RESEARCH-COVERAGE"/>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-SEARCH-CELLS"/>
+  </MODULE_NEXT_INDEX>
+  <MODULE_JOINT_QUESTIONS ID="MOD-JOINT-QUESTIONS" FILE="src/familiar/research/joint_questions.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Missing outcomes leave spellings eligible even for a rare surname.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">The next search is a question about a person at the open joint, ordered by what a hit would decide. A bare surname is offered only when our own answers show it is rare.</INVARIANT>
+    <INVARIANT REVIEW="engine lead">A spelling goes only to a base whose catalogue languages and scripts hold it. A person who may be living is never offered.</INVARIANT>
+    <REL TYPE="DEPENDS_ON" TARGET="MOD-SEARCH-CELLS"/>
+  </MODULE_JOINT_QUESTIONS>
   <MODULE_DESK_SEARCH_MAP ID="MOD-DESK-SEARCH-MAP" FILE="src/familiar/desk/search_map.py" STATE="IMPLEMENTED">
     <INVARIANT TEST="tests/research/test_coverage_ledger.py::test_search_map_tells_reading_depth_and_keeps_line_open">Search map and printed plan text omit protected names in headings and ledger descriptions.</INVARIANT>
   </MODULE_DESK_SEARCH_MAP>
@@ -109,11 +167,16 @@
   <MODULE_SEARCH_PLAYS ID="MOD-SEARCH-PLAYS" FILE="src/familiar/research/search_plays.py" STATE="IMPLEMENTED"/>
   <MODULE_SEARCH_LEDGER ID="MOD-SEARCH-LEDGER" FILE="src/familiar/research/search_ledger.py" STATE="IMPLEMENTED"/>
   <MODULE_RESEARCH_COVERAGE ID="MOD-RESEARCH-COVERAGE" FILE="src/familiar/research/coverage.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">The matrix and next questions share the tree, chains and question lines.</INVARIANT>
     <INVARIANT REVIEW="engine lead">A source birth cohort excludes a cell by epoch when the person's known birth window is entirely outside it.</INVARIANT>
     <INVARIANT REVIEW="engine lead">Line fronts follow weighted parent hypotheses from 0.30, match questions by surname or explicit people, and honor the family's preferred line order. The recheck queue puts chosen chains and their ancestors' siblings first, then the secondary scope, then enabled collateral descendants, retaining score order within each group.</INVARIANT>
   </MODULE_RESEARCH_COVERAGE>
   <MODULE_RESEARCH_COVERAGE_DISPLAY ID="MOD-RESEARCH-COVERAGE-DISPLAY" FILE="src/familiar/research/coverage_display.py" STATE="IMPLEMENTED"/>
-  <MODULE_RESEARCH_COVERAGE_CONTEXT ID="MOD-RESEARCH-COVERAGE-CONTEXT" FILE="src/familiar/research/coverage_context.py" STATE="IMPLEMENTED"/>
-  <MODULE_RESEARCH_COVERAGE_QUALITY ID="MOD-RESEARCH-COVERAGE-QUALITY" FILE="src/familiar/research/coverage_quality.py" STATE="IMPLEMENTED"/>
+  <MODULE_RESEARCH_COVERAGE_CONTEXT ID="MOD-RESEARCH-COVERAGE-CONTEXT" FILE="src/familiar/research/coverage_context.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">Only supported principal dates from attributable records enter the planning window.</INVARIANT>
+  </MODULE_RESEARCH_COVERAGE_CONTEXT>
+  <MODULE_RESEARCH_COVERAGE_QUALITY ID="MOD-RESEARCH-COVERAGE-QUALITY" FILE="src/familiar/research/coverage_quality.py" STATE="IMPLEMENTED">
+    <INVARIANT REVIEW="engine lead">A query is checked against the vocabulary of this tree alone.</INVARIANT>
+  </MODULE_RESEARCH_COVERAGE_QUALITY>
   <MODULE_RESEARCH_COVERAGE_EVIDENCE ID="MOD-RESEARCH-COVERAGE-EVIDENCE" FILE="src/familiar/research/coverage_evidence.py" STATE="IMPLEMENTED"/>
 </Why_Graph_Shard>

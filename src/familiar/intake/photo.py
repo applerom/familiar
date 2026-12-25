@@ -222,6 +222,7 @@ def read_received(path, digest):
 def received(instance):
     """List received originals with the remark and their stable local numbers."""
     from familiar.desk.attachments import stored_attachment
+    from familiar.desk.feedback import guest_person_proposal, latest_guest_proposal
     from familiar.instance.writer import attachment_catalog, attachment_path
     taken = _taken(instance)
     for path in sorted(instance._inside('family/feedback/inbox').glob('*.json')):
@@ -230,6 +231,11 @@ def received(instance):
         except (OSError, ValueError):
             continue
         if not isinstance(row, dict) or not isinstance(row.get('files', []), list):
+            continue
+        if guest_person_proposal(row) and row.get('proposal'):
+            continue  # The original envelope still holds the scan.
+        current = latest_guest_proposal(instance, row) if guest_person_proposal(row) else row
+        if current is None:
             continue
         try:
             catalog = attachment_catalog(instance, row['id'])
@@ -246,7 +252,7 @@ def received(instance):
             except (ValueError, TypeError, KeyError, AttributeError):
                 continue
             if added or row.get('attachment_storage') != 2 or original.is_file():
-                yield row, item, original, item['sha256'] in taken
+                yield current, item, original, item['sha256'] in taken
 
 
 def waiting(instance):
@@ -258,6 +264,9 @@ def waiting(instance):
 
 def _people(instance, row):
     """The person a remark was written on: its card, its anchor, its subject or its ask."""
+    from familiar.desk.feedback import guest_person_proposal
+    if guest_person_proposal(row):
+        return []  # A proposed relative's scan need not depict the existing anchor.
     found = [row[key] for key in ('person', 'anchor') if row.get(key)]
     if row.get('subject') and not row.get('ask_id'):
         found.append(row['subject'].split(':fact:')[0])

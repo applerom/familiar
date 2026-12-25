@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.71.0 — 25 December 2026
+
+- Start an investigation with the household, the people who could help and
+  the consequences of a choice. `research packet --people ID --kin-only`
+  gives a short map of relationships and competing interpretations. Larger
+  packets reserve space for people and versions alongside the papers.
+- Compare witnesses and sponsors across events, follow a life through its
+  neighbours and put the timing of work, faith, travel and money against a
+  local chronicle. The guide shows [how to investigate a choice](method/living-history.md#investigate-a-choice).
+- Find open questions by person or place. Keep unexamined years open after
+  downloading scans. Distinguish partial indexes, parish maps, photographs
+  and restricted listings in the regional search guide.
+- Read the full story on a first visit, keep a shorter telling for children
+  and remember the reader's choice. Trace a path through a family by year,
+  explore scenes and open a person's card from a chapter.
+- Prepare a separate reading for a guest by branch, age and permissions.
+  Review the exact delivery, handle withdrawals and keep home-only images
+  inside the family's edition.
+- Reuse verified material when adding a record, reopening an investigation
+  or updating a desk. Recheck changes to linked files before serving them.
+- Running `desk provision` on a personal desk sets a shared attachment
+  budget of 1 GiB by default. Configure `[publication].attachment_storage_bytes`
+  before provisioning if needed. Uploads beyond the budget are refused.
+  Per-file limits are 30 MiB for relatives and 10 MiB for guests.
+- Issued personal passwords work immediately and remain valid until changed
+  or reset. The host sees a new password once. The CLI no longer keeps a
+  handout. Earlier private copies may remain in `.secrets/`. Provisioning
+  sets a 15-character minimum for new passwords. Existing logins still work.
+
 ## 0.70.1 — 3 December 2026
 
 - We build a desk on Linux and macOS again: the build no longer takes the hard

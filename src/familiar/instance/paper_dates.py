@@ -3,6 +3,8 @@
 # PRD_REF: docs/PRD.md#FORMS
 # INVARIANTS:
 # - the scan uses full calendar dates, preserving unrelated years and quantities [review: engine lead]
+# - a date can be recognizable with an abbreviated year [test: tests/gate/test_data_guarantees.py::test_f8_review_binds_exact_bytes]
+# - each derived spelling retains the withheld record that supplied the date [review: engine lead]
 # CHANGES_WITH:
 # - MOD-PUBLICATION
 # :END_MODULE_CONTRACT
@@ -14,6 +16,11 @@ from itertools import product
 
 NUMERIC_DATE = re.compile(r'(?<!\d)(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|'
                           r'\d{1,2}[-./]\d{1,2}[-./]\d{4})(?!\d)')
+# An imported source description can say when a researcher read the original.
+# The date belongs to that note; dates in the reading itself still count.
+SOURCE_READ_DATE = re.compile(
+    r'\b(?:original (?:read|viewed)(?: on)?|oryginał (?:odczytano|przejrzano)|'
+    r'оригинал (?:прочитан|просмотрен))\s+' + NUMERIC_DATE.pattern + r'\.?', re.I)
 MONTH_PACKS = {'en': 'demo-english', 'pl': 'pl', 'ru': 'ru'}
 SWEDISH_MONTHS = 'januari februari mars april maj juni juli augusti september oktober november december'.split()
 
@@ -46,10 +53,10 @@ def full_dates(text, named_date, month_numbers):
 
 def numeric_variants(when):
     year = f'{when.year:04}'
-    for month, day in product({str(when.month), f'{when.month:02}'},
+    for y, month, day in product((year, year[-2:]), {str(when.month), f'{when.month:02}'},
                               {str(when.day), f'{when.day:02}'}):
         for sep in ('-', '.', '/'):
-            yield from (sep.join(order) for order in ((year, month, day), (day, month, year), (month, day, year)))
+            yield from (sep.join(order) for order in ((y, month, day), (day, month, y), (month, day, y)))
 
 
 @cache
@@ -70,7 +77,10 @@ def written_variants(when, tag, month):
         year = num2words(when.year, lang=lang)
     except NotImplementedError:
         return
-    days, years = {str(when.day), f'{when.day:02}', day}, {f'{when.year:04}', year}
+    digits = f'{when.year:04}'
+    short_year = digits[-2:]
+    days = {str(when.day), f'{when.day:02}', day}
+    years = {digits, year, short_year, "'" + short_year, '’' + short_year}
     if lang == 'en':
         days.add(num2words(when.day, to='ordinal_num'))
         years.update({num2words(when.year, to='year'), year.replace(' and ', ' ')})
@@ -113,6 +123,7 @@ def written_variants(when, tag, month):
 
 
 def date_variants(instance, withheld, allowed):
+    """Yield each reader spelling with the records that supplied the date."""
     months = {}
     for tag in instance.languages:
         configured = instance.language_pack_data.get(tag, {}).get('data', {}).get('host_format', {}).get('months', ())
@@ -129,9 +140,15 @@ def date_variants(instance, withheld, allowed):
             rf'(?<!\w)(?:(?P<day>\d{{1,2}}){suffix}\s+(?:of\s+)?(?P<month>{names})'
             rf'|(?P<month_first>{names})\s+(?P<day_after>\d{{1,2}}){suffix})'
             r',?\s+(?P<year>\d{4})(?!\w)', re.I)
-    dates = {when for term in withheld for when in full_dates(term, named_date, month_numbers)}
-    dates.difference_update(when for term in allowed for when in full_dates(term, named_date, month_numbers))
-    for when in dates:
-        yield from numeric_variants(when)
+    open_dates = {when for term in allowed for when in full_dates(term, named_date, month_numbers)}
+    dates = {}
+    for term, refs in withheld.items():
+        for when in full_dates(term, named_date, month_numbers):
+            if when not in open_dates:
+                dates.setdefault(when, set()).update(refs)
+    for when, refs in dates.items():
+        for variant in numeric_variants(when):
+            yield variant, refs
         for tag, names in months.items():
-            yield from written_variants(when, tag, names[when.month - 1])
+            for variant in written_variants(when, tag, names[when.month - 1]):
+                yield variant, refs

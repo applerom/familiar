@@ -21,6 +21,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import NamedTuple
 
+from familiar.instance.gate import observed, resolved, shared, within
 from familiar.research.coverage_evidence import RESEARCH_TRACE, place_scope
 
 
@@ -73,16 +74,19 @@ def missing_images(instance, graph):
     Without the image the document page shows its reading alone; a hint, never a blocker.
     """
     import json
+    from familiar.instance.gate import file_text, files_under
     cited = {source.get('record', sid) for sid, source in graph.get('sources', {}).items()}
     originals, result = instance.path('originals'), []
-    for file in sorted(instance.path('records').rglob('*.json')):
+    for file in files_under(instance.path('records')):
+        if file.suffix.lower() != '.json':
+            continue
         try:
-            record = json.loads(file.read_text(encoding='utf-8-sig'))
+            record = json.loads(file_text(file, 'utf-8-sig'))
         except (OSError, ValueError):
             continue
         if not isinstance(record, dict) or record.get('id') not in cited or not (refs := candidates(record)):
             continue
-        if not any((p := capture_path(instance, r)) and p.is_file() or (originals / r.locator).is_file() for r in refs):
+        if not any((p := capture_path(instance, r)) and p.is_file() or observed(originals / r.locator).is_file() for r in refs):
             # An archive reference whose file sits in the family instead is a wrong prefix, not a lost image.
             moved = [r.locator[8:] for r in refs if r.locator.startswith('archive:')
                      and _present(instance, r.locator[8:])]
@@ -214,12 +218,17 @@ def _present(instance, value):
         return False
 
 
-def capture_path(instance, reference, *, resolve=Path.resolve):
+def capture_path(instance, reference, *, resolve=resolved):
+    """The file a reference names; a checked call looks each locator up on disk once."""
+    return shared(instance, ('capture-path', reference.locator), lambda: _capture_path(instance, reference, resolve))
+
+
+def _capture_path(instance, reference, resolve):
     locator = reference.locator
     originals = instance.path('originals')
     if locator.startswith('archive:'):
-        path = resolve(originals / locator[8:])
-        return path if path.is_relative_to(originals) else None
+        from .documents import archive_member
+        return archive_member(originals, locator[8:], resolve=resolve)
     requested = instance.root / locator
     source_root = getattr(instance, '_snapshot_source_root', instance.root)
     if Path(locator).is_absolute() and requested.is_relative_to(source_root):
@@ -230,10 +239,10 @@ def capture_path(instance, reference, *, resolve=Path.resolve):
             mapped = instance.local(locator)  # captures/originals kept outside git resolve through the map
         except ValueError:
             mapped = None
-        if mapped is not None and not mapped.is_relative_to(instance.root) and mapped.is_file():
+        if mapped is not None and not within(mapped, instance.root) and mapped.is_file():
             return mapped
     path = resolve(requested)
-    if path.is_relative_to(instance.root) or path.is_relative_to(originals):
+    if within(path, instance.root) or within(path, originals):
         return path if path.is_file() or mapped is None else mapped
     return mapped
 

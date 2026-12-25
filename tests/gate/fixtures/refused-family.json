@@ -1,0 +1,150 @@
+{
+  "base": {
+    "people": {
+      "child": {
+        "id": "child",
+        "name": "Child",
+        "names": [],
+        "facts": [
+          {
+            "text": "Born.",
+            "sources": [
+              "act"
+            ]
+          }
+        ]
+      },
+      "parent": {
+        "id": "parent",
+        "name": "Parent",
+        "names": [],
+        "facts": []
+      }
+    },
+    "edges": [
+      {
+        "child": "child",
+        "parent": "parent",
+        "status": "hypothesis",
+        "sources": [
+          "act"
+        ]
+      }
+    ],
+    "sources": {
+      "act": {
+        "kind": "record",
+        "record": "r"
+      }
+    },
+    "families": []
+  },
+  "accepted": {
+    "early": {
+      "facts": {
+        "child": [
+          {
+            "text": "Went to sea.",
+            "status": "export",
+            "sources": [
+              "act"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "refused": {
+    "late": {
+      "sources": {
+        "new": {
+          "kind": "record"
+        }
+      },
+      "people": {
+        "stranger": {
+          "name": "Stranger"
+        }
+      },
+      "facts": {
+        "parent": [
+          {
+            "sources": [
+              "act"
+            ],
+            "status": "verified",
+            "text": "Kept an inn."
+          }
+        ]
+      },
+      "edges": [
+        {
+          "sources": [
+            "act"
+          ],
+          "status": "verified",
+          "text": "Named in the act.",
+          "child": "parent",
+          "parent": "child"
+        }
+      ],
+      "families": [
+        {
+          "sources": [
+            "act"
+          ],
+          "status": "verified",
+          "text": "Named in the act.",
+          "id": "union",
+          "husband": "parent",
+          "wife": "stranger",
+          "basis": "Named together.",
+          "weight": 0.5
+        }
+      ],
+      "relationship_decisions": [
+        {
+          "sources": [
+            "act"
+          ],
+          "status": "verified",
+          "text": "Named in the act.",
+          "child": "child",
+          "parent": "parent",
+          "basis": "Named.",
+          "previous_status": "hypothesis"
+        }
+      ],
+      "fact_replacements": [
+        {
+          "person": "child",
+          "prior": {
+            "text": "Born.",
+            "sources": [
+              "act"
+            ]
+          },
+          "reason": "Reread.",
+          "fact": {
+            "sources": [
+              "act"
+            ],
+            "status": "verified",
+            "text": "Baptized."
+          }
+        }
+      ],
+      "events": {
+        "child": [
+          {
+            "type": "birth",
+            "date": "1900",
+            "provenance": [
+              "act"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

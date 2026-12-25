@@ -461,6 +461,8 @@ def _apply_identities(data, decisions, labels=None):
         p = people[aliases.get(item["person"], item["person"])]
         np = p.setdefault("namePresentation", {})
         if item.get("display"):
+            if not np.get("sourceName") and p.get("name"):
+                np["sourceName"] = p["name"]
             p["name"] = item["display"]
             np.update(display=item["display"], full=item["display"], decided=True)
         if item.get("by_language"):

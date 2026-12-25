@@ -1,0 +1,30 @@
+[[land]]
+id = "world"
+countries = []
+files = []
+timeline = ["events.md"]
+
+[[land]]
+id = "imperial-russia-law"
+countries = []
+files = []
+timeline = ["land-law.md"]
+
+[[land]]
+id = "us-migration-law"
+countries = ["US"]
+files = []
+timeline = ["admission.md"]
+
+[[land]]
+id = "us-economy-and-society"
+countries = ["US"]
+files = []
+timeline = ["us-society.md"]
+measurements = ["us-food-costs.toml"]
+
+[[land]]
+id = "soviet-agricultural-policy"
+countries = []
+files = []
+timeline = ["soviet-agriculture.md"]

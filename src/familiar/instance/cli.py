@@ -186,6 +186,19 @@ def register_pack(commands):
     views.add_argument('--themes', dest='everyday_view', action='store_const', const='themes',
                        help='List themes and matching card counts')
     everyday.set_defaults(everyday_view='full')
+    history = actions.add_parser('timeline', help='Compare dated family events and historical evidence')
+    history.add_argument('--land', action='append', default=[], help='Place id, repeatable')
+    history.add_argument('--from', dest='start', help='Inclusive year, month or day')
+    history.add_argument('--to', dest='end', help='Inclusive end, defaults to the precision of --from')
+    anchor = history.add_mutually_exclusive_group()
+    anchor.add_argument('--line', help='Family line tagged on reviewed cards or named in the tree')
+    anchor.add_argument('--person', help='Working tree id, include personal and spousal events')
+    anchor.add_argument('--feed', help='Show the historical bank for the feed’s studio pages')
+    history.add_argument('--page', help='Studio page id or number, with --feed')
+    history.add_argument('--lens', action='append', default=[], help='Historical question id, repeatable')
+    history.add_argument('--group', action='append', default=[], help='Documented social or occupational group, repeatable')
+    history.add_argument('--lenses', action='store_true', help='List questions and sources for investigating them')
+    history.add_argument('--json', action='store_true')
     calendar = actions.add_parser('calendar')
     calendar.add_argument('date', help='YYYY-MM-DD in the explicitly selected style')
     calendar.add_argument('--country', required=True)
@@ -199,6 +212,28 @@ def ask_pack(args):
     from .packs import answer_sources, everyday_life, question_coverage
     try:
         instance = Instance(args.root)
+        if args.action == 'timeline':
+            from .timeline import describe, lenses, timeline
+            if args.page and not args.feed:
+                raise ValueError('--page requires --feed')
+            if args.feed:
+                from .timeline_feed import describe_feed, feed_timeline
+                if args.start or args.end or args.land or args.lenses:
+                    raise ValueError('--feed takes its window and lands from the studio pages')
+                result = feed_timeline(instance, args.feed, page=args.page, filters=args.lens, groups=args.group)
+                print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else '\n'.join(describe_feed(result, instance.source_language)))
+                return 0
+            if args.lenses:
+                registry = lenses(instance.source_language)
+                lines = (f"{key} — {v['name']}\n  {v['question']}\n  {v['source']}" for key, v in registry.items())
+                print(json.dumps(registry, ensure_ascii=False, indent=2) if args.json else '\n'.join(lines))
+                return 0
+            if not args.start:
+                raise ValueError('--from is required for a timeline lookup')
+            result = timeline(instance, args.start, args.end, lands=args.land, line=args.line,
+                              person=args.person, filters=args.lens, groups=args.group)
+            print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else '\n'.join(describe(result, instance.source_language)))
+            return 0
         if args.action == 'everyday':
             listing_themes = args.everyday_view == 'themes'
             if args.first_year is None and (not listing_themes or args.last_year is not None):
@@ -236,6 +271,7 @@ def ask_pack(args):
             return 0
         if args.country is None or args.year is None:
             raise ValueError('region questions require --country and --year; language questions use --language')
+        chosen = None
         for pack in reversed(instance.packs):
             meta = pack['data'].get('pack', {})
             years = meta.get('years', [])
@@ -243,11 +279,18 @@ def ask_pack(args):
                 continue
             if not years[0] <= args.year <= years[1]:
                 continue
-            print(f"pack: {pack['id']} ({pack['origin']}); {args.country}, {args.year}")
             coverage = question_coverage(pack)
             if args.question not in coverage:
                 raise ValueError('unknown registered question: ' + args.question)
             row = coverage[args.question]
+            if chosen is None:
+                chosen = pack, row
+            if row['state'] == 'answered' or not row.get('implicit'):
+                chosen = pack, row
+                break
+        if chosen:
+            pack, row = chosen
+            print(f"pack: {pack['id']} ({pack['origin']}); {args.country}, {args.year}")
             if row['state'] == 'answered':
                 print(row['text'])
                 for source in answer_sources(pack, row['text'], args.country, args.year):

@@ -4,8 +4,10 @@
 # INVARIANTS:
 # - read, unread, unreachable from home and unknown stay different states in every output [review: engine lead]
 # - index totals describe the index, and the plan and home coverage share one test for an accessible remainder [review: engine lead]
-# - a verdict names its date and author; recording one changes only the named row [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
+# - a verdict names its date and author; a verdict without an id is a new row and never changes another; recording one changes only the named row [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
+# - a known unread book carries no access verdict, and changing the author preserves the verdict date [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
 # - the claims check advises and never refuses [review: engine lead]
+# - a row that promises a letter or a copy names the letter on the family's desk, or what is missing to write it [review: engine lead]
 # - a verdict renews a matching print and refuses to overwrite an edited print [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
 # - reconciliation carries the edited rows into the ledger before renewing the generated lists [test: tests/research/test_coverage_ledger.py::test_access_ledger_steers_plan_and_check]
 # CHANGES_WITH:
@@ -13,11 +15,12 @@
 # - MOD-DESK-SEARCH-MAP (the family's page)
 # - forms/access.json
 # :END_MODULE_CONTRACT
-"""The access ledger: place, kind of paper, years -> home, copy, room, letter, unknown, read or none."""
+"""The access ledger: place, kind of paper, years -> home, copy, room, letter, known, unknown, read or none."""
 import json
 import re
 from copy import deepcopy
 from datetime import date
+from functools import lru_cache
 
 from familiar.instance.gate import boundary
 
@@ -25,15 +28,16 @@ from .search_map import place_match, years_of
 
 # Reachable first. `none` says there is nothing to read: the book is lost, or this holder has none.
 # `copy`: the archive sells a copy remotely, ordered from a chair.
-STATES = ('home', 'copy', 'room', 'letter', 'unknown', 'read', 'none')
-UNREAD = {'home', 'copy', 'room', 'letter', 'unknown'}
-MARKS_ORDER = ('read', 'home', 'copy', 'room', 'letter', 'unknown')  # as the family reads it: what we know first
+STATES = ('home', 'copy', 'room', 'letter', 'known', 'unknown', 'read', 'none')
+UNREAD = {'home', 'copy', 'room', 'letter', 'known', 'unknown'}
+MARKS_ORDER = ('read', 'home', 'copy', 'room', 'letter', 'known', 'unknown')  # as the family reads it: what we know first
 # Somebody's later compilation: useful, never the books of the place.
 SECONDARY = {'memorial-book', 'name-base', 'researcher', 'web'}
 WORDED = ('title', 'holder', 'reference', 'online', 'unit', 'coverage', 'look_for', 'note', 'price', 'needs')
 PRINT = '<!-- familiar: printed from access.json -->'
 RECONCILE_HINT = 'Run the same launcher with research access reconcile to carry the edits into the ledger, then retry.'
 FIELDS = {'id', 'kind', 'years', 'state', 'read', 'of', 'letter', 'order', 'doubtful', 'at', 'by', 'report', *WORDED}
+PAPER = ('kind', 'title', 'holder', 'reference', 'online')  # with the years, what makes two rows one paper
 # Approaches that stand on the books themselves, and passes over name bases and other people's pages.
 BOOK_PLAYS = {'place-nest', 'household-fingerprint', 'neighbors-godparents'}
 BASE_PLAYS = {'surname-place', 'generation-events', 'cemeteries', 'forums'}
@@ -308,19 +312,24 @@ def words_for(instance, language=None):
     return words(instance, language)['search_map']['books']
 
 
+PLAN_PLACES, PLAN_WIDTH = 6, 260  # a page for one line; the whole ledger is research access --line
+
+
 def plan_lines(places, words, language):
-    """The books of the line's places, shown above its approaches."""
+    """The books of the line's places, shown above its approaches: the count, and what opens from home today."""
     out = []
     if not places:
         return [f"**{words['heading']}** · {words['plan']['nothing']}", '']
-    for place in places:
+    ready = {place['place']: [r for r in in_order(unread(place)) if r['state'] == 'home'] for place in places}
+    ranked = sorted(places, key=lambda p: not ready[p['place']])  # places keep the line's order otherwise
+    for place in ranked[:PLAN_PLACES]:
         known = [r for r in place['books'] if primary(r) and r['state'] != 'none']
         tally = words['plan']['tally'].format(read=sum(map(fully_read, known)), total=len(known))
-        out += [f"**{words['heading']} · {place['place']}** · {tally}", '']
-        out += [f"- {title(r, words, language)} — {state_words(r, words, language)} "
-                f"({', '.join(v for v in (r.get('by'), r.get('at')) if v)})"
-                + (f". {say(r['note'], language)}" if r.get('note') else '') for r in in_order(place['books'])]
-        out.append('')
+        out.append(f"**{words['heading']} · {place['place']}** · {tally}")
+        out += [f"- {title(r, words, language)} — {state_words(r, words, language)}"[:PLAN_WIDTH] for r in ready[place['place']][:3]]
+    left = len(ranked) - PLAN_PLACES
+    out += [(f'Ещё мест: {left}. ' if left > 0 else '') + 'Все книги с шифрами и заметками: `research access --line`.' if language == 'ru' else
+            (f'{left} more places. ' if left > 0 else '') + 'Every book with its call number and notes: `research access --line`.', '']
     return out
 
 
@@ -433,9 +442,14 @@ def mentions(text, stems):
     return any(len(s) >= 4 and re.search(r'\b' + re.escape(s), folded) for s in stems)
 
 
+@lru_cache(maxsize=4096)
+def closes_a_search(text):
+    return bool(OVER.search(text)) and not SAYS_UNREAD.search(text)
+
+
 def claim(text, context, stems, everyone):
     """The sentence that closes a search of these names (or of all lines) and does not say what stays unread."""
-    if not OVER.search(text) or SAYS_UNREAD.search(text):
+    if not closes_a_search(text):
         return ''
     if not mentions(f'{context} {text}', stems) and (mentions(text, everyone) or not ALL_LINES.search(text)):
         return ''
@@ -473,6 +487,17 @@ def check(instance, versions_rows, searches, chosen, fail):
         kept = page.read_text(encoding='utf-8-sig')
         if kept != printed(instance, json.loads(path.read_text(encoding='utf-8-sig'))):
             fail(page, f'The print differs from access.json. {RECONCILE_HINT}')
+    if places and chosen(path):
+        # A row "by letter" or "copy by order" is a promise: without a letter on the desk nobody ever asks.
+        held = {p.stem for p in instance.path('correspondence').glob('*.json')}
+        asked = [r for p in places for r in p['books'] if r['state'] in {'copy', 'letter'}]
+        if ghost := sorted({f"{r['letter']} ({r['id']})" for r in asked if r.get('letter') and r['letter'] not in held}):
+            fail(path, 'rows name a letter the family desk does not hold: ' + ', '.join(ghost)
+                 + '; write it into family/correspondence under that id, or record the id of the letter that asks for the paper')
+        if silent := sorted(r['id'] for r in asked if not r.get('letter') and not r.get('needs')):
+            fail(path, f'{len(silent)} rows say the paper comes by letter or as a copy and no letter asks for it: '
+                 + ', '.join(silent) + '; write the letter and record its id in the row (letter), '
+                 'or record what is missing to write it (needs)')
     waiting = [p for p in places if unread(p)]
     names = {p['place']: {stem(v) for v in (p['place'], *(p.get('lines') or []))} for p in places}
     everyone = set().union(*names.values()) if names else set()
@@ -529,7 +554,7 @@ def check(instance, versions_rows, searches, chosen, fail):
 
 @boundary('transaction')
 def record(instance, place, values, *, identity=None, lines=()):
-    """Add a verdict, or change only the given fields of an existing row. Empty text removes a field."""
+    """Without an identity always a new row; with one, only the given fields of that row change. Empty text removes a field."""
     from familiar.instance.writer import access_verdict
     written = {}
 
@@ -542,6 +567,8 @@ def record(instance, place, values, *, identity=None, lines=()):
             if identity not in rows:
                 raise ValueError(f'no row {identity}; list the rows with research access')
             entry, row = rows[identity]
+            if place and not place_match(entry['place'], place):
+                raise ValueError(f"{identity} belongs to {entry['place']}, not to {place}; leave out --id to add a row")
         elif not place:
             raise ValueError('name the place (--place), or the row to change (--id)')
         else:
@@ -549,15 +576,18 @@ def record(instance, place, values, *, identity=None, lines=()):
             if entry is None:
                 entry = {'place': place, 'books': []}
                 data['places'].append(entry)
-            row = next((r for r in entry['books'] if r['kind'] == values.get('kind')
-                        and years_of(r.get('years')) == years_of(values.get('years'))
-                        and all(values.get(k) in (None, r.get(k)) for k in ('holder', 'reference'))), None)
-            if row is None:
-                number = max((int(m[1]) for i in rows if (m := re.fullmatch(r'a(\d+)', i))), default=0) + 1
-                row = {'id': f'a{number}'}
-                entry['books'].append(row)
+            # What the new verdict leaves unsaid proves nothing: only a row that names the very same paper is that paper.
+            same = next((r for r in entry['books'] if years_of(r.get('years')) == years_of(values.get('years'))
+                         and all((values.get(k) or None) == r.get(k) for k in PAPER)), None)
+            if same:
+                raise ValueError(f"{same['id']} already names this paper; change it with --id {same['id']}")
+            number = max((int(m[1]) for i in rows if (m := re.fullmatch(r'a(\d+)', i))), default=0) + 1
+            row = {'id': f'a{number}'}
+            entry['books'].append(row)
         if lines:
             entry['lines'] = list(dict.fromkeys([*entry.get('lines', []), *lines]))
+        if values.get('at') is None and (not row.get('at') or values.get('state') is not None):
+            row['at'] = date.today().isoformat()
         row.update({k: v for k, v in values.items() if v is not None})
         for key in [k for k, v in row.items() if v == '']:
             row.pop(key)

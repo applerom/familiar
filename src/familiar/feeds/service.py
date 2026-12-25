@@ -86,7 +86,7 @@ def _materialize_uncached(instance, folder):
         if obj.holes:
             raise ValueError('\n'.join(obj.holes))
         status = obj.ft.status(obj.units, obj.stale, obj.tr)
-        return result, {'translations': status, 'stale_units': sorted(obj.stale), 'advice': obj.notes,
+        return result, {'translations': status, 'stale_units': sorted({key for key, _ in obj.stale}), 'advice': obj.notes,
                         'translation_units': obj.ft.todo(obj.units, obj.stale)}
     finally:
         context.reset(token)

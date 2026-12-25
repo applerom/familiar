@@ -32,7 +32,10 @@ from .attachments import (LEGACY_PART_BYTES, PART_BYTES, UPLOAD_SECONDS, Refused
                           part_sizes, quota_ledger, reserve, reserve_file, slot_request)
 from .build import CheckedDesk
 from .feedback import matches, preserve_tender, receipt, received, research_feedback, validate
-from .photo_choices import PHOTO_CHOICE, choice_allowed, choice_files, choice_inbox, choice_state
+from .photo_choices import (
+    CHOICE_KINDS, GUEST_MEDIA, PHOTO_CHOICE, RESEARCH_SHARE, choice_allowed, choice_conflict, choice_files, choice_inbox,
+    choice_state, family_choice,
+)
 
 USERS_PAGE = '/desk/local-users.html'
 USERS_API = '/api/local-users'
@@ -86,15 +89,18 @@ def all_received(instance, identity, envelope):
 def upload_slots(instance, body):
     identity, files, single = slot_request(body)
     path = message_path(instance, identity)
+    envelope = json.loads(path.read_bytes()) if path.is_file() else None
+    if envelope and envelope.get('kind') in CHOICE_KINDS:
+        raise Refused('file_failed')
     if single:
         item = files[0]
         digest = item['sha256']
         catalog = attachment_catalog(instance, identity)
         saved = {row['sha256']: row['size'] for row in catalog}
         if any(row['sha256'] == digest and file_received(instance, identity, row, added=True) for row in catalog):
-            return {'accepted': True} if path.is_file() else {'uploads': []}
-        if path.is_file():
-            legacy = json.loads(path.read_bytes()).get('files', [])
+            return {'accepted': True} if envelope is not None else {'uploads': []}
+        if envelope is not None:
+            legacy = envelope.get('files', [])
             if any(row['sha256'] == digest and file_received(instance, identity, row) for row in legacy):
                 return {'accepted': True}
             saved.update((row['sha256'], row['size']) for row in legacy)
@@ -102,8 +108,7 @@ def upload_slots(instance, body):
         desk_upload_ledger(instance, ledger)
         transfer = file_transfer(identity, digest)
         return file_slots(identity, item, desk_attachment_parts(instance, transfer, slot['first']))
-    if path.is_file():
-        envelope = json.loads(path.read_bytes())
+    if envelope is not None:
         if all_received(instance, identity, envelope):
             return {'accepted': True}
         if files != envelope.get('files'):
@@ -123,18 +128,34 @@ def upload_slots(instance, body):
     return {'uploads': uploads}
 
 
-def accept_feedback(instance, body, *, desk=None):
+def accept_feedback(instance, body, *, desk=None, same_origin=False):
     from .feedback_offer import amendment_offered, amendment_reply
+    from familiar.instance.paper_withdrawals import KIND
     data = validate(body)
-    if data['kind'] == PHOTO_CHOICE:
+    if data['kind'] in CHOICE_KINDS:
+        if data['kind'] != PHOTO_CHOICE and not same_origin:
+            return 403, {'error': 'same_origin_required'}
         return accept_choice(instance, desk, data)
     identity = data['id']
     path = message_path(instance, identity)
     content = path.read_bytes() if path.is_file() else None
     previous = json.loads(content) if content else None
+    if previous and previous.get('kind') in CHOICE_KINDS:
+        raise Refused('file_failed')
+    if data['kind'] == KIND:
+        if not same_origin:
+            return 403, {'error': 'same_origin_required'}
+        from .model import decision
+        from .papers import paper, withdraw
+
+        graph = json.loads((desk or CheckedDesk(instance)).resource('graph.json')[0])
+        paper(instance, data['subject'], graph)
+        sender = {'role': 'owner', 'username': json.loads(decision(instance)[1])['host'], 'loopback': True}
+        desk_feedback(instance, identity, content or encode(received(data) | {'sender': sender}), local=True)
+        withdraw(instance, None, request=identity, apply=True, graph=graph)
+        return (200 if previous else 201), {'id': identity, 'withdrawn': True}
     is_amendment = amendment_reply(data)
     if is_amendment and not previous:
-        from .build import CheckedDesk
         links, _ = (desk or CheckedDesk(instance)).resource('desk/asks-links.json')
         if not amendment_offered(data, json.loads(links)) or 'files' in data:
             raise ValueError('invalid_feedback')
@@ -187,7 +208,6 @@ def choice_person(desk, subject):
 
 
 def accept_choice(instance, desk, data):
-    from .build import build
     from .model import decision
 
     host = json.loads(decision(instance)[1])['host']
@@ -195,18 +215,21 @@ def accept_choice(instance, desk, data):
     if desk is None or not choice_allowed(data, keeper):
         raise ValueError('invalid_feedback')
     identity = data['id']
+    kind = data['kind']
     with desk.lock:
         if not choice_person(desk, data['subject']):
             raise ValueError('invalid_feedback')
         path = message_path(instance, identity)
         if path.is_file():
             previous = json.loads(path.read_bytes())
-            if previous.get('kind') != PHOTO_CHOICE or not choice_allowed(previous, keeper) or any(
-                    previous.get(key) != data[key] for key in ('subject', 'photo_choice_allowed', 'photo_choice_mode')):
+            if choice_conflict(previous, data | {'sender': keeper}):
                 raise ValueError('invalid_feedback')
             return 200, {'id': identity, 'duplicate': True, 'applied': True}
         desk_feedback(instance, identity, encode(received(data) | {'sender': keeper}), local=True)
+        if kind != PHOTO_CHOICE:
+            return 201, {'id': identity, 'applied': True}
         desk.invalid = True
+        from .build import build
         try:
             build(instance)
         except (OSError, RuntimeError, ValueError) as error:
@@ -279,7 +302,8 @@ def server(instance, port=0):
                 try:
                     identity = str(uuid.UUID(parse_qs(parsed.query)['id'][0]))
                     path = message_path(instance, identity)
-                    accepted = path.is_file() and all_received(instance, identity, json.loads(path.read_bytes()))
+                    row = json.loads(path.read_bytes()) if path.is_file() else None
+                    accepted = bool(row and row.get('kind') not in CHOICE_KINDS and all_received(instance, identity, row))
                     return self.reply(200, encode({'accepted': accepted}))
                 except (KeyError, ValueError, OSError):
                     return self.reply(400, encode({'error': 'invalid_feedback'}))
@@ -290,13 +314,16 @@ def server(instance, port=0):
                     return self.reply(409, encode({'error': 'desk_changed_rebuild'}))
                 query = parse_qs(parsed.query)
                 subject = query.get('subject', [''])[0]
-                if query.get('photo_choice') == ['1']:
+                kind = next((k for k in (GUEST_MEDIA, RESEARCH_SHARE) if query.get(k) == ['1']), PHOTO_CHOICE)
+                if query.get(kind) == ['1']:
                     if not choice_person(desk, subject):
                         return self.reply(404, encode({'error': 'subject_required'}))
                     index = json.loads(desk.resource('desk/photo-people.json')[0])
-                    choices = choice_state(choice_files(choice_inbox(instance)).values(), index['people'])
-                    return self.reply(200, encode({'mode': 'by_word', 'choice': choices.get(subject),
-                                                   'default': index['default']}))
+                    inbox = choice_inbox(instance) if kind == PHOTO_CHOICE else instance._inside('family/feedback/inbox')
+                    rows = choice_files(inbox, kind=kind).values()
+                    current = family_choice(rows, index['people'], kind=kind) if kind != PHOTO_CHOICE else choice_state(rows, index['people'], kind=kind).get(subject)
+                    return self.reply(200, encode({'mode': 'by_word', 'choice': current,
+                                                   'default': kind == GUEST_MEDIA or kind == PHOTO_CHOICE and index['default']}))
                 identities = set(query.get('ids', [''])[0].split(',')) - {''}
                 if not identities and (not subject or len(subject) > 200):
                     return self.reply(400, encode({'error': 'subject_required'}))
@@ -312,8 +339,11 @@ def server(instance, port=0):
                         items.append(item | receipt(instance, item['id']))
                 return self.reply(200, encode({'items': items}))
             try:
+                from familiar.reader.card_reading import OWNER_NOTES
                 name = unquote(parsed.path).lstrip('/') or 'index.html'
                 data, etag = desk.resource(name)
+                if name == OWNER_NOTES:
+                    return self.reply(200, data)
                 if personal_desk(instance) and name.endswith('.html') and b'<nav id="desk-more" hidden>' in data:
                     label = 'Входы для родных' if instance.source_language == 'ru' else 'Family logins'
                     entry = f'<nav id="desk-more" hidden><a href="{USERS_PAGE}">{label}</a>'.encode('utf-8')
@@ -352,7 +382,7 @@ def server(instance, port=0):
                         if not self.upload_origin():
                             return self.reply(403)
                         return self.reply(200, encode(upload_slots(instance, body)))
-                    result, answer = accept_feedback(instance, body, desk=desk)
+                    result, answer = accept_feedback(instance, body, desk=desk, same_origin=self.upload_origin())
                 return self.reply(result, encode(answer))
             except Refused as refusal:
                 return self.reply(400, encode(refusal.body()))

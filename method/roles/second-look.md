@@ -3,10 +3,10 @@ START_MODULE_CONTRACT: MOD-ROLES-SECOND-LOOK
 PURPOSE: Give an independent reader or refuter a narrow entry that keeps it independent of the work it checks.
 PRD_REF: docs/PRD.md#ROLES
 INVARIANTS:
-- a refuter builds its own primary evidence table before opening the owner argument [review: cold reviewer]
+- a refuter builds its own primary evidence table before opening the original researcher's argument [review: cold reviewer]
 CHANGES_WITH:
 - MOD-RULES-CLI (delivers the rules this sheet points at)
-- method/rules/catalog.toml (role id `second_look`)
+- method/rules/catalog.toml (role id `second-look`)
 :END_MODULE_CONTRACT
 -->
 # Second look
@@ -46,7 +46,7 @@ weight belongs to the link, never to whether the person lived.
   region pack's variant dictionary and script notes for that period.
 - Refuter mode: original family notes on person cards, earlier answers with
   teller, strength and witness horizon, literal records with doubts, search
-  coverage and requests. Then the competing versions and owner argument.
+  coverage and requests. Then the competing versions and original researcher's argument.
 
 ## Do not open
 
@@ -60,7 +60,7 @@ weight belongs to the link, never to whether the person lived.
 - "Visible" and "inferred" are kept apart.
 - Disagreement with our version is stated plainly; it is more informative than
   agreement.
-- A blind reading only when the brief asks for it.
+- For a blind reading, save your first reading before seeing the proposed one or any hints.
 
 ## Stop and say
 

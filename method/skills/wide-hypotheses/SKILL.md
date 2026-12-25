@@ -48,7 +48,7 @@ three; here they are fates and papers, not spellings.
    Ask the region pack RP-65; a missing answer is a gap to report.
 5. Anomalies from collection: a record in another parish or faith, margin
    notes, repeated names, breaks in numbering or years.
-6. The source catalog and limits: free only, which logins the host holds,
+6. The source catalog and limits: free only, which logins the owner holds,
    what is already ordered.
 
 ## Generate
@@ -77,7 +77,7 @@ who can open them. Look beyond registers:
 | Repression | investigation files (parents, siblings, addresses), deportation lists, rehabilitation |
 | Movement | passenger lists and the contact left at home; consular books; naturalization; evacuation and repatriation lists; refugee and displaced-person files |
 | Local | school books, cooperatives, newspapers (local, emigrant, diocesan), address books, cemetery registers and photo projects |
-| Open today | public trees, genealogy forums, volunteer indexers (they know where an index came from), local historians, books of memory; logins and personal accounts are the host's |
+| Open today | public trees, genealogy forums, volunteer indexers (they know where an index came from), local historians, books of memory; logins and personal accounts are the owner's |
 
 ## Output
 
@@ -86,7 +86,7 @@ who can open them. Look beyond registers:
 2. A trace per hypothesis, located as above.
 3. Crossing papers first: one paper testing several hypotheses or people.
 4. A plan ordered by cheapness times story shift, with an executor per row:
-   agent now, host (login, captcha, family papers), archive letter. Each row
+   agent now, owner (login, captcha, family papers), archive letter. Each row
    states before execution what counts as found, as not there, as outside
    coverage and as a search that could not have found it.
 5. Name forms along the way: by the scribe's ear and by indexer misreadings.
@@ -109,7 +109,7 @@ coverage. Before a weight moves, class each zero:
 A strict reviewer checks facts, not boldness: does the series, collection or
 index exist, is it really open and free, is a reference invented. A weak but
 cheap idea keeps its place. The composer then reweighs, chooses letters and
-host questions, and calls the generator again only if the load-bearing zero
+owner questions, and calls the generator again only if the load-bearing zero
 remains. A narrowed question (one volume, one year, missing entries) is
 progress even without the person.
 

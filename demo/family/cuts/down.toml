@@ -1,0 +1,23 @@
+title = "The March crossing"
+from = ["p-amaro", "p-rosa"]
+representative = "p-helena"
+
+[[version]]
+question = "Who went first?"
+hypothesis = "Amaro may have travelled ahead of Rosa."
+weight = 0.6
+status = "Working theory"
+note = "We have a month for his crossing. Her arrival is still an open question."
+people = ["p-amaro", "p-rosa"]
+
+[[coverage]]
+source = "Quarry Bend arrivals register"
+years = "1920–1921"
+outcome = "No entry for Rosa on the six surviving leaves."
+note = "The autumn leaves are missing."
+people = ["p-rosa"]
+
+[[fact]]
+year = 1921
+title = "The spring crossing"
+text = "In March the ferry returned to its summer timetable. There were two boats a day."

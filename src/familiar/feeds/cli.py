@@ -30,9 +30,16 @@ def execute(args):
         elif args.feed_command == 'maps':
             from .maps import inventory
             print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'look':
+            from .look import look
+            look(instance, args.feed, args.chapter, args.port)
         elif args.feed_command == 'measures':
             from .measures import inventory
             print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
+        elif args.feed_command == 'voice':
+            from .voice import inventory
+            for sentence in inventory(instance, args.feed):
+                print(sentence)
         elif args.feed_command == 'pictures':
             from .pictures import inventory
             print(json.dumps(list(inventory(instance, args.feed)), ensure_ascii=False, indent=2))
@@ -83,7 +90,12 @@ def execute(args):
         elif args.feed_command == 'translate':
             from .translations import save
             folder, = folders(instance, args.feed)
-            save(instance, folder, args.unit, args.language, args.text, expected=args.source,
+            text = args.text
+            if args.file is not None:
+                text = args.file.read_text(encoding='utf-8-sig')
+            elif text == '-':
+                text = sys.stdin.buffer.read().decode('utf-8-sig').replace('\r\n', '\n')
+            save(instance, folder, args.unit, args.language, text, expected=args.source,
                  checked_others=args.checked_other_languages)
             print(args.unit)
         elif args.feed_command == 'read':
@@ -130,11 +142,37 @@ def execute(args):
 from familiar.instance.gate import boundary
 
 
+def _empty_readings(instance, printed):
+    """Report lost readings to the editor without quoting anything withheld."""
+    from .builder import read
+
+    def present(value):
+        if isinstance(value, dict):
+            value = value.get(instance.source_language)
+        return bool(str(value or '').strip())
+
+    def fields(page):
+        return {'title': page.get('title'), 'text': page.get('text'),
+                'kids': (page.get('kids') or {}).get('text')}
+
+    for feed in printed:
+        folder = folders(instance, feed['id'])[0]
+        original = {page['id']: page for page in read(folder / 'chapters.json', [])}
+        for page in feed['chapters']:
+            before = fields(original.get(page['id'], {}))
+            missing = [key for key, value in fields(page).items() if present(before[key]) and not present(value)]
+            if missing:
+                yield f"{feed['id']}/{page['id']} lacks {', '.join(missing)} in the reader"
+
+
 @boundary('output')
 def prepare_review(instance, feed, kind, out, *, host_private=False):
     from familiar.instance.gate import publication
     from familiar.instance.writer import review_material
     material = publication(instance, kind, feed if kind == 'feeds' else None, for_review=True)
+    if kind == 'reader' and instance.source_language in material.manifest['languages']:
+        for gap in _empty_readings(instance, json.loads(material.files()['graph.json']).get('feeds', [])):
+            print(f'ADVICE: {gap}. Check attribution and safe alternatives before accepting.', file=sys.stderr)
     return review_material(instance, out, material)
 
 
@@ -209,9 +247,17 @@ def register(commands):
     maps = sub.add_parser('maps', help='List maps, plans and schemes among feed pictures and draft frames')
     maps.add_argument('feed', nargs='?')
     maps.set_defaults(run=execute)
+    look = sub.add_parser('look', help='Open one feed in the real reader, as a phone shows it, without rebuilding the desk')
+    look.add_argument('feed')
+    look.add_argument('chapter', nargs='?', help='Chapter ID or page number to open')
+    look.add_argument('--port', type=int, default=0, help='Loopback port (default: any free one)')
+    look.set_defaults(run=execute)
     measures = sub.add_parser('measures', help='List historical amounts in the telling for editorial review')
     measures.add_argument('feed', nargs='?')
     measures.set_defaults(run=execute)
+    voice = sub.add_parser('voice', help='Print wording cues for a human reading of the story')
+    voice.add_argument('feed', nargs='?')
+    voice.set_defaults(run=execute)
     pictures = sub.add_parser('pictures', help='Review chapter openings, family portraits and uncoloured period pictures')
     pictures.add_argument('feed', nargs='?')
     pictures.set_defaults(run=execute)
@@ -223,7 +269,9 @@ def register(commands):
     translate.add_argument('feed')
     translate.add_argument('language')
     translate.add_argument('unit')
-    translate.add_argument('text')
+    content = translate.add_mutually_exclusive_group(required=True)
+    content.add_argument('text', nargs='?', help='Translation, or - for UTF-8 stdin')
+    content.add_argument('--file', type=Path, help='Read the complete UTF-8 translation from a file')
     translate.add_argument('--source', help='Refuse the save if the current source differs from this text')
     translate.add_argument('--checked-other-languages', action='store_true',
                            help='Advance the shared snapshot after reviewing every populated target')
@@ -248,6 +296,8 @@ def register(commands):
         if name == 'chapters':
             command.add_argument('--allow-remove-chapters', action='store_true',
                                  help='Replace the catalogue even if installed or expected chapters are absent')
+            command.add_argument('--discard-edits', action='store_true',
+                                 help='Drop words written straight into chapters.json after the last import')
         command.set_defaults(run=execute)
     for name, fields in (('person', ('feed', 'person')), ('doc', ('feed', 'key', 'frame', 'box', 'reading')), ('accept', ('feed',))):
         command = sub.add_parser(name)

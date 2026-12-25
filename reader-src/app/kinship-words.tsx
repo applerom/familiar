@@ -1,12 +1,12 @@
 import {useMemo} from 'react';
 import {kinshipLexicon,kinshipTerm,type Term} from './tree/kinship';
-import {isPerson,describeRelation,inLawWords,relationPhrase,type Model,type Relation,type Row} from './tree/model';
+import {isListed,describeRelation,inLawWords,relationPhrase,type Model,type Relation,type Row} from './tree/model';
 
 /** Words every child knows need no explanation beside them; a rarer one carries it. */
 const EVERYDAY=/^(ancestor-[12]|descendant-[12]|collateral-1|uncle|nephew|spouse)-/;
 export function kinNote(relation:Relation,language:string){const term=kinshipTerm(relation,language);return term&&!EVERYDAY.test(term.id)?term.explanation:''}
 /** The way from the reader to this person, name by name. */
-const way=(relation:Relation,model:Model)=>(relation.path||[]).filter(id=>isPerson(model.info[id])).map(id=>model.info[id].short);
+const way=(relation:Relation,model:Model)=>(relation.path||[]).filter(id=>isListed(model.info[id])).map(id=>model.info[id].short);
 const Way=({names,label}:{names:string[];label:string})=><ol className="kinship-path" aria-label={label}>{names.map((name,k)=><li key={k}>{name}</li>)}</ol>;
 /** A kinship word where it occurs: a tap says what it means and shows the way in this family's own tree. */
 export function KinshipExplanation({relation,model,labels,language}:{relation:Relation;model:Model;labels:Row;language:string}){
@@ -28,10 +28,10 @@ export default function KinshipWords({model,me,language,go}:{model:Model;me:stri
  const examples=useMemo(()=>{
   const found=new Map<string,{id:string;relation:Relation}>();
   if(!pack||!from)return found;
-  for(const person of Object.values(model.info)){
-   if(!isPerson(person)||person.id===from)continue;
-   const relation=model.relation(from,person.id);if(!relation)continue;
-   const term=kinshipTerm(relation,language);if(term&&!found.has(term.id))found.set(term.id,{id:person.id,relation});
+  for(const id of model.familyPeople){
+   if(id===from||!isListed(model.info[id]))continue;
+   const relation=model.relation(from,id);if(!relation)continue;
+   const term=kinshipTerm(relation,language);if(term&&!found.has(term.id))found.set(term.id,{id,relation});
   }
   return found;
  },[model,from,language,pack]);

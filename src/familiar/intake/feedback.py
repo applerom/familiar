@@ -30,6 +30,7 @@ def ask_private(instance, row):
 
 @boundary('writer')
 def prepare(instance, identities, output, ident=None, told_by='Рассказчик; уточнить исследователю'):
+    from familiar.desk.feedback import guest_person_proposal, guest_proposal_source, latest_guest_proposal
     ident = token(ident or 'feedback-' + uuid4().hex[:12])
     target = (output if output.is_absolute() else instance.root / output).resolve()
     if not target.is_relative_to(instance.root) or target.exists():
@@ -57,6 +58,8 @@ def prepare(instance, identities, output, ident=None, told_by='Рассказч�
         seen.add(identity)
         original = f'family/feedback/inbox/{identity}.json'
         row = json.loads(instance._inside(original).read_text(encoding='utf-8-sig'))
+        if row.get('kind') == 'withdraw_person' or guest_person_proposal(row) and latest_guest_proposal(instance, row) != row:
+            raise ValueError(f'Feedback {identity} was corrected or withdrawn; check the current inbox')
         if (row.get('id') == identity and not row.get('text')
                 and (row.get('files') or attachment_catalog(instance, identity))):
             raise ValueError(f'Feedback {identity} contains photographs; use intake attachment {identity}')
@@ -65,8 +68,9 @@ def prepare(instance, identities, output, ident=None, told_by='Рассказч�
         source = 'feedback-' + identity
         np = row.get('new_person')
         strength = 'firm' if isinstance(np, dict) and np.get('known_from') == 'memory' else 'hearsay'
+        witness = guest_proposal_source(instance, row) if guest_person_proposal(row) else told_by
         data['items'].append({'id': source, 'text': row['text'], 'received_at': row.get('received_at', ''),
-                              'original': original, 'witness': told_by, 'strength': strength})
+                              'original': original, 'witness': witness, 'strength': strength})
         about, _, rest = str(row.get('subject') or '').partition(':')
         if about in {'blank', 'amendment'} and row.get('kind') in {'correction', 'confirm', 'decline'}:
             # A line of the card filled in, or our proposal answered with one tap: the person and the field came with it.

@@ -1,5 +1,5 @@
-// Shared and loopback desks keep their existing anonymous reader behavior.
-window.familiarDeskIdentity = location.hostname.endsWith('.cloudfront.net')
+// The cloud desk uses HTTPS on both CloudFront and custom domains.
+window.familiarDeskIdentity = location.protocol === 'https:' && !document.querySelector('meta[name="familiar-static-demo"]')
   ? fetch('/auth/session', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null)
   : Promise.resolve(null);
 window.familiarDeskIdentity.then(user => {
@@ -11,14 +11,18 @@ window.familiarDeskIdentity.then(user => {
   }
   if (user.role === 'owner') {
     const access = document.createElement('a'); access.href = '/desk/access.html';
-    access.textContent = 'Доступ';
+    access.dataset.deskLabel = 'nav_access';
+    access.append(document.createElement('span'));
+    access.firstChild.textContent = 'Доступ';
     if (location.pathname === access.pathname) access.setAttribute('aria-current', 'page');
     document.querySelector('#desk-more')?.prepend(access);
   }
   const more = document.querySelector('#desk-more');
   if (more) {
     const logout = document.createElement('a'); logout.href = '/auth/logout';
-    logout.textContent = 'Выйти / Sign out';
+    logout.dataset.deskLabel = 'nav_logout';
+    logout.append(document.createElement('span'));
+    logout.firstChild.textContent = 'Выйти / Sign out';
     more.querySelector('.desk-colophon').before(logout);
   }
 });

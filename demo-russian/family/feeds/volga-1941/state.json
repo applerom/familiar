@@ -1,10 +1,88 @@
 {
   "pipeline": {
     "reading": {
-      "gnadenflur-1941": "ae17cc3c450fc06137fa3b79cf2c8d14eb97536795f3c3c2da69ce423dd9cb5a"
+      "gnadenflur-1941": "495bd361c862601ec5ffb922814e83036e271b1e827c014f9e1e1f00faa6076a",
+      "schmidt-name": "8b713c79a397c25675a4f9dd681bc1ea89e8ff780924694b7f6d444b80462b5c",
+      "gnadenflur-origins": "626773152ea68899ff94ba006a1d3e1560f846b036ccd84b228bb28070adcb52",
+      "steppe-meeting": "cb97b656219e7c2957b9af67c5acbbecbd951a817b06eee3f090cfba3d0220bf",
+      "gnadenflur-1994": "7f12c394c5e571b25c14ed24470236f97842424295d4c74b5cccbda733df4db6"
     }
   },
   "build_fingerprints": {
-    "gnadenflur-1941": "ae17cc3c450fc06137fa3b79cf2c8d14eb97536795f3c3c2da69ce423dd9cb5a"
+    "gnadenflur-1941": "495bd361c862601ec5ffb922814e83036e271b1e827c014f9e1e1f00faa6076a",
+    "schmidt-name": "8b713c79a397c25675a4f9dd681bc1ea89e8ff780924694b7f6d444b80462b5c",
+    "gnadenflur-origins": "626773152ea68899ff94ba006a1d3e1560f846b036ccd84b228bb28070adcb52",
+    "steppe-meeting": "cb97b656219e7c2957b9af67c5acbbecbd951a817b06eee3f090cfba3d0220bf",
+    "gnadenflur-1994": "7f12c394c5e571b25c14ed24470236f97842424295d4c74b5cccbda733df4db6"
+  },
+  "imported": {
+    "schmidt-name": [
+      "afd4b283a0ad",
+      "3b641493fc36",
+      "eed88f238070",
+      "8cccb5df375b",
+      "45ae156cfcdf",
+      "5e642560a957",
+      "31fb93b9f839",
+      "7b5d17a93f07",
+      "ff5c43010b8a",
+      "e3b73768eec2",
+      "cb8933b46579",
+      "e8975440314e"
+    ],
+    "gnadenflur-origins": [
+      "89521c2a41ae",
+      "3a96ebba16bb",
+      "e47d64ad000d",
+      "666c607326b8",
+      "c723018cd504",
+      "aa360733f7e6",
+      "1bcf9b7c15be",
+      "981ae0ce8979",
+      "c01fba99e83e",
+      "d691fe897e68",
+      "9b86c3e548aa"
+    ],
+    "gnadenflur-1941": [
+      "50a6fd0a45de",
+      "395e2463dec5",
+      "260eb5cc7c28",
+      "c0115ba29bfc",
+      "c66b079eee0c",
+      "f87970edbac3",
+      "3cd338676ad6",
+      "f10101eb16e5",
+      "b319c38cefc9",
+      "ecc800fe37ef",
+      "7c2cc97e1cdb",
+      "7ab7860d2661"
+    ],
+    "steppe-meeting": [
+      "c7bb75422d4a",
+      "0be11162a640",
+      "06ce5a49bb80",
+      "ca3bf981a1be",
+      "8a074f00eb29",
+      "47cd02703c13",
+      "410e44c84b7c",
+      "208f92c2358d",
+      "371498d9b533",
+      "6f589380ef60",
+      "bb214076688b",
+      "a1c5b68496e3"
+    ],
+    "gnadenflur-1994": [
+      "7cfa1705a599",
+      "ed788eef705d",
+      "c5e336b7d89c",
+      "0ec5a647c261",
+      "e7e4d9551d5a",
+      "3ec5fbace09b",
+      "6150b83358f1",
+      "126b4c76bd41",
+      "a08910ea42c6",
+      "4511e5a7991e",
+      "f60583e6bb7a"
+    ]
   }
 }

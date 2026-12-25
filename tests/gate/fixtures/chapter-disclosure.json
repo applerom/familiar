@@ -1,10 +1,54 @@
 {
+  "new": {
+    "strips": {
+      "03-door.md": [
+        "# 03 · The door · 1925", "people: p-joaquina", "picture: -", "---",
+        "T: Someone tightened a screw.", "---", "KIDS: -", "ASK: What holds the screw?", "MORE:"
+      ],
+      "04-baptism.md": [
+        "# 04 · At the church · 1925", "parent: id=p-joaquina", "fact: A later note | people=p-daniel",
+        "picture: -", "---", "T: The family gathers at the church.", "R: doc=doc-helena-baptism | caption=At the church",
+        "---", "KIDS: -", "ASK: Where would they gather?", "MORE:"
+      ],
+      "05-bench.md": [
+        "# 05 · The bench · 1925", "picture: -", "---", "T: The bench sits by the wall.", "---", "KIDS: -",
+        "ASK: What piece moves when the door at your home closes?", "MORE:"
+      ]
+    },
+    "scope": {
+      "door": {"people": ["p-joaquina"], "sources": []},
+      "baptism": {
+        "people": ["p-amaro", "p-daniel", "p-helena", "p-joaquina", "p-manuel", "p-rosa"],
+        "sources": ["doc-helena-baptism"]
+      },
+      "bench": {"people": [], "sources": []}
+    },
+    "notes": [
+      "door: uses its own page people and sources",
+      "baptism: uses its own page people and sources",
+      "bench: names no people and rests on no papers"
+    ]
+  },
   "rewrites": {
-    "original": {"text": "Amaro saw the amber lantern beside a chipped blue cup.", "people": ["AMARO", "p-daniel"]},
-    "edited": ["Amaro saw a green cup."],
-    "moved": ["Amaro saw the amber lantern beside a chipped blue cup."],
-    "split": ["Amaro saw the amber lantern.", "A chipped blue cup was nearby."],
-    "merged": ["Amaro saw a chipped cup and the door bar slipped through two loops."]
+    "refined": [
+      {"text": "- Priberam, ferrolho, gives the sliding bolt and traces the word to Latin veruculum, a small dart. The dictionary suggests the Portuguese form may have been influenced by ferro. https://dicionario.priberam.org/ferrolho", "people": ["p-amaro"]},
+      {"text": "- The dictionary explains the word. The invented list names Joaquina and Amaro. No paper tells why the first Ferrolho took the surname.", "people": ["p-daniel"], "sources": ["rec-santa-ludovina-1921-14"], "otherwise": {"text": "The dictionary explains the word.", "people": []}},
+      {"text": "- Both plates are diagrams made for this feed.", "people": ["p-joaquina"]}
+    ],
+    "installed": {
+      "text": "She said, “The amber lantern stood beside a chipped blue cup.” Daniel Pike was waiting by the door.", "people": ["p-daniel"],
+      "sources": ["rec-santa-ludovina-1921-14"]
+    },
+    "strips": {
+      "03-lantern.md": [
+        "# 03 · The lantern · 1925", "people: p-walter", "picture: -", "---",
+        "T: The door bar slipped through two loops.",
+        "T: She said, “The amber lantern stood beside a chipped blue cup.” The light fell across the floor.",
+        "T: Daniel Pike watched the light move across the floor.",
+        "T: The Pikes waited while the Danish sailor tied his boat.",
+        "---", "KIDS: -", "ASK: Where was the lantern?", "MORE:"
+      ]
+    }
   },
   "game": {
     "title": "Where does the ship go?",

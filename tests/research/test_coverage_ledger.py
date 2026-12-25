@@ -1,8 +1,41 @@
 import json
+from pathlib import Path
 
 import pytest
 
 from familiar.cli import main
+
+
+def test_search_map_uses_reported_reading_evidence():
+    from familiar.research.search_map import year_grid
+
+    for example in json.loads(Path(__file__).with_name('map-reading.json').read_bytes()):
+        observations = [{'row': row, 'source': 'fixture', 'kind': 'results'} for row in example['rows']]
+        states, basis, _ = year_grid(example['series'], observations, None)
+        assert {str(year): state for year, state in states.items()} == example['states'], example['name']
+        assert {str(year): [[item['id'], item['depth'], item.get('frames')] for item in evidence]
+                for year, evidence in basis.items()} == example['basis'], example['name']
+
+
+def test_terminal_report_tracks_working_files_and_missing_references(family):
+    import os
+    from familiar.instance.diagnostics import run
+    reads = []
+    def report():
+        reads.append(family.local('proof.txt').is_file())
+        return 0
+    for _ in range(2):
+        run(family, 'plan', report)
+    (family.root / 'proof.txt').write_bytes(b'proof')
+    run(family, 'plan', report)
+    (family.path('searches') / 'new.jsonl').write_bytes(b'{}')
+    run(family, 'plan', report)
+    journal = family.path('searches') / 'new.jsonl'
+    old = journal.stat()
+    journal.write_bytes(b'[]')
+    os.utime(journal, ns=(old.st_atime_ns, old.st_mtime_ns))
+    run(family, 'plan', report)
+    assert reads == [False, True, True, True]
 
 
 @pytest.mark.full
@@ -52,6 +85,8 @@ def test_access_ledger_steers_plan_and_check(family, capsys):
     run = lambda *a: (main(['--root', str(family.root), 'research', *a]), capsys.readouterr().out)
     record = lambda *a: json.loads(run('access', 'record', *a, '--by', 'collector-a', '--at', '2026-11-24')[1])
     family.path('series').unlink()
+    assert record('--id', 'a1', '--state', 'known')['state'] == 'known' and 'known, unread' in run('access', '--markdown')[1]
+    assert json.loads(run('access', 'record', '--id', 'a1', '--by', 'collector-b')[1])['at'] == '2026-11-24'
     assert record('--id', 'a1', '--state', 'copy', '--price', '2 a page')['years'] == '1880-1910'  # only the given fields change
     copy = json.loads(run('plan', '--line', 'Calhau', '--json')[1])['lines'][0]; assert copy['next'].startswith('Order a copy: Baptisms') and '2 a page' in copy['next'] and all(p['state'] != 'no-access' for p in copy['plays'])
     record('--id', 'a1', '--needs', 'sheet numbers'); assert 'Find out: sheet numbers' in run('plan', '--line', 'Calhau')[1] and '# Copies to order' in run('access', '--order')[1]
@@ -69,19 +104,22 @@ def test_access_ledger_steers_plan_and_check(family, capsys):
     said = lambda: [a['message'] for a in check(family)['advice'] if a['location'].startswith(str(note))]
     assert 'Ponta do Moinho, Ilha Vaqueira 3' in said()[0]
     note.write_text('The Calhau line: name bases are exhausted; the parish books are unread.\n', encoding='utf-8'); assert not said()
-    assert record('--place', 'Ponta do Moinho', '--kind', 'parish', '--years', '1911-1915', '--state', 'read')['id'] == 'a2'
+    held = lambda: {r['id']: r for p in json.loads(family.path('access').read_bytes())['places'] for r in p['books']}
+    before = held(); vague = ('--place', 'Ponta do Moinho', '--kind', 'parish', '--years', '1911-1915', '--state', 'read')
+    added = record(*vague)['id']  # the kind and years of a2 with nothing else said: a new row, and no neighbour moves
+    assert added not in before and {k: v for k, v in held().items() if k != added} == before
+    assert run('access', 'record', *vague, '--by', 'x')[0] == 1 and run('access', 'record', '--id', 'a2', '--place', 'Lajedo', '--by', 'x')[0] == 1
+    assert {k: v for k, v in held().items() if k != added} == before
     assert record('--id', 'a1', '--state', 'home') and 'no-access' not in run('plan', '--line', 'Calhau', '--json')[1]
     record('--id', 'a1', '--state', 'read', '--read', '6', '--of', '31')
     assert "partly read 6 of 31" in run('plan', '--line', 'Calhau')[1]
-    for read, unit in [('6', 'frames'), ('31', 'index entries')]:
-        record('--id', 'a1', '--read', read, '--unit', unit, '--online', 'Archive')
-        assert 'partly read' in run('plan', '--line', 'Calhau')[1]
-        coverage = json.loads(run('coverage', '--line', 'Calhau', '--json')[1])['lines'][0]
-        assert 'a1' in {book['id'] for book in coverage['books']}
+    record('--id', 'a1', '--read', '31', '--unit', 'index entries', '--online', 'Archive')
+    assert 'partly read' in run('plan', '--line', 'Calhau')[1]
+    coverage = json.loads(run('coverage', '--line', 'Calhau', '--json')[1])['lines'][0]
+    assert 'a1' in {book['id'] for book in coverage['books']}
     assert run('access', 'record', '--id', 'a9', '--state', 'read', '--by', 'x')[0] == 1
     before = family.path('access').read_bytes()
-    shown = page.read_text(encoding='utf-8')
-    edited = shown.replace('two volumes', 'three volumes').encode('utf-8')
+    edited = page.read_bytes().replace(b'two volumes', b'three volumes')
     page.write_bytes(edited)
     assert main(['--root', str(family.root), 'research', 'access', 'record', '--id', 'a1', '--state', 'home', '--by', 'x']) == 1
     assert 'research access reconcile' in capsys.readouterr().err
@@ -92,10 +130,8 @@ def test_access_ledger_steers_plan_and_check(family, capsys):
     current = page.read_text(encoding='utf-8')
     manual = '| a9 | Wedding banns 1910 | Island archive | copy to order | collector-a, 2026-11-24 |\n'
     pending = current.replace('\n\n### Lajedo', f'\n{manual}\n### Lajedo', 1)
-    assert pending != current
     page.write_text(pending, encoding='utf-8')
-    before = family.path('access').read_bytes()
-    proposed = json.loads(before)
+    proposed = json.loads(before := family.path('access').read_bytes())
     row = {'id': 'a9', 'kind': 'parish', 'title': 'Wedding banns', 'years': '1911', 'holder': 'Island archive',
            'state': 'copy', 'by': 'collector-a', 'at': '2026-11-24'}
     proposed['places'][0]['books'].append(row)

@@ -1,0 +1,43 @@
+dialog.meadow{position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;padding:0;border:none;margin:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:#292837;color:#fff4d8;text-align:center;outline:none;font:normal 18px/1.26 Georgia,'Times New Roman',serif;cursor:crosshair;isolation:isolate}
+.meadow::backdrop{background:#252636}
+.meadow canvas,.mw-shade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mw-shade{background:linear-gradient(#1b182958,transparent 28%,transparent 69%,#121d2873),radial-gradient(ellipse at 50% 46%,transparent 50%,#17162a4d)}
+.meadow header{position:absolute;top:calc(10px + env(safe-area-inset-top));left:0;right:0;display:grid;grid-template-columns:54px auto 54px;align-items:center;padding:0 clamp(4px,1vw,22px);background:none;color:inherit}
+.meadow :is(button,a){font:inherit;cursor:pointer;background:none;color:inherit;text-decoration:none;padding:0;border:none;box-shadow:none;border-radius:0;min-height:44px}
+.meadow header :is(button,a){display:grid;place-items:center;min-width:44px}
+.meadow header svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.meadow :is(button,a):focus-visible{outline:2px solid #ffecad;outline-offset:3px}
+.meadow small{font:500 clamp(11px,1.58vw,14px)/1.42 system-ui,sans-serif;letter-spacing:.136em;text-transform:uppercase}
+.mw-words,.mw-foot{position:absolute;width:min(92%,750px);left:50%;transform:translateX(-50%);pointer-events:none;text-shadow:0 2px 8px #2c172bc7,0 1px 3px #37192385;text-wrap:balance}
+.mw-words{top:max(9.7%,calc(58px + env(safe-area-inset-top)))}
+.mw-words strong{font:normal clamp(27px,min(7.5vw,5.6vh),52px)/1.09 Georgia,'Times New Roman',serif;letter-spacing:-.02em}
+.mw-words p,.mw-foot p{font:italic clamp(18px,2.52vw,25px)/1.28 Georgia,'Times New Roman',serif;margin:9px auto}
+.meadow[data-part=count] .mw-words strong,.meadow[data-part=answer] .mw-words strong{font-size:clamp(34px,min(11vw,7.3vh),73px)}
+.meadow[data-part=choice] .mw-words strong{font-size:clamp(22px,min(6vw,4.62vh),44px)}
+.mw-foot{bottom:max(5.5%,calc(15px + env(safe-area-inset-bottom)))}
+.mw-foot p{font-size:clamp(18px,2.3vw,23px)}
+.mw-foot div{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px}
+.mw-foot :is(button,a){pointer-events:auto;font:normal clamp(17px,2.5vw,22px)/1.2 Georgia,serif;display:inline-flex;align-items:center;justify-content:center;padding:7px 21px;min-height:48px;color:#ffefce;border:1px solid #f1d5a570;border-radius:88px;background:#1f2930c9}
+.mw-foot a.mw-end{display:block;font:normal clamp(14px,1.93vw,19px)/1.3 Georgia,serif;min-height:0;padding:0;border:0;background:none;margin-bottom:12px}
+.meadow[data-part=open] .mw-shade{background:linear-gradient(#21203273,transparent 27%,transparent 77%,#101e29f5)}
+.meadow[data-part=open] .mw-foot{bottom:calc(9px + env(safe-area-inset-bottom))}
+.meadow[data-part=rise] .mw-words,.meadow[data-part=open] .mw-words{top:7.7%}
+.meadow[data-part=rise] .mw-words p,.meadow[data-part=open] .mw-words p{font-size:clamp(17px,min(4.9vw,2.8vh),25px)}
+@media(hover:hover){.mw-foot :is(button,a):hover{background:#493329ee}.meadow header :is(button,a):hover{color:white}}
+@media(max-height:560px){
+ .meadow header{top:0}.meadow small{font-size:10px}
+ .mw-words,.meadow[data-part=rise] .mw-words,.meadow[data-part=open] .mw-words{top:12%;width:82%}
+ .mw-words strong,.meadow[data-part=count] .mw-words strong,.meadow[data-part=answer] .mw-words strong{font-size:24px}
+ .mw-words p,.mw-foot p{font-size:16px;margin:2px auto}
+ .mw-foot{bottom:3%}
+ .mw-foot a.mw-end{font-size:13px;margin:2px}
+ .mw-foot :is(button,a){font-size:16px;padding:4px 14px;min-height:38px}
+}
+.mw-weather{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.meadow[data-part=mist] .mw-weather{display:block}
+.mw-weather>*{will-change:opacity}
+.mw-weather>div{position:absolute;inset:0}
+.mw-weather>div:first-of-type{background:radial-gradient(circle at 66% 30%,#ffedb5c7,transparent 24%),linear-gradient(#c7acc04a,#ffdfbbac 17%,#fff9d571 33%,#fff8c800 50%)}
+.mw-weather>div:last-child{background:linear-gradient(#69353449,#ffb76879,#ffde9800)}
+.mw-weather canvas:first-child{width:416px;height:352px;transform-origin:0 0;will-change:transform,opacity}
+.mw-weather canvas:last-of-type{top:28%;height:30%}
